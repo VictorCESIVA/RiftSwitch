@@ -3,9 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:RiftSwitch.Converters"
         Title="{Binding WindowTitle}"
-        Width="460"
+        Width="548"
         SizeToContent="Height"
         ResizeMode="NoResize"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{StaticResource BgPrimaryBrush}"
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/RiftSwitch;component/Assets/app.ico">
 
@@ -20,43 +22,70 @@
                        FontSize="19"
                        FontWeight="Bold"
                        Foreground="{StaticResource TextPrimaryBrush}" />
-            <TextBlock Text="{DynamicResource SecurityNoteDpapi}"
-                       Margin="0,4,0,18"
-                       FontSize="11.5"
-                       TextWrapping="Wrap"
-                       Foreground="{StaticResource TextSecondaryBrush}" />
+
+            <!-- DPAPI Security Notice -->
+            <Border Background="#101723"
+                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    BorderThickness="1"
+                    CornerRadius="7"
+                    Padding="11,9"
+                    Margin="0,10,0,18">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Path Grid.Column="0"
+                          Data="{StaticResource IconShield}"
+                          Width="16"
+                          Height="16"
+                          Margin="0,0,10,0"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Fill="{StaticResource GoldAccentBrush}" />
+                    <TextBlock Grid.Column="1"
+                               Text="{DynamicResource SecurityNoteDpapi}"
+                               FontSize="11.5"
+                               LineHeight="16"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center"
+                               Foreground="{StaticResource TextSecondaryBrush}" />
+                </Grid>
+            </Border>
 
             <!-- Alias -->
             <TextBlock Text="{DynamicResource FieldAlias}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,12">
+            <Grid Margin="0,0,0,13">
                 <TextBox x:Name="AliasBox"
                          Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource DarkTextBoxStyle}" />
                 <TextBlock Text="{DynamicResource FieldAliasHint}"
                            IsHitTestVisible="False"
-                           Margin="12,0,0,0"
+                           Margin="12,0,12,0"
                            VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource TextMutedBrush}"
                            Visibility="{Binding Text.IsEmpty, ElementName=AliasBox, Converter={StaticResource BoolToVis}}" />
             </Grid>
 
             <!-- Username -->
             <TextBlock Text="{DynamicResource FieldUsername}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,12">
+            <Grid Margin="0,0,0,13">
                 <TextBox x:Name="UsernameBox"
                          Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource DarkTextBoxStyle}" />
                 <TextBlock Text="{DynamicResource FieldUsernameHint}"
                            IsHitTestVisible="False"
-                           Margin="12,0,0,0"
+                           Margin="12,0,12,0"
                            VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource TextMutedBrush}"
                            Visibility="{Binding Text.IsEmpty, ElementName=UsernameBox, Converter={StaticResource BoolToVis}}" />
             </Grid>
 
             <!-- Password -->
             <TextBlock Text="{DynamicResource FieldPassword}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,12">
+            <Grid Margin="0,0,0,13">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -72,8 +101,9 @@
                              Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
                     <TextBlock Text="{DynamicResource FieldPasswordEditHint}"
                                IsHitTestVisible="False"
-                               Margin="12,0,0,0"
+                               Margin="12,0,12,0"
                                VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
                                Foreground="{StaticResource TextMutedBrush}">
                         <TextBlock.Style>
                             <Style TargetType="TextBlock">
@@ -91,31 +121,46 @@
                         </TextBlock.Style>
                     </TextBlock>
                 </Grid>
+
                 <Button Grid.Column="1"
+                        Width="38"
+                        Padding="0"
                         Margin="8,0,0,0"
-                        Click="TogglePasswordVisibility_Click"
-                        Style="{StaticResource SecondaryButtonStyle}">
-                    <TextBlock>
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Text" Value="{DynamicResource BtnShowPassword}" />
+                        Click="TogglePasswordVisibility_Click">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                            <Setter Property="ToolTip" Value="{DynamicResource BtnShowPassword}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ShowPassword}" Value="True">
+                                    <Setter Property="ToolTip" Value="{DynamicResource BtnHidePassword}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
+                    <Path Width="16"
+                          Height="16"
+                          Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                        <Path.Style>
+                            <Style TargetType="Path">
+                                <Setter Property="Data" Value="{StaticResource IconEye}" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding ShowPassword}" Value="True">
-                                        <Setter Property="Text" Value="{DynamicResource BtnHidePassword}" />
+                                        <Setter Property="Data" Value="{StaticResource IconEyeOff}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
+                        </Path.Style>
+                    </Path>
                 </Button>
             </Grid>
 
             <!-- Riot ID + Region -->
-            <Grid Margin="0,0,0,12">
+            <Grid Margin="0,0,0,13">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="2*" />
-                    <ColumnDefinition Width="12" />
                     <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="136" />
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0">
                     <TextBlock Text="{DynamicResource FieldRiotId}" FontWeight="SemiBold" Margin="0,0,0,5" />
@@ -125,8 +170,10 @@
                                  Style="{StaticResource DarkTextBoxStyle}" />
                         <TextBlock Text="{DynamicResource FieldRiotIdHint}"
                                    IsHitTestVisible="False"
-                                   Margin="12,0,0,0"
+                                   Margin="12,0,10,0"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"
                                    Foreground="{StaticResource TextMutedBrush}"
                                    Visibility="{Binding Text.IsEmpty, ElementName=RiotIdBox, Converter={StaticResource BoolToVis}}" />
                     </Grid>
@@ -136,37 +183,52 @@
                     <ComboBox ItemsSource="{Binding Regions}"
                               SelectedItem="{Binding SelectedRegion}"
                               DisplayMemberPath="Code"
-                              Height="34"
-                              Padding="8,5"
-                              Foreground="#111111" />
+                              Style="{StaticResource DarkComboBoxStyle}" />
                 </StackPanel>
             </Grid>
 
             <!-- Note -->
             <TextBlock Text="{DynamicResource FieldNote}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,14">
+            <Grid Margin="0,0,0,16">
                 <TextBox x:Name="NoteBox"
                          Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource DarkTextBoxStyle}" />
                 <TextBlock Text="{DynamicResource FieldNoteHint}"
                            IsHitTestVisible="False"
-                           Margin="12,0,0,0"
+                           Margin="12,0,12,0"
                            VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
                            Foreground="{StaticResource TextMutedBrush}"
                            Visibility="{Binding Text.IsEmpty, ElementName=NoteBox, Converter={StaticResource BoolToVis}}" />
             </Grid>
 
             <!-- Validation Error -->
-            <Border Background="#3B1A20"
-                    BorderBrush="#7F1D1D"
+            <Border Background="#36161B"
+                    BorderBrush="#991B1B"
                     BorderThickness="1"
                     CornerRadius="6"
-                    Padding="10,8"
-                    Margin="0,0,0,14"
+                    Padding="11,8"
+                    Margin="0,0,0,16"
                     Visibility="{Binding HasValidationError, Converter={StaticResource BoolToVis}}">
-                <TextBlock Text="{Binding ValidationError}"
-                           Foreground="#FCA5A5"
-                           TextWrapping="Wrap" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Path Grid.Column="0"
+                          Data="{StaticResource IconAlertTriangle}"
+                          Width="15"
+                          Height="15"
+                          Margin="0,0,9,0"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Fill="#F87171" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding ValidationError}"
+                               Foreground="#FCA5A5"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </Grid>
             </Border>
 
             <!-- Actions -->
@@ -174,11 +236,13 @@
                 <Button Content="{DynamicResource BtnCancel}"
                         Click="Cancel_Click"
                         IsCancel="True"
+                        MinWidth="96"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="0,0,10,0" />
                 <Button Content="{DynamicResource BtnSave}"
                         Click="Save_Click"
                         IsDefault="True"
+                        MinWidth="96"
                         Style="{StaticResource PrimaryButtonStyle}" />
             </StackPanel>
         </StackPanel>

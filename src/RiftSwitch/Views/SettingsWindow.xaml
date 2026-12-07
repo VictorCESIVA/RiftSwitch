@@ -3,9 +3,11 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:RiftSwitch.Converters"
         Title="{DynamicResource SettingsTitle}"
-        Width="520"
+        Width="540"
         SizeToContent="Height"
         ResizeMode="NoResize"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{StaticResource BgPrimaryBrush}"
         WindowStartupLocation="CenterOwner"
         Icon="pack://application:,,,/RiftSwitch;component/Assets/app.ico">
 
@@ -20,29 +22,58 @@
                        FontWeight="Bold"
                        Foreground="{StaticResource TextPrimaryBrush}" />
             <TextBlock Text="{Binding AppVersion}"
-                       Margin="0,3,0,18"
+                       Margin="0,3,0,14"
                        FontSize="11.5"
                        Foreground="{StaticResource TextMutedBrush}" />
+
+            <Border Height="1"
+                    Background="{StaticResource BorderSubtleBrush}"
+                    Margin="0,0,0,16" />
 
             <!-- Language -->
             <TextBlock Text="{DynamicResource SettingsLanguage}" FontWeight="SemiBold" Margin="0,0,0,6" />
             <ComboBox ItemsSource="{Binding LanguageOptions}"
                       SelectedItem="{Binding SelectedLanguage}"
                       DisplayMemberPath="DisplayName"
-                      Height="34"
-                      Padding="8,5"
-                      Foreground="#111111"
-                      Margin="0,0,0,14" />
+                      Style="{StaticResource DarkComboBoxStyle}"
+                      Margin="0,0,0,15" />
 
-            <!-- Start with Windows -->
-            <CheckBox Content="{DynamicResource SettingsStartWithWindows}"
-                      IsChecked="{Binding StartWithWindows}"
+            <!-- Start with Windows (wrapped text avoids clipping in FR/EN) -->
+            <CheckBox IsChecked="{Binding StartWithWindows}"
                       Style="{StaticResource DarkCheckBoxStyle}"
-                      Margin="0,0,0,16" />
+                      Margin="0,0,0,17">
+                <TextBlock Text="{DynamicResource SettingsStartWithWindows}"
+                           TextWrapping="Wrap"
+                           LineHeight="18" />
+            </CheckBox>
 
-            <!-- RiotClientServices.exe path -->
-            <TextBlock Text="{DynamicResource SettingsRiotClientPath}" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <Grid Margin="0,0,0,12">
+            <!-- RiotClientServices.exe path + live file status indicator -->
+            <DockPanel Margin="0,0,0,6">
+                <Border x:Name="RiotPathStatusBadge"
+                        DockPanel.Dock="Right"
+                        CornerRadius="9"
+                        BorderThickness="1"
+                        Padding="8,2"
+                        VerticalAlignment="Center"
+                        SnapsToDevicePixels="True">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="RiotPathStatusDot"
+                                 Width="7"
+                                 Height="7"
+                                 VerticalAlignment="Center" />
+                        <TextBlock x:Name="RiotPathStatusText"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold"
+                                   Margin="5,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{DynamicResource SettingsRiotClientPath}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Grid Margin="0,0,0,13">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -57,9 +88,33 @@
                         Style="{StaticResource SecondaryButtonStyle}" />
             </Grid>
 
-            <!-- League install path -->
-            <TextBlock Text="{DynamicResource SettingsLeaguePath}" FontWeight="SemiBold" Margin="0,0,0,6" />
-            <Grid Margin="0,0,0,10">
+            <!-- League install path + live directory status indicator -->
+            <DockPanel Margin="0,0,0,6">
+                <Border x:Name="LeaguePathStatusBadge"
+                        DockPanel.Dock="Right"
+                        CornerRadius="9"
+                        BorderThickness="1"
+                        Padding="8,2"
+                        VerticalAlignment="Center"
+                        SnapsToDevicePixels="True">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse x:Name="LeaguePathStatusDot"
+                                 Width="7"
+                                 Height="7"
+                                 VerticalAlignment="Center" />
+                        <TextBlock x:Name="LeaguePathStatusText"
+                                   FontSize="10.5"
+                                   FontWeight="SemiBold"
+                                   Margin="5,0,0,0"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+                <TextBlock Text="{DynamicResource SettingsLeaguePath}"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center" />
+            </DockPanel>
+
+            <Grid Margin="0,0,0,11">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -74,24 +129,73 @@
                         Style="{StaticResource SecondaryButtonStyle}" />
             </Grid>
 
+            <!-- Path / Cache utility actions -->
             <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
-                <Button Content="{DynamicResource BtnAutoDetect}"
-                        Command="{Binding AutoDetectPathsCommand}"
+                <Button Command="{Binding AutoDetectPathsCommand}"
                         Style="{StaticResource SecondaryButtonStyle}"
-                        Margin="0,0,10,0" />
-                <Button Content="{DynamicResource BtnClearCache}"
-                        Command="{Binding ClearCacheCommand}"
-                        Style="{StaticResource SecondaryButtonStyle}" />
+                        Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconSearch}"
+                              Width="12.5"
+                              Height="12.5"
+                              Margin="0,0,7,0"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <TextBlock Text="{DynamicResource BtnAutoDetect}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding ClearCacheCommand}"
+                        Style="{StaticResource SecondaryButtonStyle}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconTrash}"
+                              Width="12.5"
+                              Height="12.5"
+                              Margin="0,0,7,0"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <TextBlock Text="{DynamicResource BtnClearCache}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
-            <!-- Riot API key (optional) -->
-            <TextBlock Text="{DynamicResource SettingsRiotApiKey}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <PasswordBox x:Name="ApiKeyBox"
-                         PasswordChanged="ApiKeyBox_OnPasswordChanged"
-                         Style="{StaticResource DarkPasswordBoxStyle}" />
+            <!-- Riot API key (optional) + Show/Hide Toggle -->
+            <TextBlock Text="{DynamicResource SettingsRiotApiKey}" FontWeight="SemiBold" Margin="0,0,0,6" />
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Grid Grid.Column="0">
+                    <PasswordBox x:Name="ApiKeyBox"
+                                 PasswordChanged="ApiKeyBox_OnPasswordChanged"
+                                 Style="{StaticResource DarkPasswordBoxStyle}" />
+                    <TextBox x:Name="ApiKeyPlainBox"
+                             Text="{Binding RiotApiKey, UpdateSourceTrigger=PropertyChanged}"
+                             Style="{StaticResource DarkTextBoxStyle}"
+                             Visibility="Collapsed" />
+                </Grid>
+                <Button x:Name="ToggleApiKeyButton"
+                        Grid.Column="1"
+                        Width="38"
+                        Padding="0"
+                        Margin="8,0,0,0"
+                        Click="ToggleApiKeyVisibility_Click"
+                        ToolTip="{DynamicResource BtnShowPassword}"
+                        Style="{StaticResource SecondaryButtonStyle}">
+                    <Path x:Name="ToggleApiKeyIcon"
+                          Data="{StaticResource IconEye}"
+                          Width="16"
+                          Height="16"
+                          Stretch="Uniform"
+                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                </Button>
+            </Grid>
             <TextBlock Text="{DynamicResource SettingsRiotApiKeyHint}"
-                       Margin="0,5,0,14"
+                       Margin="0,6,0,15"
                        FontSize="11.5"
+                       LineHeight="16"
                        TextWrapping="Wrap"
                        Foreground="{StaticResource TextSecondaryBrush}" />
 
@@ -100,12 +204,28 @@
                     BorderBrush="#254870"
                     BorderThickness="1"
                     CornerRadius="6"
-                    Padding="10,8"
-                    Margin="0,0,0,14"
+                    Padding="11,8"
+                    Margin="0,0,0,15"
                     Visibility="{Binding FeedbackMessage, Converter={StaticResource NullToVis}}">
-                <TextBlock Text="{Binding FeedbackMessage}"
-                           Foreground="#93C5FD"
-                           TextWrapping="Wrap" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Path Grid.Column="0"
+                          Data="{StaticResource IconCheckCircle}"
+                          Width="14"
+                          Height="14"
+                          Margin="0,0,9,0"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Fill="#60A5FA" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding FeedbackMessage}"
+                               Foreground="#93C5FD"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+                </Grid>
             </Border>
 
             <!-- Actions -->
@@ -113,11 +233,13 @@
                 <Button Content="{DynamicResource BtnCancel}"
                         Click="Cancel_Click"
                         IsCancel="True"
+                        MinWidth="96"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="0,0,10,0" />
                 <Button Content="{DynamicResource BtnSave}"
                         Click="Save_Click"
                         IsDefault="True"
+                        MinWidth="96"
                         Style="{StaticResource PrimaryButtonStyle}" />
             </StackPanel>
         </StackPanel>

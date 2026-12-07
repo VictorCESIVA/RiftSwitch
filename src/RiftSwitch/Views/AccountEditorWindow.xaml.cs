@@ -35,11 +35,17 @@ public partial class AccountEditorWindow : Window
     private void TogglePasswordVisibility_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ShowPassword = !_viewModel.ShowPassword;
-        if (!_viewModel.ShowPassword)
+        if (_viewModel.ShowPassword)
+        {
+            PasswordPlainBox.Focus();
+            PasswordPlainBox.CaretIndex = PasswordPlainBox.Text.Length;
+        }
+        else
         {
             _syncingPassword = true;
             PasswordBoxControl.Password = _viewModel.Password;
             _syncingPassword = false;
+            PasswordBoxControl.Focus();
         }
     }
 
