@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RiftSwitch.Localization;
@@ -10,6 +11,8 @@ using RiftSwitch.Services.Ranks;
 using RiftSwitch.Storage;
 
 namespace RiftSwitch.ViewModels;
+
+public sealed record SortOption(string Key, string DisplayName);
 
 public enum StatusBannerKind
 {
@@ -22,6 +25,11 @@ public enum StatusBannerKind
 
 public sealed partial class MainViewModel : ObservableObject
 {
+    public const string SortModeCustom = "custom";
+    public const string SortModeRank = "rank";
+    public const string SortModeRecent = "recent";
+    public const string SortModeAlias = "alias";
+
     private readonly AccountStore _accountStore;
     private readonly SettingsStore _settingsStore;
     private readonly ISecretProtector _protector;
@@ -33,6 +41,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     private readonly List<AccountItemViewModel> _allAccounts = [];
     private CancellationTokenSource? _switchCts;
+    private CancellationTokenSource? _statusAutoClearCts;
+    private Guid? _liveConnectedAccountId;
+    private bool _suppressSortPersistence;
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -50,7 +61,16 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _isRefreshingAll;
 
     [ObservableProperty]
+    private bool _isLeagueClientLive;
+
+    [ObservableProperty]
     private AppSettings _settings = new();
+
+    [ObservableProperty]
+    private IReadOnlyList<SortOption> _sortOptions = [];
+
+    [ObservableProperty]
+    private SortOption? _selectedSortOption;
 
     public ObservableCollection<AccountItemViewModel> FilteredAccounts { get; } = [];
 
@@ -60,6 +80,30 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasAnyAccounts => _allAccounts.Count > 0;
     public bool IsEmptyNoAccounts => !HasAnyAccounts;
     public bool IsEmptyFiltered => HasAnyAccounts && FilteredAccounts.Count == 0;
+    public bool HasSearchQuery => !string.IsNullOrEmpty(SearchQuery);
+    public int TotalAccountCount => _allAccounts.Count;
+    public int FilteredAccountCount => FilteredAccounts.Count;
+    public bool IsCustomSort => string.Equals(GetActiveSortMode(), SortModeCustom, StringComparison.OrdinalIgnoreCase);
+
+    public string AccountCountText
+    {
+        get
+        {
+            if (TotalAccountCount == 0)
+            {
+                return _localization.GetString("LabelAccountCountZero");
+            }
+
+            if (FilteredAccountCount != TotalAccountCount)
+            {
+                return _localization.GetString("LabelAccountCountFiltered", FilteredAccountCount, TotalAccountCount);
+            }
+
+            return TotalAccountCount == 1
+                ? _localization.GetString("LabelAccountCountOne")
+                : _localization.GetString("LabelAccountCountMany", TotalAccountCount);
+        }
+    }
 
     public MainViewModel(
         AccountStore accountStore,
@@ -80,16 +124,46 @@ public sealed partial class MainViewModel : ObservableObject
         _localization = localization;
         _tray = tray;
 
+        RebuildSortOptions(SortModeCustom);
+
         _localization.LanguageChanged += (_, _) =>
         {
             foreach (var item in _allAccounts)
             {
                 item.RefreshBindings();
             }
+
+            RebuildSortOptions();
+            OnPropertyChanged(nameof(AccountCountText));
         };
     }
 
-    partial void OnSearchQueryChanged(string value) => ApplyFilter();
+    partial void OnSearchQueryChanged(string value)
+    {
+        OnPropertyChanged(nameof(HasSearchQuery));
+        ApplyFilter();
+    }
+
+    partial void OnSelectedSortOptionChanged(SortOption? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        OnPropertyChanged(nameof(IsCustomSort));
+        ApplyFilter();
+
+        if (!_suppressSortPersistence)
+        {
+            var normalized = NormalizeSortMode(value.Key);
+            if (!string.Equals(Settings.SortMode, normalized, StringComparison.OrdinalIgnoreCase))
+            {
+                Settings.SortMode = normalized;
+                _ = PersistSettingsSafeAsync();
+            }
+        }
+    }
 
     partial void OnStatusKindChanged(StatusBannerKind value) => OnPropertyChanged(nameof(HasStatusBanner));
 
@@ -98,6 +172,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task InitializeAsync()
     {
         Settings = await _settingsStore.LoadAsync();
+        Settings.SortMode = NormalizeSortMode(Settings.SortMode);
 
         var detected = RiotInstallLocator.Detect();
         var changed = false;
@@ -117,6 +192,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         _localization.ApplyLanguage(Settings.Language);
+        RebuildSortOptions(Settings.SortMode);
         await ReloadAccountsAsync();
         await SyncFromLcuSilentAsync();
     }
@@ -135,7 +211,8 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var isActive = Settings.ActiveAccountId == rec.Id;
             var isLastUsed = !isActive && lastUsedId == rec.Id;
-            _allAccounts.Add(new AccountItemViewModel(rec, _localization, isActive, isLastUsed));
+            var isLiveConnected = _liveConnectedAccountId == rec.Id;
+            _allAccounts.Add(new AccountItemViewModel(rec, _localization, isActive, isLastUsed, isLiveConnected));
         }
 
         ApplyFilter();
@@ -158,10 +235,26 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task ApplySettingsAsync(AppSettings updated)
     {
+        updated.SortMode = NormalizeSortMode(updated.SortMode);
         Settings = updated;
         await _settingsStore.SaveAsync(Settings);
         SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
         _localization.ApplyLanguage(Settings.Language);
+        RebuildSortOptions(Settings.SortMode);
+    }
+
+    public void NotifyIconCacheCleared()
+    {
+        foreach (var item in _allAccounts)
+        {
+            if (item.Record.RankSnapshot is not null)
+            {
+                item.Record.RankSnapshot.CachedIconPath = null;
+            }
+            item.RefreshBindings();
+        }
+
+        _ = PersistAccountsSafeAsync();
     }
 
     [RelayCommand]
@@ -302,6 +395,10 @@ public sealed partial class MainViewModel : ObservableObject
                 account.Record.RankSnapshot = res.Snapshot;
                 await _accountStore.UpsertAsync(account.Record);
                 account.RefreshBindings();
+                if (!IsCustomSort)
+                {
+                    ApplyFilter();
+                }
                 _tray.UpdateAccounts(_allAccounts);
                 SetStatus(StatusBannerKind.Success, _localization.GetString("StatusRanksUpdated", 1, 1));
             }
@@ -365,6 +462,11 @@ public sealed partial class MainViewModel : ObservableObject
                 }
             }
 
+            if (!IsCustomSort)
+            {
+                ApplyFilter();
+            }
+
             _tray.UpdateAccounts(_allAccounts);
 
             if (warnings.Count == 0)
@@ -385,36 +487,52 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task MoveUpAsync(AccountItemViewModel? account)
     {
-        if (account is null)
+        if (account is null || !IsCustomSort)
         {
             return;
         }
 
+        var filteredIdx = FilteredAccounts.IndexOf(account);
+        if (filteredIdx <= 0)
+        {
+            return;
+        }
+
+        var previous = FilteredAccounts[filteredIdx - 1];
         var idx = _allAccounts.IndexOf(account);
-        if (idx <= 0)
+        var prevIdx = _allAccounts.IndexOf(previous);
+        if (idx < 0 || prevIdx < 0)
         {
             return;
         }
 
-        (_allAccounts[idx - 1], _allAccounts[idx]) = (_allAccounts[idx], _allAccounts[idx - 1]);
+        (_allAccounts[prevIdx], _allAccounts[idx]) = (_allAccounts[idx], _allAccounts[prevIdx]);
         await PersistOrderAsync();
     }
 
     [RelayCommand]
     private async Task MoveDownAsync(AccountItemViewModel? account)
     {
-        if (account is null)
+        if (account is null || !IsCustomSort)
         {
             return;
         }
 
+        var filteredIdx = FilteredAccounts.IndexOf(account);
+        if (filteredIdx < 0 || filteredIdx >= FilteredAccounts.Count - 1)
+        {
+            return;
+        }
+
+        var next = FilteredAccounts[filteredIdx + 1];
         var idx = _allAccounts.IndexOf(account);
-        if (idx < 0 || idx >= _allAccounts.Count - 1)
+        var nextIdx = _allAccounts.IndexOf(next);
+        if (idx < 0 || nextIdx < 0)
         {
             return;
         }
 
-        (_allAccounts[idx + 1], _allAccounts[idx]) = (_allAccounts[idx], _allAccounts[idx + 1]);
+        (_allAccounts[nextIdx], _allAccounts[idx]) = (_allAccounts[idx], _allAccounts[nextIdx]);
         await PersistOrderAsync();
     }
 
@@ -435,6 +553,11 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (_liveConnectedAccountId == account.Id)
+        {
+            _liveConnectedAccountId = null;
+        }
+
         if (Settings.ActiveAccountId == account.Id)
         {
             Settings.ActiveAccountId = null;
@@ -443,6 +566,31 @@ public sealed partial class MainViewModel : ObservableObject
 
         await _accountStore.DeleteAsync(account.Id);
         await ReloadAccountsAsync();
+    }
+
+    [RelayCommand]
+    private void CopyRiotId(AccountItemViewModel? account)
+    {
+        if (account is null || string.IsNullOrWhiteSpace(account.RiotId))
+        {
+            return;
+        }
+
+        if (!TrySetClipboardText(account.RiotId))
+        {
+            return;
+        }
+
+        SetStatus(
+            StatusBannerKind.Success,
+            _localization.GetString("StatusRiotIdCopied", account.RiotId),
+            autoDismissMs: 3000);
+    }
+
+    [RelayCommand]
+    private void ClearSearch()
+    {
+        SearchQuery = string.Empty;
     }
 
     [RelayCommand]
@@ -470,18 +618,29 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void DismissStatus()
     {
+        CancelStatusAutoClear();
         StatusKind = StatusBannerKind.None;
         StatusMessage = string.Empty;
     }
 
     public async Task SyncFromLcuSilentAsync()
     {
-        if (string.IsNullOrWhiteSpace(Settings.LeagueInstallPath))
+        var poll = await _lcuClient.PollAsync(Settings.LeagueInstallPath);
+        IsLeagueClientLive = poll.IsClientRunning;
+
+        if (!poll.IsClientRunning)
         {
+            if (_liveConnectedAccountId.HasValue || _allAccounts.Any(a => a.IsLiveConnected))
+            {
+                _liveConnectedAccountId = null;
+                UpdateLiveFlags(null);
+                _tray.UpdateAccounts(_allAccounts);
+            }
+
             return;
         }
 
-        var lcu = await _lcuClient.TryReadActiveSummonerAsync(Settings.LeagueInstallPath);
+        var lcu = poll.Summoner;
         if (lcu is null)
         {
             return;
@@ -505,6 +664,13 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (target is null)
         {
+            if (_liveConnectedAccountId.HasValue || _allAccounts.Any(a => a.IsLiveConnected))
+            {
+                _liveConnectedAccountId = null;
+                UpdateLiveFlags(null);
+                _tray.UpdateAccounts(_allAccounts);
+            }
+
             return;
         }
 
@@ -516,9 +682,13 @@ public sealed partial class MainViewModel : ObservableObject
             changed = true;
         }
 
+        var wasLiveOnTarget = _liveConnectedAccountId == target.Id;
         var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
         target.Record.RankSnapshot = snapshot;
-        target.Record.LastUsedUtc ??= DateTimeOffset.UtcNow;
+        if (Settings.ActiveAccountId != target.Id || !wasLiveOnTarget || !target.Record.LastUsedUtc.HasValue)
+        {
+            target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
+        }
 
         if (Settings.ActiveAccountId != target.Id)
         {
@@ -526,9 +696,17 @@ public sealed partial class MainViewModel : ObservableObject
             await _settingsStore.SaveAsync(Settings);
         }
 
+        _liveConnectedAccountId = target.Id;
         await _accountStore.UpsertAsync(target.Record);
         UpdateActiveFlags(target.Id);
+        UpdateLiveFlags(target.Id);
         target.RefreshBindings();
+
+        if (!IsCustomSort)
+        {
+            ApplyFilter();
+        }
+
         _tray.UpdateAccounts(_allAccounts);
 
         if (changed)
@@ -550,6 +728,10 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         UpdateActiveFlags(accountId);
+        if (string.Equals(GetActiveSortMode(), SortModeRecent, StringComparison.OrdinalIgnoreCase))
+        {
+            ApplyFilter();
+        }
         _tray.UpdateAccounts(_allAccounts);
     }
 
@@ -563,6 +745,14 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void UpdateLiveFlags(Guid? liveId)
+    {
+        foreach (var item in _allAccounts)
+        {
+            item.IsLiveConnected = liveId.HasValue && item.Id == liveId.Value;
+        }
+    }
+
     private async Task PersistOrderAsync()
     {
         await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
@@ -570,31 +760,201 @@ public sealed partial class MainViewModel : ObservableObject
         _tray.UpdateAccounts(_allAccounts);
     }
 
+    private async Task PersistSettingsSafeAsync()
+    {
+        try
+        {
+            await _settingsStore.SaveAsync(Settings);
+        }
+        catch
+        {
+            // Ignore transient settings persistence errors during rapid UI changes.
+        }
+    }
+
+    private async Task PersistAccountsSafeAsync()
+    {
+        try
+        {
+            await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
+        }
+        catch
+        {
+            // Ignore transient account persistence errors.
+        }
+    }
+
     private void ApplyFilter()
     {
-        FilteredAccounts.Clear();
         var query = SearchQuery.Trim();
+        var matching = _allAccounts.Where(item =>
+            string.IsNullOrEmpty(query) ||
+            item.Alias.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.RiotId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.Note.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.RegionCode.Contains(query, StringComparison.OrdinalIgnoreCase));
 
-        foreach (var item in _allAccounts)
+        var sortMode = GetActiveSortMode();
+        IEnumerable<AccountItemViewModel> sorted = sortMode switch
         {
-            if (string.IsNullOrEmpty(query) ||
-                item.Alias.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.RiotId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.Note.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-                item.RegionCode.Contains(query, StringComparison.OrdinalIgnoreCase))
+            SortModeRank => matching
+                .OrderByDescending(a => a.SoloQueue?.RankScore ?? 0)
+                .ThenByDescending(a => a.FlexQueue?.RankScore ?? 0)
+                .ThenBy(a => a.Alias, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(a => a.Record.SortOrder),
+            SortModeRecent => matching
+                .OrderByDescending(a => a.Record.LastUsedUtc.HasValue)
+                .ThenByDescending(a => a.Record.LastUsedUtc ?? DateTimeOffset.MinValue)
+                .ThenBy(a => a.Record.SortOrder)
+                .ThenBy(a => a.Alias, StringComparer.OrdinalIgnoreCase),
+            SortModeAlias => matching
+                .OrderBy(a => a.Alias, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(a => a.RiotId, StringComparer.OrdinalIgnoreCase)
+                .ThenBy(a => a.Record.SortOrder),
+            _ => matching
+        };
+
+        var desired = sorted.ToList();
+        if (FilteredAccounts.Count != desired.Count || !FilteredAccounts.SequenceEqual(desired))
+        {
+            FilteredAccounts.Clear();
+            foreach (var item in desired)
             {
                 FilteredAccounts.Add(item);
             }
         }
 
+        UpdateMoveFlags();
+
         OnPropertyChanged(nameof(HasAnyAccounts));
         OnPropertyChanged(nameof(IsEmptyNoAccounts));
         OnPropertyChanged(nameof(IsEmptyFiltered));
+        OnPropertyChanged(nameof(TotalAccountCount));
+        OnPropertyChanged(nameof(FilteredAccountCount));
+        OnPropertyChanged(nameof(AccountCountText));
+        OnPropertyChanged(nameof(IsCustomSort));
     }
 
-    private void SetStatus(StatusBannerKind kind, string message)
+    private void UpdateMoveFlags()
     {
+        foreach (var item in _allAccounts)
+        {
+            item.CanMoveUp = false;
+            item.CanMoveDown = false;
+        }
+
+        if (!IsCustomSort)
+        {
+            return;
+        }
+
+        for (var i = 0; i < FilteredAccounts.Count; i++)
+        {
+            FilteredAccounts[i].CanMoveUp = i > 0;
+            FilteredAccounts[i].CanMoveDown = i < FilteredAccounts.Count - 1;
+        }
+    }
+
+    private void RebuildSortOptions(string? targetKey = null)
+    {
+        var key = NormalizeSortMode(targetKey ?? SelectedSortOption?.Key ?? Settings.SortMode);
+        var options = new List<SortOption>
+        {
+            new(SortModeCustom, _localization.GetString("SortCustom")),
+            new(SortModeRank, _localization.GetString("SortRank")),
+            new(SortModeRecent, _localization.GetString("SortRecent")),
+            new(SortModeAlias, _localization.GetString("SortAlias"))
+        };
+
+        _suppressSortPersistence = true;
+        try
+        {
+            SortOptions = options;
+            SelectedSortOption = options.FirstOrDefault(o => o.Key == key) ?? options[0];
+        }
+        finally
+        {
+            _suppressSortPersistence = false;
+        }
+
+        OnPropertyChanged(nameof(IsCustomSort));
+    }
+
+    private string GetActiveSortMode() =>
+        NormalizeSortMode(SelectedSortOption?.Key ?? Settings.SortMode);
+
+    private static string NormalizeSortMode(string? sortMode) =>
+        sortMode?.Trim().ToLowerInvariant() switch
+        {
+            SortModeRank => SortModeRank,
+            SortModeRecent => SortModeRecent,
+            SortModeAlias => SortModeAlias,
+            _ => SortModeCustom
+        };
+
+    private static bool TrySetClipboardText(string text)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            try
+            {
+                System.Windows.Clipboard.SetText(text);
+                return true;
+            }
+            catch (ExternalException)
+            {
+                if (attempt == 0)
+                {
+                    Thread.Sleep(25);
+                }
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return false;
+    }
+
+    private void SetStatus(StatusBannerKind kind, string message, int? autoDismissMs = null)
+    {
+        CancelStatusAutoClear();
         StatusKind = kind;
         StatusMessage = message;
+
+        if (autoDismissMs is > 0)
+        {
+            var cts = new CancellationTokenSource();
+            _statusAutoClearCts = cts;
+            _ = AutoDismissStatusAsync(cts, autoDismissMs.Value);
+        }
+    }
+
+    private async Task AutoDismissStatusAsync(CancellationTokenSource cts, int delayMs)
+    {
+        try
+        {
+            await Task.Delay(delayMs, cts.Token);
+            if (!cts.IsCancellationRequested && ReferenceEquals(_statusAutoClearCts, cts))
+            {
+                StatusKind = StatusBannerKind.None;
+                StatusMessage = string.Empty;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Replaced or dismissed manually.
+        }
+    }
+
+    private void CancelStatusAutoClear()
+    {
+        if (_statusAutoClearCts is not null)
+        {
+            _statusAutoClearCts.Cancel();
+            _statusAutoClearCts.Dispose();
+            _statusAutoClearCts = null;
+        }
     }
 }

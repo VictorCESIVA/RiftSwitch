@@ -105,4 +105,38 @@
     <sys:String x:Key="TrayNoAccounts">No accounts configured</sys:String>
     <sys:String x:Key="TrayMinimizedTitle">RiftSwitch is still running</sys:String>
     <sys:String x:Key="TrayMinimizedBody">Minimized to the system tray. Right-click the icon to switch accounts in one click.</sys:String>
+
+    <sys:String x:Key="LabelSortBy">Sort:</sys:String>
+    <sys:String x:Key="SortCustom">Custom order</sys:String>
+    <sys:String x:Key="SortRank">Rank (highest)</sys:String>
+    <sys:String x:Key="SortRecent">Recently used</sys:String>
+    <sys:String x:Key="SortAlias">Alias (A–Z)</sys:String>
+
+    <sys:String x:Key="BtnCopyRiotId">Copy Riot ID</sys:String>
+    <sys:String x:Key="TooltipCopyRiotId">Copy Riot ID to clipboard</sys:String>
+    <sys:String x:Key="StatusRiotIdCopied">Copied {0} to clipboard.</sys:String>
+    <sys:String x:Key="TooltipOpenOpGg">Open OP.GG profile in browser</sys:String>
+
+    <sys:String x:Key="BadgeLive">LIVE</sys:String>
+    <sys:String x:Key="BadgeClientLive">League Client: Live</sys:String>
+    <sys:String x:Key="BadgeClientOffline">League Client: Offline</sys:String>
+    <sys:String x:Key="TooltipClientLive">League of Legends client is currently running</sys:String>
+    <sys:String x:Key="TooltipClientOffline">League of Legends client is not running</sys:String>
+    <sys:String x:Key="TooltipLiveAccount">Currently connected in the running League client</sys:String>
+
+    <sys:String x:Key="BtnClearSearch">Clear search</sys:String>
+    <sys:String x:Key="TooltipClearSearch">Clear search (Esc)</sys:String>
+    <sys:String x:Key="TooltipSearchShortcut">Search accounts (Ctrl+F)</sys:String>
+    <sys:String x:Key="TooltipRefreshAllShortcut">Refresh all ranks (F5)</sys:String>
+    <sys:String x:Key="TooltipAddAccountShortcut">Add account (Ctrl+N)</sys:String>
+    <sys:String x:Key="TooltipSettingsShortcut">Settings (Ctrl+,)</sys:String>
+    <sys:String x:Key="TooltipMoveDisabledSort">Switch sort mode to Custom order to reorder accounts</sys:String>
+
+    <sys:String x:Key="LabelAccountCountZero">0 accounts</sys:String>
+    <sys:String x:Key="LabelAccountCountOne">1 account</sys:String>
+    <sys:String x:Key="LabelAccountCountMany">{0} accounts</sys:String>
+    <sys:String x:Key="LabelAccountCountFiltered">{0} of {1} accounts</sys:String>
+
+    <sys:String x:Key="BtnYes">Yes</sys:String>
+    <sys:String x:Key="BtnNo">No</sys:String>
 </ResourceDictionary>

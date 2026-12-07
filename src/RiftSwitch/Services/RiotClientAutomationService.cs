@@ -73,7 +73,7 @@ public sealed class RiotClientAutomationService
     ];
 
     public bool IsGameMatchRunning() =>
-        Process.GetProcessesByName("League of Legends").Length > 0;
+        IsAnyProcessRunning("League of Legends");
 
     public async Task<LoginResult> SwitchAndLaunchLeagueAsync(
         string riotClientServicesPath,
@@ -99,6 +99,10 @@ public sealed class RiotClientAutomationService
             var hwnd = await WaitForRiotClientWindowAsync(TimeSpan.FromSeconds(30), cancellationToken);
             if (hwnd == IntPtr.Zero)
             {
+                if (IsLeagueClientRunning())
+                {
+                    return new LoginResult(LoginOutcome.Success);
+                }
                 return new LoginResult(LoginOutcome.Timeout, "Riot Client window did not appear in time.");
             }
 
@@ -150,7 +154,7 @@ public sealed class RiotClientAutomationService
     {
         await TryDeleteRiotClientSessionAsync(cancellationToken);
         await TerminateRiotProcessesAsync(cancellationToken);
-        TryClearPersistentSessionFile();
+        await TryClearPersistentSessionFileAsync(cancellationToken);
     }
 
     private static async Task TryDeleteRiotClientSessionAsync(CancellationToken cancellationToken)
@@ -228,7 +232,7 @@ public sealed class RiotClientAutomationService
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (ProcessesToClose.All(name => Process.GetProcessesByName(name).Length == 0))
+            if (!IsAnyProcessRunning(ProcessesToClose))
             {
                 break;
             }
@@ -243,7 +247,7 @@ public sealed class RiotClientAutomationService
         await Task.Delay(250, cancellationToken);
     }
 
-    private static void TryClearPersistentSessionFile()
+    private static async Task TryClearPersistentSessionFileAsync(CancellationToken cancellationToken)
     {
         // Only remove RiotGamesPrivateSettings.yaml (persistent login tokens), preserving RiotClientSettings.yaml.
         var privateSettingsPath = Path.Combine(
@@ -258,13 +262,20 @@ public sealed class RiotClientAutomationService
             return;
         }
 
-        try
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            File.Delete(privateSettingsPath);
-        }
-        catch
-        {
-            // Ignore transient lock issues.
+            try
+            {
+                File.Delete(privateSettingsPath);
+                return;
+            }
+            catch
+            {
+                if (attempt == 0)
+                {
+                    await Task.Delay(150, cancellationToken);
+                }
+            }
         }
     }
 
@@ -276,7 +287,7 @@ public sealed class RiotClientAutomationService
             Arguments = "--launch-product=league_of_legends --launch-patchline=live",
             UseShellExecute = true
         };
-        Process.Start(startInfo);
+        using var _ = Process.Start(startInfo);
     }
 
     private static async Task<IntPtr> WaitForRiotClientWindowAsync(TimeSpan timeout, CancellationToken cancellationToken)
@@ -286,9 +297,15 @@ public sealed class RiotClientAutomationService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            foreach (var proc in Process.GetProcessesByName("RiotClientUx"))
+            if (IsLeagueClientRunning())
             {
-                try
+                return IntPtr.Zero;
+            }
+
+            var procs = Process.GetProcessesByName("RiotClientUx");
+            try
+            {
+                foreach (var proc in procs)
                 {
                     proc.Refresh();
                     if (proc.MainWindowHandle != IntPtr.Zero)
@@ -296,7 +313,10 @@ public sealed class RiotClientAutomationService
                         return proc.MainWindowHandle;
                     }
                 }
-                finally
+            }
+            finally
+            {
+                foreach (var proc in procs)
                 {
                     proc.Dispose();
                 }
@@ -408,11 +428,25 @@ public sealed class RiotClientAutomationService
         string password,
         CancellationToken cancellationToken)
     {
-        Win32InputHelper.BringWindowToFront(hwnd);
-        await Task.Delay(120, cancellationToken);
+        try
+        {
+            await FocusElementWithRetryAsync(hwnd, usernameBox, cancellationToken);
+        }
+        catch (ElementNotAvailableException)
+        {
+            var root = AutomationElement.FromHandle(hwnd);
+            if (root is not null)
+            {
+                var (freshUser, freshPass) = FindCredentialInputs(root);
+                if (freshUser is not null)
+                {
+                    usernameBox = freshUser;
+                    passwordBox = freshPass ?? passwordBox;
+                    await FocusElementWithRetryAsync(hwnd, usernameBox, cancellationToken);
+                }
+            }
+        }
 
-        usernameBox.SetFocus();
-        await Task.Delay(100, cancellationToken);
         Win32InputHelper.SendKeyComboCtrlA();
         await Task.Delay(40, cancellationToken);
         Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
@@ -420,9 +454,18 @@ public sealed class RiotClientAutomationService
         Win32InputHelper.SendUnicodeText(username);
         await Task.Delay(120, cancellationToken);
 
-        Win32InputHelper.BringWindowToFront(hwnd);
-        passwordBox.SetFocus();
-        await Task.Delay(100, cancellationToken);
+        // Re-resolve password input in case React re-rendered the DOM after typing username.
+        var refreshedRoot = AutomationElement.FromHandle(hwnd);
+        if (refreshedRoot is not null)
+        {
+            var (_, freshPassBox) = FindCredentialInputs(refreshedRoot);
+            if (freshPassBox is not null)
+            {
+                passwordBox = freshPassBox;
+            }
+        }
+
+        await FocusElementWithRetryAsync(hwnd, passwordBox, cancellationToken);
         Win32InputHelper.SendKeyComboCtrlA();
         await Task.Delay(40, cancellationToken);
         Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
@@ -433,6 +476,45 @@ public sealed class RiotClientAutomationService
         if (!TryClickSubmitButton(hwnd))
         {
             Win32InputHelper.SendVirtualKey(Win32InputHelper.VkReturn);
+        }
+    }
+
+    private static async Task FocusElementWithRetryAsync(
+        IntPtr hwnd,
+        AutomationElement element,
+        CancellationToken cancellationToken)
+    {
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            Win32InputHelper.BringWindowToFront(hwnd);
+            await Task.Delay(80, cancellationToken);
+
+            try
+            {
+                element.SetFocus();
+            }
+            catch (ElementNotAvailableException)
+            {
+                throw;
+            }
+            catch
+            {
+                // Retry on transient UIA focus timing errors.
+            }
+
+            await Task.Delay(70, cancellationToken);
+            try
+            {
+                if (element.Current.HasKeyboardFocus)
+                {
+                    return;
+                }
+            }
+            catch
+            {
+                // Ignore transient UIA property read errors.
+            }
         }
     }
 
@@ -489,6 +571,9 @@ public sealed class RiotClientAutomationService
         CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + timeout;
+        DateTime? missingPasswordSince = null;
+        DateTime? riotUxClosedSince = null;
+
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -496,6 +581,21 @@ public sealed class RiotClientAutomationService
             if (IsLeagueClientRunning())
             {
                 return new LoginResult(LoginOutcome.Success);
+            }
+
+            if (!IsAnyProcessRunning("RiotClientUx"))
+            {
+                riotUxClosedSince ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - riotUxClosedSince.Value >= TimeSpan.FromSeconds(3))
+                {
+                    return IsLeagueClientRunning()
+                        ? new LoginResult(LoginOutcome.Success)
+                        : new LoginResult(LoginOutcome.Timeout, "Riot Client closed before League of Legends launched.");
+                }
+            }
+            else
+            {
+                riotUxClosedSince = null;
             }
 
             try
@@ -506,28 +606,48 @@ public sealed class RiotClientAutomationService
                     var (_, passBox) = FindCredentialInputs(root);
                     var visibleText = CollectVisibleText(root);
 
-                    if (ContainsAny(visibleText, ManualChallengeHints) || passBox is null)
+                    if (ContainsAny(visibleText, InvalidCredentialHints))
+                    {
+                        return new LoginResult(LoginOutcome.InvalidCredentials);
+                    }
+
+                    if (ContainsAny(visibleText, ManualChallengeHints))
                     {
                         // Give a short grace period in case Riot Client is merely transitioning to League launch.
-                        await Task.Delay(1200, cancellationToken);
+                        await Task.Delay(900, cancellationToken);
                         if (IsLeagueClientRunning())
                         {
                             return new LoginResult(LoginOutcome.Success);
-                        }
-
-                        var refreshedText = CollectVisibleText(root);
-                        if (ContainsAny(refreshedText, InvalidCredentialHints))
-                        {
-                            return new LoginResult(LoginOutcome.InvalidCredentials);
                         }
 
                         Win32InputHelper.BringWindowToFront(hwnd);
                         return new LoginResult(LoginOutcome.ManualVerificationRequired);
                     }
 
-                    if (ContainsAny(visibleText, InvalidCredentialHints))
+                    if (passBox is null)
                     {
-                        return new LoginResult(LoginOutcome.InvalidCredentials);
+                        // Password field may disappear transiently during the post-submit loading spinner.
+                        missingPasswordSince ??= DateTime.UtcNow;
+                        if (DateTime.UtcNow - missingPasswordSince.Value >= TimeSpan.FromSeconds(4.5))
+                        {
+                            if (IsLeagueClientRunning())
+                            {
+                                return new LoginResult(LoginOutcome.Success);
+                            }
+
+                            var refreshedText = CollectVisibleText(root);
+                            if (ContainsAny(refreshedText, InvalidCredentialHints))
+                            {
+                                return new LoginResult(LoginOutcome.InvalidCredentials);
+                            }
+
+                            Win32InputHelper.BringWindowToFront(hwnd);
+                            return new LoginResult(LoginOutcome.ManualVerificationRequired);
+                        }
+                    }
+                    else
+                    {
+                        missingPasswordSince = null;
                     }
                 }
             }
@@ -577,6 +697,25 @@ public sealed class RiotClientAutomationService
         needles.Any(n => haystack.Contains(n, StringComparison.Ordinal));
 
     private static bool IsLeagueClientRunning() =>
-        Process.GetProcessesByName("LeagueClient").Length > 0 ||
-        Process.GetProcessesByName("LeagueClientUx").Length > 0;
+        IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
+
+    private static bool IsAnyProcessRunning(params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var procs = Process.GetProcessesByName(name);
+            var any = procs.Length > 0;
+            foreach (var p in procs)
+            {
+                p.Dispose();
+            }
+
+            if (any)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 }

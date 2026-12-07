@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RiftSwitch.Localization;
 using RiftSwitch.Models;
@@ -18,14 +19,34 @@ public sealed partial class AccountItemViewModel : ObservableObject
     private bool _isLastUsed;
 
     [ObservableProperty]
+    private bool _isLiveConnected;
+
+    [ObservableProperty]
     private bool _isRefreshing;
 
+    [ObservableProperty]
+    private bool _canMoveUp;
+
+    [ObservableProperty]
+    private bool _canMoveDown;
+
     public AccountItemViewModel(AccountRecord record, LocalizationService localization, bool isActive, bool isLastUsed)
+        : this(record, localization, isActive, isLastUsed, isLiveConnected: false)
+    {
+    }
+
+    public AccountItemViewModel(
+        AccountRecord record,
+        LocalizationService localization,
+        bool isActive,
+        bool isLastUsed,
+        bool isLiveConnected)
     {
         _record = record;
         _localization = localization;
         _isActive = isActive;
         _isLastUsed = isLastUsed;
+        _isLiveConnected = isLiveConnected;
     }
 
     public Guid Id => Record.Id;
@@ -58,7 +79,7 @@ public sealed partial class AccountItemViewModel : ObservableObject
     }
 
     public string? CachedIconPath => Record.RankSnapshot?.CachedIconPath;
-    public bool HasCachedIcon => !string.IsNullOrWhiteSpace(CachedIconPath);
+    public bool HasCachedIcon => !string.IsNullOrWhiteSpace(CachedIconPath) && File.Exists(CachedIconPath);
 
     public bool HasLevel => Record.RankSnapshot?.SummonerLevel is > 0;
     public string SummonerLevelText => HasLevel
@@ -72,10 +93,22 @@ public sealed partial class AccountItemViewModel : ObservableObject
         ? SoloQueue!.FormattedRank
         : _localization.GetString("LabelUnranked");
 
+    public int WinRatePercent => SoloQueue is { TotalGames: > 0 } ? SoloQueue.WinRatePercent : 0;
+    public bool HasWinRate => SoloQueue is { TotalGames: > 0 };
+    public string SoloWinLossOnlyText => SoloQueue is { TotalGames: > 0 }
+        ? $"{SoloQueue.Wins}W / {SoloQueue.Losses}L"
+        : string.Empty;
+    public string SoloWinRateText => SoloQueue is { TotalGames: > 0 }
+        ? $"{SoloQueue.WinRatePercent}%"
+        : string.Empty;
+
     public string SoloWinLossText => SoloQueue is { TotalGames: > 0 }
         ? $"{SoloQueue.Wins}W / {SoloQueue.Losses}L ({SoloQueue.WinRatePercent}%)"
         : string.Empty;
     public bool HasSoloWinLoss => !string.IsNullOrWhiteSpace(SoloWinLossText);
+
+    public RankSource RankSource => Record.RankSnapshot?.Source ?? RankSource.None;
+    public bool HasRankSource => RankSource != RankSource.None;
 
     public QueueRank? FlexQueue => Record.RankSnapshot?.FlexQueue;
     public bool HasFlexRank => FlexQueue is { IsRanked: true };
@@ -111,11 +144,15 @@ public sealed partial class AccountItemViewModel : ObservableObject
         }
     }
 
-    public void UpdateRecord(AccountRecord updated, bool isActive, bool isLastUsed)
+    public void UpdateRecord(AccountRecord updated, bool isActive, bool isLastUsed) =>
+        UpdateRecord(updated, isActive, isLastUsed, IsLiveConnected);
+
+    public void UpdateRecord(AccountRecord updated, bool isActive, bool isLastUsed, bool isLiveConnected)
     {
         Record = updated;
         IsActive = isActive;
         IsLastUsed = isLastUsed;
+        IsLiveConnected = isLiveConnected;
         RefreshBindings();
     }
 
@@ -140,8 +177,14 @@ public sealed partial class AccountItemViewModel : ObservableObject
         OnPropertyChanged(nameof(HasSoloRank));
         OnPropertyChanged(nameof(SoloTier));
         OnPropertyChanged(nameof(SoloRankText));
+        OnPropertyChanged(nameof(WinRatePercent));
+        OnPropertyChanged(nameof(HasWinRate));
+        OnPropertyChanged(nameof(SoloWinLossOnlyText));
+        OnPropertyChanged(nameof(SoloWinRateText));
         OnPropertyChanged(nameof(SoloWinLossText));
         OnPropertyChanged(nameof(HasSoloWinLoss));
+        OnPropertyChanged(nameof(RankSource));
+        OnPropertyChanged(nameof(HasRankSource));
         OnPropertyChanged(nameof(FlexQueue));
         OnPropertyChanged(nameof(HasFlexRank));
         OnPropertyChanged(nameof(FlexTier));

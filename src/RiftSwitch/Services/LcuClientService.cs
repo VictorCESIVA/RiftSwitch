@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -14,24 +15,41 @@ public sealed record LcuSummonerSyncResult(
     QueueRank? SoloQueue,
     QueueRank? FlexQueue);
 
+public sealed record LcuPollResult(
+    bool IsClientRunning,
+    LcuSummonerSyncResult? Summoner);
+
 /// <summary>
 /// Reads live summoner and ranked state directly from the local League Client (LCU) via its lockfile.
 /// </summary>
 public sealed class LcuClientService
 {
+    public bool IsLeagueClientProcessRunning() =>
+        IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
+
     public async Task<LcuSummonerSyncResult?> TryReadActiveSummonerAsync(
         string? leagueInstallPath,
         CancellationToken cancellationToken = default)
     {
+        var poll = await PollAsync(leagueInstallPath, cancellationToken);
+        return poll.Summoner;
+    }
+
+    public async Task<LcuPollResult> PollAsync(
+        string? leagueInstallPath,
+        CancellationToken cancellationToken = default)
+    {
+        var processRunning = IsLeagueClientProcessRunning();
+
         if (string.IsNullOrWhiteSpace(leagueInstallPath))
         {
-            return null;
+            return new LcuPollResult(processRunning, null);
         }
 
         var lockfilePath = Path.Combine(leagueInstallPath, "lockfile");
         if (!File.Exists(lockfilePath))
         {
-            return null;
+            return new LcuPollResult(processRunning, null);
         }
 
         try
@@ -46,7 +64,15 @@ public sealed class LcuClientService
             var parts = lockfileContent.Trim().Split(':');
             if (parts.Length < 5 || !int.TryParse(parts[2], out var port))
             {
-                return null;
+                return new LcuPollResult(processRunning, null);
+            }
+
+            var lockfilePidAlive = int.TryParse(parts[1], out var pid) && IsProcessAlive(pid);
+            var isRunning = processRunning || lockfilePidAlive;
+            if (!isRunning)
+            {
+                // Stale lockfile left behind after a crash/unclean exit.
+                return new LcuPollResult(false, null);
             }
 
             var password = parts[3];
@@ -69,7 +95,7 @@ public sealed class LcuClientService
             using var summonerResp = await client.GetAsync("/lol-summoner/v1/current-summoner", cancellationToken);
             if (!summonerResp.IsSuccessStatusCode)
             {
-                return null;
+                return new LcuPollResult(true, null);
             }
 
             await using var summonerStream = await summonerResp.Content.ReadAsStreamAsync(cancellationToken);
@@ -85,36 +111,92 @@ public sealed class LcuClientService
             int? level = sRoot.TryGetProperty("summonerLevel", out var lvl) && lvl.TryGetInt32(out var lvlVal) ? lvlVal : null;
             int? iconId = sRoot.TryGetProperty("profileIconId", out var icon) && icon.TryGetInt32(out var iconVal) ? iconVal : null;
 
+            if (riotId is null && (level is null or <= 0) && (iconId is null or <= 0))
+            {
+                // LCU summoner service is still initializing.
+                return new LcuPollResult(true, null);
+            }
+
             QueueRank? solo = null;
             QueueRank? flex = null;
 
-            using var rankedResp = await client.GetAsync("/lol-ranked/v1/current-ranked-stats", cancellationToken);
-            if (rankedResp.IsSuccessStatusCode)
+            try
             {
-                await using var rankedStream = await rankedResp.Content.ReadAsStreamAsync(cancellationToken);
-                using var rankedDoc = await JsonDocument.ParseAsync(rankedStream, cancellationToken: cancellationToken);
-                if (rankedDoc.RootElement.TryGetProperty("queues", out var queues) && queues.ValueKind == JsonValueKind.Array)
+                using var rankedResp = await client.GetAsync("/lol-ranked/v1/current-ranked-stats", cancellationToken);
+                if (rankedResp.IsSuccessStatusCode)
                 {
-                    foreach (var q in queues.EnumerateArray())
+                    await using var rankedStream = await rankedResp.Content.ReadAsStreamAsync(cancellationToken);
+                    using var rankedDoc = await JsonDocument.ParseAsync(rankedStream, cancellationToken: cancellationToken);
+                    if (rankedDoc.RootElement.TryGetProperty("queues", out var queues) && queues.ValueKind == JsonValueKind.Array)
                     {
-                        var queueType = q.TryGetProperty("queueType", out var qt) ? qt.GetString() : null;
-                        if (queueType == "RANKED_SOLO_5x5")
+                        foreach (var q in queues.EnumerateArray())
                         {
-                            solo = ParseLcuQueue(q);
-                        }
-                        else if (queueType == "RANKED_FLEX_SR")
-                        {
-                            flex = ParseLcuQueue(q);
+                            var queueType = q.TryGetProperty("queueType", out var qt) ? qt.GetString() : null;
+                            if (queueType == "RANKED_SOLO_5x5")
+                            {
+                                solo = ParseLcuQueue(q);
+                            }
+                            else if (queueType == "RANKED_FLEX_SR")
+                            {
+                                flex = ParseLcuQueue(q);
+                            }
                         }
                     }
                 }
             }
+            catch
+            {
+                // Ranked endpoint may still be booting while summoner profile is already available.
+            }
 
-            return new LcuSummonerSyncResult(riotId, level, iconId, solo, flex);
+            return new LcuPollResult(true, new LcuSummonerSyncResult(riotId, level, iconId, solo, flex));
         }
         catch
         {
-            return null;
+            return new LcuPollResult(processRunning, null);
+        }
+    }
+
+    private static bool IsAnyProcessRunning(params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var procs = Process.GetProcessesByName(name);
+            var any = procs.Length > 0;
+            foreach (var p in procs)
+            {
+                p.Dispose();
+            }
+
+            if (any)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsProcessAlive(int pid)
+    {
+        if (pid <= 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            using var proc = Process.GetProcessById(pid);
+            return !proc.HasExited;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+        catch
+        {
+            // Process exists but access to HasExited may be restricted (e.g. elevated process).
+            return true;
         }
     }
 

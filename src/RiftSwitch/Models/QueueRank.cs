@@ -26,6 +26,56 @@ public sealed class QueueRank
         ? (int)Math.Round(Wins * 100.0 / TotalGames, MidpointRounding.AwayFromZero)
         : 0;
 
+    /// <summary>
+    /// Deterministic descending-sortable score across tiers, divisions, and LP.
+    /// </summary>
+    [JsonIgnore]
+    public int RankScore
+    {
+        get
+        {
+            if (!IsRanked)
+            {
+                return 0;
+            }
+
+            var tierScore = Tier.Trim().ToUpperInvariant() switch
+            {
+                "IRON" => 1,
+                "BRONZE" => 2,
+                "SILVER" => 3,
+                "GOLD" => 4,
+                "PLATINUM" => 5,
+                "EMERALD" => 6,
+                "DIAMOND" => 7,
+                "MASTER" => 8,
+                "GRANDMASTER" => 9,
+                "CHALLENGER" => 10,
+                _ => 0
+            };
+
+            if (tierScore == 0)
+            {
+                return 0;
+            }
+
+            // Apex tiers (Master+) do not separate players by division.
+            var divisionScore = tierScore >= 8
+                ? 4
+                : Division.Trim().ToUpperInvariant() switch
+                {
+                    "I" or "1" => 4,
+                    "II" or "2" => 3,
+                    "III" or "3" => 2,
+                    "IV" or "4" => 1,
+                    _ => 0
+                };
+
+            var lp = Math.Clamp(LeaguePoints, 0, 99_999);
+            return tierScore * 1_000_000 + divisionScore * 100_000 + lp;
+        }
+    }
+
     [JsonIgnore]
     public string FormattedRank
     {

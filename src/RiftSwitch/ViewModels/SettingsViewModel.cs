@@ -72,6 +72,8 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     public IReadOnlyList<LanguageOption> LanguageOptions { get; }
 
+    public event EventHandler? CacheCleared;
+
     public string AppVersion =>
         $"{_localization.GetString("SettingsVersionPrefix")} {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0"}";
 
@@ -98,6 +100,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private void ClearCache()
     {
         _iconCache.ClearCache();
+        CacheCleared?.Invoke(this, EventArgs.Empty);
         FeedbackMessage = _localization.GetString("SettingsCacheCleared");
     }
 

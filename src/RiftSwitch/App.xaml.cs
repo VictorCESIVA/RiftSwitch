@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using RiftSwitch.Localization;
@@ -31,12 +33,15 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
-        _singleInstanceMutex = new Mutex(true, MutexName, out var createdNew);
+        var paths = AppPaths.FromArgs(e.Args);
+        var (mutexName, showEventName) = BuildInstanceSynchronizationNames(paths);
+
+        _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
             try
             {
-                using var existingEvent = EventWaitHandle.OpenExisting(ShowEventName);
+                using var existingEvent = EventWaitHandle.OpenExisting(showEventName);
                 existingEvent.Set();
             }
             catch
@@ -48,9 +53,8 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowEventName);
+        _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
 
-        var paths = new AppPaths();
         var protector = new DpapiSecretProtector();
         var accountStore = new AccountStore(paths);
         var settingsStore = new SettingsStore(paths);
@@ -84,14 +88,14 @@ public partial class App : System.Windows.Application
 
         MainWindow = _mainWindow;
 
-        _trayService.OpenRequested += (_, _) => Dispatcher.Invoke(() => _mainWindow.RestoreFromTray());
+        _trayService.OpenRequested += (_, _) => Dispatcher.Invoke(() => _mainWindow?.RestoreFromTray());
         _trayService.RefreshRequested += (_, _) => Dispatcher.Invoke(() => _ = _mainViewModel.RefreshAllCommand.ExecuteAsync(null));
         _trayService.SwitchAccountRequested += (_, id) => Dispatcher.Invoke(() => _ = _mainViewModel.SwitchAccountByIdAsync(id));
         _trayService.QuitRequested += (_, _) => Dispatcher.Invoke(ShutdownApplication);
 
         _showWindowWaitHandle = ThreadPool.RegisterWaitForSingleObject(
             _showWindowEvent,
-            (_, _) => Dispatcher.Invoke(() => _mainWindow.RestoreFromTray()),
+            (_, _) => Dispatcher.Invoke(() => _mainWindow?.RestoreFromTray()),
             null,
             Timeout.Infinite,
             executeOnlyOnce: false);
@@ -115,6 +119,19 @@ public partial class App : System.Windows.Application
         {
             _mainWindow.Show();
         }
+    }
+
+    private static (string MutexName, string ShowEventName) BuildInstanceSynchronizationNames(AppPaths paths)
+    {
+        if (!paths.IsCustomDataDirectory)
+        {
+            return (MutexName, ShowEventName);
+        }
+
+        // Scope single-instance synchronization per custom --data-dir so isolated test/screenshot sessions
+        // never collide with an already-running primary RiftSwitch instance.
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paths.RootDirectory.ToUpperInvariant())))[..16];
+        return ($"{MutexName}_{hash}", $"{ShowEventName}_{hash}");
     }
 
     private void ShutdownApplication()

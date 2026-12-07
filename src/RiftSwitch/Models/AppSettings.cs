@@ -12,6 +12,9 @@ public sealed class AppSettings
     public string ProtectedRiotApiKeyBase64 { get; set; } = string.Empty;
     public Guid? ActiveAccountId { get; set; }
     public bool TrayBalloonShown { get; set; }
+    public string SortMode { get; set; } = "custom";
+    public double WindowWidth { get; set; } = 840;
+    public double WindowHeight { get; set; } = 680;
 
     public AppSettings Clone() => new()
     {
@@ -21,6 +24,9 @@ public sealed class AppSettings
         LeagueInstallPath = LeagueInstallPath,
         ProtectedRiotApiKeyBase64 = ProtectedRiotApiKeyBase64,
         ActiveAccountId = ActiveAccountId,
-        TrayBalloonShown = TrayBalloonShown
+        TrayBalloonShown = TrayBalloonShown,
+        SortMode = SortMode,
+        WindowWidth = WindowWidth,
+        WindowHeight = WindowHeight
     };
 }
