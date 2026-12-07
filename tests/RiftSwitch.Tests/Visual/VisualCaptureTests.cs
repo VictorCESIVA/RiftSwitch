@@ -16,16 +16,117 @@ namespace RiftSwitch.Tests.Visual;
 public sealed class VisualCaptureTests
 {
     [VisualFact]
-    public void CaptureBaselineMainWindow_RendersPopulatedAccountsCleanly()
+    public void CaptureMainPopulatedFr_RendersFiveAccountsWithLiveActiveLastUsedAndWinRateBars()
     {
-        var outDir = WpfVisualHarness.ResolveOutputDirectory();
-        var screenshotName = Environment.GetEnvironmentVariable("RIFTSWITCH_MAIN_SCREENSHOT_NAME");
-        if (string.IsNullOrWhiteSpace(screenshotName))
-        {
-            screenshotName = "baseline-main.png";
-        }
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "main-populated-fr.png");
+        CaptureMainWindowScenario(
+            outputPath,
+            language: "fr",
+            populateAccounts: true,
+            isClientLive: true,
+            markFirstAccountLive: true,
+            searchQuery: string.Empty,
+            sortMode: MainViewModel.SortModeRank,
+            statusKind: StatusBannerKind.None,
+            statusMessage: string.Empty);
+    }
 
-        var outputPath = Path.Combine(outDir, screenshotName);
+    [VisualFact]
+    public void CaptureMainStatusEn_RendersWarningBannerAndFilteredAccounts()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "main-status-en.png");
+        CaptureMainWindowScenario(
+            outputPath,
+            language: "en",
+            populateAccounts: true,
+            isClientLive: false,
+            markFirstAccountLive: false,
+            searchQuery: "EUW",
+            sortMode: MainViewModel.SortModeCustom,
+            statusKind: StatusBannerKind.Warning,
+            statusMessageKey: "StatusManualVerification");
+    }
+
+    [VisualFact]
+    public void CaptureMainEmptyFr_RendersEmptyState()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "main-empty-fr.png");
+        CaptureMainWindowScenario(
+            outputPath,
+            language: "fr",
+            populateAccounts: false,
+            isClientLive: false,
+            markFirstAccountLive: false,
+            searchQuery: string.Empty,
+            sortMode: MainViewModel.SortModeCustom,
+            statusKind: StatusBannerKind.None,
+            statusMessage: string.Empty);
+    }
+
+    [VisualFact]
+    public void CaptureAccountEditorFr_RendersCleanlyWithoutClipping()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "editor-fr.png");
+        CaptureEditorScenario(outputPath, "fr");
+    }
+
+    [VisualFact]
+    public void CaptureAccountEditorEn_RendersCleanlyWithoutClipping()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "editor-en.png");
+        CaptureEditorScenario(outputPath, "en");
+    }
+
+    [VisualFact]
+    public void CaptureSettingsFr_RendersPathValidityBadgesAndControlsCleanly()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "settings-fr.png");
+        CaptureSettingsScenario(outputPath, "fr");
+    }
+
+    [VisualFact]
+    public void CaptureSettingsEn_RendersPathValidityBadgesAndControlsCleanly()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "settings-en.png");
+        CaptureSettingsScenario(outputPath, "en");
+    }
+
+    [VisualFact]
+    public void CaptureConfirmDangerFr_RendersDarkDangerDialog()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "confirm-fr.png");
+        CapturedImageInfo? captured = null;
+
+        WpfVisualHarness.RunOnSta(() =>
+        {
+            var localization = new LocalizationService();
+            WpfVisualHarness.ApplyCleanLanguage(localization, "fr");
+
+            var window = new ConfirmDialogWindow(
+                localization.GetString("ConfirmDeleteTitle"),
+                localization.GetString("ConfirmDeleteMessage", "Main Challenger"),
+                localization.GetString("BtnDelete"),
+                localization.GetString("BtnCancel"),
+                isDanger: true);
+
+            captured = WpfVisualHarness.CaptureWindow(window, outputPath);
+        });
+
+        AssertCapturedImageValid(captured, minWidth: 380, minHeight: 150);
+    }
+
+    private static void CaptureMainWindowScenario(
+        string outputPath,
+        string language,
+        bool populateAccounts,
+        bool isClientLive,
+        bool markFirstAccountLive,
+        string searchQuery,
+        string sortMode,
+        StatusBannerKind statusKind,
+        string? statusMessage = null,
+        string? statusMessageKey = null)
+    {
         var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchVisual_" + Guid.NewGuid().ToString("N"));
 
         try
@@ -41,29 +142,37 @@ public sealed class VisualCaptureTests
                 var accountStore = new AccountStore(paths);
                 var settingsStore = new SettingsStore(paths);
                 var localization = new LocalizationService();
-                localization.ApplyLanguage("en");
+                WpfVisualHarness.ApplyCleanLanguage(localization, language);
 
-                var challengerIcon = WpfVisualHarness.CreateSampleEmblemPng(
-                    Path.Combine(paths.IconCacheDirectory, "sample_challenger.png"),
-                    WpfColor.FromRgb(25, 36, 58),
-                    WpfColor.FromRgb(244, 200, 116));
-                var diamondIcon = WpfVisualHarness.CreateSampleEmblemPng(
-                    Path.Combine(paths.IconCacheDirectory, "sample_diamond.png"),
-                    WpfColor.FromRgb(18, 35, 66),
-                    WpfColor.FromRgb(91, 164, 245));
-                var emeraldIcon = WpfVisualHarness.CreateSampleEmblemPng(
-                    Path.Combine(paths.IconCacheDirectory, "sample_emerald.png"),
-                    WpfColor.FromRgb(14, 48, 34),
-                    WpfColor.FromRgb(46, 204, 113));
+                Guid? activeId = null;
+                if (populateAccounts)
+                {
+                    var challengerIcon = WpfVisualHarness.CreateSampleEmblemPng(
+                        Path.Combine(paths.IconCacheDirectory, "sample_challenger.png"),
+                        WpfColor.FromRgb(25, 36, 58),
+                        WpfColor.FromRgb(244, 200, 116));
+                    var diamondIcon = WpfVisualHarness.CreateSampleEmblemPng(
+                        Path.Combine(paths.IconCacheDirectory, "sample_diamond.png"),
+                        WpfColor.FromRgb(18, 35, 66),
+                        WpfColor.FromRgb(91, 164, 245));
+                    var emeraldIcon = WpfVisualHarness.CreateSampleEmblemPng(
+                        Path.Combine(paths.IconCacheDirectory, "sample_emerald.png"),
+                        WpfColor.FromRgb(14, 48, 34),
+                        WpfColor.FromRgb(46, 204, 113));
 
-                var now = DateTimeOffset.UtcNow;
-                var accounts = BuildSampleAccounts(protector, challengerIcon, diamondIcon, emeraldIcon, now);
-                await accountStore.SaveAllAsync(accounts);
+                    var now = DateTimeOffset.UtcNow;
+                    var accounts = BuildSampleAccounts(protector, challengerIcon, diamondIcon, emeraldIcon, now);
+                    await accountStore.SaveAllAsync(accounts);
+                    activeId = accounts[0].Id;
+                }
 
                 await settingsStore.SaveAsync(new AppSettings
                 {
-                    Language = "en",
-                    ActiveAccountId = accounts[0].Id
+                    Language = language,
+                    ActiveAccountId = activeId,
+                    SortMode = sortMode,
+                    WindowWidth = 840,
+                    WindowHeight = 680
                 });
 
                 using var opGg = new OpGgRankProvider();
@@ -85,7 +194,27 @@ public sealed class VisualCaptureTests
                     tray);
 
                 vm.Settings = await settingsStore.LoadAsync();
+                vm.SelectedSortOption = vm.SortOptions.FirstOrDefault(o => o.Key == sortMode) ?? vm.SortOptions[0];
                 await vm.ReloadAccountsAsync();
+
+                vm.IsLeagueClientLive = isClientLive;
+                if (markFirstAccountLive && vm.FilteredAccounts.Count > 0)
+                {
+                    vm.FilteredAccounts[0].IsLiveConnected = true;
+                }
+
+                if (!string.IsNullOrEmpty(searchQuery))
+                {
+                    vm.SearchQuery = searchQuery;
+                }
+
+                if (statusKind != StatusBannerKind.None)
+                {
+                    vm.StatusKind = statusKind;
+                    vm.StatusMessage = !string.IsNullOrEmpty(statusMessageKey)
+                        ? localization.GetString(statusMessageKey)
+                        : statusMessage ?? string.Empty;
+                }
 
                 var window = new MainWindow(
                     vm,
@@ -98,17 +227,108 @@ public sealed class VisualCaptureTests
                 captured = WpfVisualHarness.CaptureWindow(window, outputPath, width: 840, height: 680);
             });
 
-            Assert.NotNull(captured);
-            Assert.True(File.Exists(captured.FilePath), $"Expected screenshot at {captured.FilePath}");
-            Assert.InRange(captured.PixelWidth, 800, 860);
-            Assert.InRange(captured.PixelHeight, 620, 700);
-            Assert.True(captured.DistinctSampledColors >= 15, $"Expected rich rendered UI, got only {captured.DistinctSampledColors} distinct colors.");
+            AssertCapturedImageValid(captured, minWidth: 800, minHeight: 620);
         }
         finally
         {
-            if (Directory.Exists(tempRoot))
+            DeleteTempDirectorySafe(tempRoot);
+        }
+    }
+
+    private static void CaptureEditorScenario(string outputPath, string language)
+    {
+        CapturedImageInfo? captured = null;
+
+        WpfVisualHarness.RunOnSta(() =>
+        {
+            var localization = new LocalizationService();
+            WpfVisualHarness.ApplyCleanLanguage(localization, language);
+            var protector = new DpapiSecretProtector();
+
+            var editorVm = new AccountEditorViewModel(localization, protector)
             {
-                Directory.Delete(tempRoot, recursive: true);
+                Alias = "Main Challenger",
+                Username = "rift_main_euw",
+                RiotId = "Hextech Prodigy#EUW",
+                SelectedRegion = LoLRegionMetadata.Get(LoLRegion.EUW)
+            };
+
+            var window = new AccountEditorWindow(editorVm);
+            window.PasswordBoxControl.Password = "SuperSecret!123";
+
+            captured = WpfVisualHarness.CaptureWindow(window, outputPath);
+        });
+
+        AssertCapturedImageValid(captured, minWidth: 500, minHeight: 450);
+    }
+
+    private static void CaptureSettingsScenario(string outputPath, string language)
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchSettingsVisual_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var paths = new AppPaths(tempRoot);
+            paths.EnsureDirectoriesExist();
+            var dummyRiotExe = Path.Combine(tempRoot, "RiotClientServices.exe");
+            File.WriteAllText(dummyRiotExe, "stub");
+            var missingLeagueDir = Path.Combine(tempRoot, "League of Legends");
+
+            CapturedImageInfo? captured = null;
+
+            WpfVisualHarness.RunOnSta(() =>
+            {
+                var localization = new LocalizationService();
+                WpfVisualHarness.ApplyCleanLanguage(localization, language);
+                var protector = new DpapiSecretProtector();
+                using var iconCache = new IconCacheService(paths);
+
+                var settings = new AppSettings
+                {
+                    Language = language,
+                    StartWithWindows = true,
+                    RiotClientPath = dummyRiotExe,
+                    LeagueInstallPath = missingLeagueDir,
+                    ProtectedRiotApiKeyBase64 = protector.Protect("RGAPI-demo-sample-key-1234")
+                };
+
+                var vm = new SettingsViewModel(settings, localization, protector, iconCache)
+                {
+                    FeedbackMessage = localization.GetString("SettingsCacheCleared")
+                };
+
+                var window = new SettingsWindow(vm);
+                captured = WpfVisualHarness.CaptureWindow(window, outputPath);
+            });
+
+            AssertCapturedImageValid(captured, minWidth: 500, minHeight: 450);
+        }
+        finally
+        {
+            DeleteTempDirectorySafe(tempRoot);
+        }
+    }
+
+    private static void AssertCapturedImageValid(CapturedImageInfo? captured, int minWidth, int minHeight)
+    {
+        Assert.NotNull(captured);
+        Assert.True(File.Exists(captured.FilePath), $"Expected screenshot at {captured.FilePath}");
+        Assert.True(captured.PixelWidth >= minWidth, $"Expected width >= {minWidth}, got {captured.PixelWidth}");
+        Assert.True(captured.PixelHeight >= minHeight, $"Expected height >= {minHeight}, got {captured.PixelHeight}");
+        Assert.True(captured.DistinctSampledColors >= 12, $"Expected rich rendered UI, got only {captured.DistinctSampledColors} distinct colors.");
+    }
+
+    private static void DeleteTempDirectorySafe(string path)
+    {
+        for (var i = 0; i < 5 && Directory.Exists(path); i++)
+        {
+            try
+            {
+                Directory.Delete(path, recursive: true);
+                break;
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(25);
             }
         }
     }

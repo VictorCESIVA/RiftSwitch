@@ -1,0 +1,109 @@
+using System.Globalization;
+using System.IO;
+using RiftSwitch.Localization;
+using RiftSwitch.Models;
+using RiftSwitch.Storage;
+using Xunit;
+
+namespace RiftSwitch.Tests;
+
+public sealed class SettingsStoreAndLocalizationTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly AppPaths _paths;
+    private readonly SettingsStore _store;
+
+    public SettingsStoreAndLocalizationTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "RiftSwitchSettingsTests_" + Guid.NewGuid().ToString("N"));
+        _paths = new AppPaths(_tempDir);
+        _store = new SettingsStore(_paths);
+    }
+
+    [Fact]
+    public async Task SaveAndLoadAsync_RoundTripsSortModeWindowSizeAndPreferences()
+    {
+        var defaults = await _store.LoadAsync();
+        Assert.Equal("custom", defaults.SortMode);
+        Assert.Equal(840, defaults.WindowWidth);
+        Assert.Equal(680, defaults.WindowHeight);
+        Assert.Equal("auto", defaults.Language);
+
+        var activeId = Guid.NewGuid();
+        var updated = new AppSettings
+        {
+            Language = "fr",
+            StartWithWindows = true,
+            RiotClientPath = @"C:\Riot Games\Riot Client\RiotClientServices.exe",
+            LeagueInstallPath = @"C:\Riot Games\League of Legends",
+            ProtectedRiotApiKeyBase64 = "cipher",
+            ActiveAccountId = activeId,
+            TrayBalloonShown = true,
+            SortMode = "rank",
+            WindowWidth = 960,
+            WindowHeight = 720
+        };
+
+        await _store.SaveAsync(updated);
+        var loaded = await _store.LoadAsync();
+
+        Assert.Equal("fr", loaded.Language);
+        Assert.True(loaded.StartWithWindows);
+        Assert.Equal(updated.RiotClientPath, loaded.RiotClientPath);
+        Assert.Equal(updated.LeagueInstallPath, loaded.LeagueInstallPath);
+        Assert.Equal("cipher", loaded.ProtectedRiotApiKeyBase64);
+        Assert.Equal(activeId, loaded.ActiveAccountId);
+        Assert.True(loaded.TrayBalloonShown);
+        Assert.Equal("rank", loaded.SortMode);
+        Assert.Equal(960, loaded.WindowWidth);
+        Assert.Equal(720, loaded.WindowHeight);
+    }
+
+    [Fact]
+    public async Task LoadAsync_CorruptJsonFallsBackToDefaults()
+    {
+        _paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(_paths.SettingsFilePath, "{ broken json");
+
+        var loaded = await _store.LoadAsync();
+        Assert.Equal("custom", loaded.SortMode);
+        Assert.Equal(840, loaded.WindowWidth);
+        Assert.Equal(680, loaded.WindowHeight);
+        Assert.Equal("auto", loaded.Language);
+    }
+
+    [Fact]
+    public void ResolveLanguageCode_RespectsExplicitAndAutoCulture()
+    {
+        Assert.Equal("fr", LocalizationService.ResolveLanguageCode("fr"));
+        Assert.Equal("fr", LocalizationService.ResolveLanguageCode("FR"));
+        Assert.Equal("en", LocalizationService.ResolveLanguageCode("en"));
+        Assert.Equal("en", LocalizationService.ResolveLanguageCode("EN"));
+
+        var previousCulture = CultureInfo.CurrentUICulture;
+        try
+        {
+            CultureInfo.CurrentUICulture = new CultureInfo("fr-FR");
+            Assert.Equal("fr", LocalizationService.ResolveLanguageCode("auto"));
+            Assert.Equal("fr", LocalizationService.ResolveLanguageCode(null));
+
+            CultureInfo.CurrentUICulture = new CultureInfo("en-US");
+            Assert.Equal("en", LocalizationService.ResolveLanguageCode("auto"));
+
+            CultureInfo.CurrentUICulture = new CultureInfo("ko-KR");
+            Assert.Equal("en", LocalizationService.ResolveLanguageCode("auto"));
+        }
+        finally
+        {
+            CultureInfo.CurrentUICulture = previousCulture;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+}

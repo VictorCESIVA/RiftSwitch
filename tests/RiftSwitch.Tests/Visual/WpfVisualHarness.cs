@@ -231,6 +231,24 @@ public static class WpfVisualHarness
         Dispatcher.PushFrame(frame);
     }
 
+    public static void ApplyCleanLanguage(Localization.LocalizationService localization, string languageCode)
+    {
+        var app = WpfApplication.Current;
+        if (app is not null)
+        {
+            for (var i = app.Resources.MergedDictionaries.Count - 1; i >= 0; i--)
+            {
+                var src = app.Resources.MergedDictionaries[i].Source?.OriginalString;
+                if (src is not null && src.Contains("Localization/Strings.", StringComparison.OrdinalIgnoreCase))
+                {
+                    app.Resources.MergedDictionaries.RemoveAt(i);
+                }
+            }
+        }
+
+        localization.ApplyLanguage(languageCode);
+    }
+
     private static void LoadRiftSwitchDictionaries(WpfApplication app)
     {
         TryAddPackDictionary(app, "pack://application:,,,/RiftSwitch;component/Themes/DarkTheme.xaml");
