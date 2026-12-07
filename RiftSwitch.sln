@@ -1,0 +1,56 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{827E0CD3-B72D-47B6-A68D-7590B98EB39B}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RiftSwitch", "src\RiftSwitch\RiftSwitch.csproj", "{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}"
+EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{0AB3BF05-4346-4AA6-1389-037BE0695223}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RiftSwitch.Tests", "tests\RiftSwitch.Tests\RiftSwitch.Tests.csproj", "{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Debug|x64 = Debug|x64
+		Debug|x86 = Debug|x86
+		Release|Any CPU = Release|Any CPU
+		Release|x64 = Release|x64
+		Release|x86 = Release|x86
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Debug|x64.Build.0 = Debug|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Debug|x86.Build.0 = Debug|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Release|Any CPU.Build.0 = Release|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Release|x64.ActiveCfg = Release|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Release|x64.Build.0 = Release|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Release|x86.ActiveCfg = Release|Any CPU
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE}.Release|x86.Build.0 = Release|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Debug|x64.Build.0 = Debug|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Debug|x86.Build.0 = Debug|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Release|x64.ActiveCfg = Release|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Release|x64.Build.0 = Release|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Release|x86.ActiveCfg = Release|Any CPU
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46}.Release|x86.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{232F2CCD-AE95-48DB-A237-9DE1CE324EEE} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{C1EFEAD1-E046-4867-BDF0-51D0FCBD2A46} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
+	EndGlobalSection
+EndGlobal

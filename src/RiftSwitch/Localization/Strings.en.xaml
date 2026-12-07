@@ -1,0 +1,108 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+    <sys:String x:Key="AppTitle">RiftSwitch</sys:String>
+    <sys:String x:Key="AppSubtitle">League of Legends Account Switcher</sys:String>
+
+    <sys:String x:Key="SearchPlaceholder">Search by alias, Riot ID, tag or region...</sys:String>
+    <sys:String x:Key="BtnRefreshAll">Refresh</sys:String>
+    <sys:String x:Key="BtnSettings">Settings</sys:String>
+    <sys:String x:Key="BtnAddAccount">+ Add Account</sys:String>
+    <sys:String x:Key="BtnCancel">Cancel</sys:String>
+    <sys:String x:Key="BtnSave">Save</sys:String>
+    <sys:String x:Key="BtnClose">Close</sys:String>
+
+    <sys:String x:Key="BtnConnect">Connect</sys:String>
+    <sys:String x:Key="BtnRefreshOne">Refresh rank</sys:String>
+    <sys:String x:Key="BtnMoveUp">Move up</sys:String>
+    <sys:String x:Key="BtnMoveDown">Move down</sys:String>
+    <sys:String x:Key="BtnEdit">Edit</sys:String>
+    <sys:String x:Key="BtnDelete">Delete</sys:String>
+    <sys:String x:Key="BtnOpenOpGg">OP.GG</sys:String>
+
+    <sys:String x:Key="BadgeActive">ACTIVE</sys:String>
+    <sys:String x:Key="BadgeLastUsed">LAST USED</sys:String>
+    <sys:String x:Key="LabelSoloQ">Solo/Duo</sys:String>
+    <sys:String x:Key="LabelFlex">Flex</sys:String>
+    <sys:String x:Key="LabelUnranked">Unranked</sys:String>
+    <sys:String x:Key="LabelNoRiotId">Riot ID not set (auto-filled on launch)</sys:String>
+    <sys:String x:Key="LabelLevelPrefix">Lv.</sys:String>
+    <sys:String x:Key="LabelUpdatedNever">Not synced</sys:String>
+    <sys:String x:Key="LabelUpdatedJustNow">Updated just now</sys:String>
+    <sys:String x:Key="LabelUpdatedMinutes">Updated {0}m ago</sys:String>
+    <sys:String x:Key="LabelUpdatedHours">Updated {0}h ago</sys:String>
+    <sys:String x:Key="LabelUpdatedDays">Updated {0}d ago</sys:String>
+
+    <sys:String x:Key="EmptyTitle">No accounts added yet</sys:String>
+    <sys:String x:Key="EmptySubtitle">Add your League of Legends accounts to launch and switch in one click. Passwords stay encrypted locally via Windows DPAPI.</sys:String>
+    <sys:String x:Key="EmptyFilteredTitle">No matching accounts</sys:String>
+    <sys:String x:Key="EmptyFilteredSubtitle">Try another search query or clear the filter.</sys:String>
+
+    <sys:String x:Key="EditorAddTitle">Add Account</sys:String>
+    <sys:String x:Key="EditorEditTitle">Edit Account</sys:String>
+    <sys:String x:Key="FieldAlias">Account label / alias *</sys:String>
+    <sys:String x:Key="FieldAliasHint">e.g. Main, Smurf Top, EUW Chill</sys:String>
+    <sys:String x:Key="FieldUsername">Riot username *</sys:String>
+    <sys:String x:Key="FieldUsernameHint">Login username used in Riot Client</sys:String>
+    <sys:String x:Key="FieldPassword">Password *</sys:String>
+    <sys:String x:Key="FieldPasswordEditHint">Leave blank to keep existing password</sys:String>
+    <sys:String x:Key="BtnShowPassword">Show</sys:String>
+    <sys:String x:Key="BtnHidePassword">Hide</sys:String>
+    <sys:String x:Key="FieldRiotId">Riot ID (optional)</sys:String>
+    <sys:String x:Key="FieldRiotIdHint">Name#TAG (needed for online rank sync)</sys:String>
+    <sys:String x:Key="FieldRegion">Server region</sys:String>
+    <sys:String x:Key="FieldNote">Note / tags (optional)</sys:String>
+    <sys:String x:Key="FieldNoteHint">e.g. Jungle / Emerald grind</sys:String>
+    <sys:String x:Key="SecurityNoteDpapi">Passwords are encrypted with Windows DPAPI (CurrentUser) in %APPDATA%\RiftSwitch.</sys:String>
+
+    <sys:String x:Key="ErrAliasRequired">Please enter an alias for this account.</sys:String>
+    <sys:String x:Key="ErrUsernameRequired">Please enter the Riot login username.</sys:String>
+    <sys:String x:Key="ErrPasswordRequired">Please enter a password.</sys:String>
+    <sys:String x:Key="ErrRiotIdInvalid">Riot ID must follow the format Name#TAG (e.g. Faker#KR1).</sys:String>
+
+    <sys:String x:Key="SettingsTitle">Settings</sys:String>
+    <sys:String x:Key="SettingsLanguage">Interface language</sys:String>
+    <sys:String x:Key="LangAuto">Automatic (Windows)</sys:String>
+    <sys:String x:Key="LangFr">Français</sys:String>
+    <sys:String x:Key="LangEn">English</sys:String>
+    <sys:String x:Key="SettingsStartWithWindows">Launch RiftSwitch silently in system tray at Windows startup</sys:String>
+    <sys:String x:Key="SettingsRiotClientPath">RiotClientServices.exe path</sys:String>
+    <sys:String x:Key="SettingsLeaguePath">League of Legends folder</sys:String>
+    <sys:String x:Key="BtnBrowse">Browse...</sys:String>
+    <sys:String x:Key="BtnAutoDetect">Auto-detect</sys:String>
+    <sys:String x:Key="SettingsRiotApiKey">Riot Games API key (optional)</sys:String>
+    <sys:String x:Key="SettingsRiotApiKeyHint">Optional: if set, official Riot API is used before OP.GG fallback. Encrypted locally via DPAPI.</sys:String>
+    <sys:String x:Key="BtnClearCache">Clear icon cache</sys:String>
+    <sys:String x:Key="SettingsCacheCleared">Icon cache cleared.</sys:String>
+    <sys:String x:Key="SettingsDetected">Riot Client and League paths detected.</sys:String>
+    <sys:String x:Key="SettingsNotDetected">Could not auto-detect Riot paths. Please select them manually.</sys:String>
+    <sys:String x:Key="SettingsVersionPrefix">Version</sys:String>
+
+    <sys:String x:Key="ConfirmDeleteTitle">Delete account</sys:String>
+    <sys:String x:Key="ConfirmDeleteMessage">Delete "{0}" from RiftSwitch? This only removes it locally.</sys:String>
+    <sys:String x:Key="ConfirmInGameTitle">League match in progress</sys:String>
+    <sys:String x:Key="ConfirmInGameMessage">A League of Legends match is currently running. Switching accounts will close the game and disconnect you. Continue anyway?</sys:String>
+
+    <sys:String x:Key="StatusClosingRiot">Closing active Riot / League session...</sys:String>
+    <sys:String x:Key="StatusLaunchingRiot">Starting Riot Client for League of Legends...</sys:String>
+    <sys:String x:Key="StatusWaitingLoginFields">Waiting for Riot Client login fields...</sys:String>
+    <sys:String x:Key="StatusTypingCredentials">Entering credentials into Riot Client...</sys:String>
+    <sys:String x:Key="StatusWaitingLoL">Waiting for League of Legends to launch...</sys:String>
+    <sys:String x:Key="StatusSuccess">Connected to {0}. League of Legends is starting.</sys:String>
+    <sys:String x:Key="StatusManualVerification">2FA or CAPTCHA detected in Riot Client. Please complete verification manually in the Riot window.</sys:String>
+    <sys:String x:Key="StatusInvalidCredentials">Riot Client rejected the credentials or login did not complete. Check your username/password.</sys:String>
+    <sys:String x:Key="StatusCancelled">Login cancelled.</sys:String>
+    <sys:String x:Key="StatusRiotPathMissing">RiotClientServices.exe not found. Configure its path in Settings.</sys:String>
+    <sys:String x:Key="StatusElevatedError">Riot Client is running as Administrator. Restart RiftSwitch as Administrator or run Riot Client normally.</sys:String>
+    <sys:String x:Key="StatusSyncingRanks">Syncing ranks...</sys:String>
+    <sys:String x:Key="StatusRanksUpdated">Ranks updated ({0}/{1}).</sys:String>
+    <sys:String x:Key="StatusRankSyncPartial">Rank sync completed with {0} warning(s): {1}</sys:String>
+    <sys:String x:Key="StatusLcuSynced">Synced {0} directly from running League client.</sys:String>
+
+    <sys:String x:Key="TrayOpen">Open RiftSwitch</sys:String>
+    <sys:String x:Key="TrayRefresh">Refresh ranks</sys:String>
+    <sys:String x:Key="TrayQuit">Quit</sys:String>
+    <sys:String x:Key="TrayNoAccounts">No accounts configured</sys:String>
+    <sys:String x:Key="TrayMinimizedTitle">RiftSwitch is still running</sys:String>
+    <sys:String x:Key="TrayMinimizedBody">Minimized to the system tray. Right-click the icon to switch accounts in one click.</sys:String>
+</ResourceDictionary>

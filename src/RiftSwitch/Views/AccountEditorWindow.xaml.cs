@@ -1,0 +1,64 @@
+using System.Windows;
+using RiftSwitch.Models;
+using RiftSwitch.Services;
+using RiftSwitch.ViewModels;
+
+namespace RiftSwitch.Views;
+
+public partial class AccountEditorWindow : Window
+{
+    private readonly AccountEditorViewModel _viewModel;
+    private bool _syncingPassword;
+
+    public AccountRecord? ResultRecord { get; private set; }
+
+    public AccountEditorWindow(AccountEditorViewModel viewModel)
+    {
+        InitializeComponent();
+        _viewModel = viewModel;
+        DataContext = viewModel;
+
+        SourceInitialized += (_, _) => Win32InputHelper.EnableDarkTitleBar(this);
+        Loaded += (_, _) => AliasBox.Focus();
+    }
+
+    private void PasswordBoxControl_OnPasswordChanged(object sender, RoutedEventArgs e)
+    {
+        if (_syncingPassword)
+        {
+            return;
+        }
+
+        _viewModel.Password = PasswordBoxControl.Password;
+    }
+
+    private void TogglePasswordVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.ShowPassword = !_viewModel.ShowPassword;
+        if (!_viewModel.ShowPassword)
+        {
+            _syncingPassword = true;
+            PasswordBoxControl.Password = _viewModel.Password;
+            _syncingPassword = false;
+        }
+    }
+
+    private void Save_Click(object sender, RoutedEventArgs e)
+    {
+        var built = _viewModel.TryBuildRecord();
+        if (built is null)
+        {
+            return;
+        }
+
+        ResultRecord = built;
+        DialogResult = true;
+        Close();
+    }
+
+    private void Cancel_Click(object sender, RoutedEventArgs e)
+    {
+        DialogResult = false;
+        Close();
+    }
+}

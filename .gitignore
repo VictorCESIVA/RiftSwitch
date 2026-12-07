@@ -1,0 +1,22 @@
+# .NET / Visual Studio / Rider
+bin/
+obj/
+out/
+publish/
+publish-test/
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+TestResults/
+*.trx
+*.coverage
+
+# User runtime data (never commit credentials or local cache)
+accounts.json
+settings.json
+cache/
+*.log
