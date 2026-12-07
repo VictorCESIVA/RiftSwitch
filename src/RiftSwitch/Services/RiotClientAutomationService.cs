@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
+using System.Windows;
 using System.Windows.Automation;
 
 namespace RiftSwitch.Services;
@@ -31,17 +32,38 @@ public enum SwitchStage
     WaitingForLeague
 }
 
+internal sealed record EditFieldCandidate(
+    int Index,
+    string Name,
+    string AutomationId,
+    string HelpText,
+    bool IsPassword,
+    bool IsEnabled,
+    bool IsOffscreen,
+    double Left,
+    double Top,
+    double Width,
+    double Height);
+
 /// <summary>
-/// Handles clean Riot Client sign-out, launching League of Legends, and UIA-driven credential input.
+/// Handles clean Riot Client sign-out, launching League of Legends, and UIA-driven credential input
+/// across both modern Electron ("Riot Client") and legacy CEF ("RiotClientUx") clients.
 /// Never attempts to solve or bypass 2FA or CAPTCHAs; pauses and hands control to the user when detected.
 /// </summary>
 public sealed class RiotClientAutomationService
 {
-    private static readonly string[] ProcessesToClose =
+    internal static readonly string[] RiotClientUiProcesses =
+    [
+        "Riot Client",
+        "RiotClientUx"
+    ];
+
+    internal static readonly string[] ProcessesToClose =
     [
         "LeagueClient",
         "LeagueClientUx",
         "LeagueClientUxRender",
+        "Riot Client",
         "RiotClientUx",
         "RiotClientUxRender",
         "RiotClientServices",
@@ -72,6 +94,26 @@ public sealed class RiotClientAutomationService
         "verify you are human"
     ];
 
+    private static readonly string[] SubmitExcludeHints =
+    [
+        "can't",
+        "cannot",
+        "forgot",
+        "help",
+        "create",
+        "impossible",
+        "oubli",
+        "créer",
+        "aide",
+        "trouble",
+        "google",
+        "facebook",
+        "apple",
+        "xbox",
+        "playstation",
+        "qr"
+    ];
+
     public bool IsGameMatchRunning() =>
         IsAnyProcessRunning("League of Legends");
 
@@ -87,6 +129,9 @@ public sealed class RiotClientAutomationService
             return new LoginResult(LoginOutcome.RiotPathMissing);
         }
 
+        InitDiagLog();
+        WriteDiagLog($"Starting switch flow via '{riotClientServicesPath}'.");
+
         try
         {
             progress?.Report(SwitchStage.ClosingSession);
@@ -101,53 +146,144 @@ public sealed class RiotClientAutomationService
             {
                 if (IsLeagueClientRunning())
                 {
+                    WriteDiagLog("LeagueClient started before Riot Client login window appeared.");
                     return new LoginResult(LoginOutcome.Success);
                 }
+
+                WriteDiagLog("Timeout waiting for visible Riot Client window.");
                 return new LoginResult(LoginOutcome.Timeout, "Riot Client window did not appear in time.");
             }
+
+            WriteDiagLog($"Detected Riot Client window HWND=0x{hwnd.ToInt64():X} Class='{Win32InputHelper.GetWindowClass(hwnd)}' Title='{Win32InputHelper.GetWindowTitle(hwnd)}'.");
 
             var fields = await WaitForLoginFieldsAsync(hwnd, TimeSpan.FromSeconds(25), cancellationToken);
             if (fields.ElevationBlocked)
             {
+                WriteDiagLog("Blocked by UIA elevation mismatch (Run as Administrator).");
                 return new LoginResult(LoginOutcome.ElevatedPermissionError);
             }
 
-            // If LeagueClient already started directly (for example if private settings could not be cleared), report success.
             if (fields.LeagueAlreadyStarted)
             {
+                WriteDiagLog("LeagueClient already started during UIA wait.");
                 return new LoginResult(LoginOutcome.Success);
             }
 
             if (fields.UsernameBox is null || fields.PasswordBox is null)
             {
+                WriteDiagLog("Timeout waiting for UIA credential input fields.");
                 return new LoginResult(LoginOutcome.Timeout, "Riot Client login fields were not detected.");
             }
 
-            // Small settle delay for CEF/React event handlers.
+            hwnd = fields.ResolvedWindow != IntPtr.Zero ? fields.ResolvedWindow : hwnd;
+
+            // Small settle delay for Electron/React event handlers.
             await Task.Delay(300, cancellationToken);
 
             progress?.Report(SwitchStage.TypingCredentials);
             await FillAndSubmitAsync(hwnd, fields.UsernameBox, fields.PasswordBox, username, password, cancellationToken);
 
             progress?.Report(SwitchStage.WaitingForLeague);
-            return await MonitorPostSubmitAsync(hwnd, TimeSpan.FromSeconds(25), cancellationToken);
+            var outcome = await MonitorPostSubmitAsync(hwnd, TimeSpan.FromSeconds(25), cancellationToken);
+            WriteDiagLog($"Post-submit outcome: {outcome.Outcome} ({outcome.Detail ?? "ok"}).");
+            return outcome;
         }
         catch (OperationCanceledException)
         {
+            WriteDiagLog("Switch cancelled by user.");
             return new LoginResult(LoginOutcome.Cancelled);
         }
         catch (UnauthorizedAccessException)
         {
+            WriteDiagLog("UnauthorizedAccessException (elevated Riot Client).");
             return new LoginResult(LoginOutcome.ElevatedPermissionError);
         }
         catch (Win32Exception ex) when (ex.NativeErrorCode == 5)
         {
+            WriteDiagLog("Win32 access denied (elevated Riot Client).");
             return new LoginResult(LoginOutcome.ElevatedPermissionError);
         }
         catch (Exception ex)
         {
+            WriteDiagLog($"Unhandled automation exception: {ex.GetType().Name}: {ex.Message}");
             return new LoginResult(LoginOutcome.Error, ex.Message);
         }
+    }
+
+    internal static (int? UsernameIndex, int? PasswordIndex) SelectCredentialCandidateIndices(
+        IReadOnlyList<EditFieldCandidate> candidates,
+        double windowLeft,
+        double windowTop,
+        double windowRight,
+        double windowBottom)
+    {
+        var eligible = new List<EditFieldCandidate>();
+        foreach (var c in candidates)
+        {
+            if (!c.IsEnabled)
+            {
+                continue;
+            }
+
+            var hasValidBounds =
+                !double.IsNaN(c.Width) && !double.IsInfinity(c.Width) &&
+                !double.IsNaN(c.Height) && !double.IsInfinity(c.Height) &&
+                c.Width >= 20 && c.Height >= 10;
+
+            var centerX = c.Left + c.Width / 2.0;
+            var centerY = c.Top + c.Height / 2.0;
+            var centerInWindow = hasValidBounds &&
+                                 centerX >= windowLeft && centerX <= windowRight &&
+                                 centerY >= windowTop && centerY <= windowBottom;
+
+            if (!c.IsOffscreen || centerInWindow)
+            {
+                eligible.Add(c);
+            }
+        }
+
+        if (eligible.Count == 0)
+        {
+            return (null, null);
+        }
+
+        var passwordCandidate = eligible.FirstOrDefault(c => c.IsPassword)
+            ?? eligible.FirstOrDefault(c =>
+            {
+                var label = $"{c.Name} {c.AutomationId} {c.HelpText}".ToLowerInvariant();
+                return label.Contains("password") || label.Contains("mot de passe") || label.Contains("mdp");
+            });
+
+        var usernameCandidate = eligible
+            .Where(c => passwordCandidate is null || c.Index != passwordCandidate.Index)
+            .FirstOrDefault(c =>
+            {
+                var label = $"{c.Name} {c.AutomationId} {c.HelpText}".ToLowerInvariant();
+                return label.Contains("username") ||
+                       label.Contains("user") ||
+                       label.Contains("identifiant") ||
+                       label.Contains("nom d'utilisateur") ||
+                       label.Contains("compte") ||
+                       label.Contains("login");
+            });
+
+        var orderedByTop = eligible
+            .OrderBy(c => double.IsNaN(c.Top) || double.IsInfinity(c.Top) ? double.MaxValue : c.Top)
+            .ThenBy(c => c.Index)
+            .ToList();
+
+        if (usernameCandidate is null)
+        {
+            usernameCandidate = orderedByTop.FirstOrDefault(c => passwordCandidate is null || c.Index != passwordCandidate.Index);
+        }
+
+        if (passwordCandidate is null && orderedByTop.Count >= 2)
+        {
+            usernameCandidate ??= orderedByTop[0];
+            passwordCandidate = orderedByTop.FirstOrDefault(c => c.Index != usernameCandidate.Index);
+        }
+
+        return (usernameCandidate?.Index, passwordCandidate?.Index);
     }
 
     private static async Task SignOutAndCloseExistingAsync(CancellationToken cancellationToken)
@@ -228,7 +364,7 @@ public sealed class RiotClientAutomationService
             }
         }
 
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.AddSeconds(6);
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -244,7 +380,7 @@ public sealed class RiotClientAutomationService
             proc.Dispose();
         }
 
-        await Task.Delay(250, cancellationToken);
+        await Task.Delay(300, cancellationToken);
     }
 
     private static async Task TryClearPersistentSessionFileAsync(CancellationToken cancellationToken)
@@ -262,7 +398,7 @@ public sealed class RiotClientAutomationService
             return;
         }
 
-        for (var attempt = 0; attempt < 2; attempt++)
+        for (var attempt = 0; attempt < 3; attempt++)
         {
             try
             {
@@ -271,7 +407,7 @@ public sealed class RiotClientAutomationService
             }
             catch
             {
-                if (attempt == 0)
+                if (attempt < 2)
                 {
                     await Task.Delay(150, cancellationToken);
                 }
@@ -302,24 +438,10 @@ public sealed class RiotClientAutomationService
                 return IntPtr.Zero;
             }
 
-            var procs = Process.GetProcessesByName("RiotClientUx");
-            try
+            var hwnd = Win32InputHelper.FindVisibleWindowForProcesses(RiotClientUiProcesses, "Riot Client");
+            if (hwnd != IntPtr.Zero)
             {
-                foreach (var proc in procs)
-                {
-                    proc.Refresh();
-                    if (proc.MainWindowHandle != IntPtr.Zero)
-                    {
-                        return proc.MainWindowHandle;
-                    }
-                }
-            }
-            finally
-            {
-                foreach (var proc in procs)
-                {
-                    proc.Dispose();
-                }
+                return hwnd;
             }
 
             await Task.Delay(250, cancellationToken);
@@ -329,6 +451,7 @@ public sealed class RiotClientAutomationService
     }
 
     private sealed record LoginFieldsResult(
+        IntPtr ResolvedWindow,
         AutomationElement? UsernameBox,
         AutomationElement? PasswordBox,
         bool ElevationBlocked,
@@ -339,85 +462,158 @@ public sealed class RiotClientAutomationService
         TimeSpan timeout,
         CancellationToken cancellationToken)
     {
+        Win32InputHelper.BringWindowToFront(hwnd);
+
         var deadline = DateTime.UtcNow + timeout;
+        var attempt = 0;
+
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
             if (IsLeagueClientRunning())
             {
-                return new LoginFieldsResult(null, null, false, true);
+                return new LoginFieldsResult(hwnd, null, null, false, true);
             }
+
+            var liveHwnd = Win32InputHelper.FindVisibleWindowForProcesses(RiotClientUiProcesses, "Riot Client");
+            if (liveHwnd != IntPtr.Zero)
+            {
+                hwnd = liveHwnd;
+            }
+
+            if (attempt == 0 || attempt % 4 == 0)
+            {
+                Win32InputHelper.WakeChromiumAccessibility(hwnd);
+            }
+
+            attempt++;
 
             try
             {
-                var root = AutomationElement.FromHandle(hwnd);
-                if (root is not null)
+                var (userBox, passBox, totalEditsSeen) = FindCredentialInputsForWindow(hwnd);
+                if (attempt == 1 || attempt % 6 == 0 || (userBox is not null && passBox is not null))
                 {
-                    var (userBox, passBox) = FindCredentialInputs(root);
-                    if (userBox is not null && passBox is not null)
-                    {
-                        return new LoginFieldsResult(userBox, passBox, false, false);
-                    }
+                    WriteDiagLog($"UIA poll #{attempt}: Edit count={totalEditsSeen}, userFound={userBox is not null}, passFound={passBox is not null}.");
+                }
+
+                if (userBox is not null && passBox is not null)
+                {
+                    return new LoginFieldsResult(hwnd, userBox, passBox, false, false);
                 }
             }
             catch (UnauthorizedAccessException)
             {
-                return new LoginFieldsResult(null, null, true, false);
+                return new LoginFieldsResult(hwnd, null, null, true, false);
             }
             catch (Win32Exception ex) when (ex.NativeErrorCode == 5)
             {
-                return new LoginFieldsResult(null, null, true, false);
+                return new LoginFieldsResult(hwnd, null, null, true, false);
             }
             catch
             {
-                // UIA tree may still be initializing inside CEF.
+                // UIA tree may still be initializing inside Electron/Chromium.
             }
 
-            await Task.Delay(350, cancellationToken);
+            await Task.Delay(400, cancellationToken);
         }
 
-        return new LoginFieldsResult(null, null, false, false);
+        return new LoginFieldsResult(hwnd, null, null, false, false);
     }
 
-    private static (AutomationElement? UsernameBox, AutomationElement? PasswordBox) FindCredentialInputs(AutomationElement root)
+    private static (AutomationElement? UsernameBox, AutomationElement? PasswordBox, int TotalEdits) FindCredentialInputsForWindow(IntPtr hwnd)
+    {
+        var roots = new List<AutomationElement>();
+        var mainRoot = AutomationElement.FromHandle(hwnd);
+        if (mainRoot is not null)
+        {
+            roots.Add(mainRoot);
+        }
+
+        foreach (var childHwnd in Win32InputHelper.GetChildWindows(hwnd))
+        {
+            try
+            {
+                var childRoot = AutomationElement.FromHandle(childHwnd);
+                if (childRoot is not null)
+                {
+                    roots.Add(childRoot);
+                }
+            }
+            catch
+            {
+                // Ignore transient child windows.
+            }
+        }
+
+        var winLeft = double.NegativeInfinity;
+        var winTop = double.NegativeInfinity;
+        var winRight = double.PositiveInfinity;
+        var winBottom = double.PositiveInfinity;
+        if (Win32InputHelper.TryGetWindowRect(hwnd, out var winRect))
+        {
+            winLeft = winRect.Left;
+            winTop = winRect.Top;
+            winRight = winRect.Right;
+            winBottom = winRect.Bottom;
+        }
+
+        var totalEditsSeen = 0;
+        foreach (var root in roots)
+        {
+            var (userBox, passBox, count) = FindCredentialInputs(root, winLeft, winTop, winRight, winBottom);
+            totalEditsSeen = Math.Max(totalEditsSeen, count);
+            if (userBox is not null && passBox is not null)
+            {
+                return (userBox, passBox, totalEditsSeen);
+            }
+        }
+
+        return (null, null, totalEditsSeen);
+    }
+
+    private static (AutomationElement? UsernameBox, AutomationElement? PasswordBox, int TotalEdits) FindCredentialInputs(
+        AutomationElement root,
+        double winLeft,
+        double winTop,
+        double winRight,
+        double winBottom)
     {
         var edits = root.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
-        var nonPasswordEdits = new List<AutomationElement>();
-        AutomationElement? passwordBox = null;
+        var elements = new List<AutomationElement>();
+        var candidates = new List<EditFieldCandidate>();
 
         foreach (AutomationElement edit in edits)
         {
             try
             {
                 var current = edit.Current;
-                if (!current.IsEnabled || current.IsOffscreen)
-                {
-                    continue;
-                }
-
-                if (current.IsPassword)
-                {
-                    passwordBox ??= edit;
-                }
-                else
-                {
-                    nonPasswordEdits.Add(edit);
-                }
+                var rect = current.BoundingRectangle;
+                var idx = elements.Count;
+                elements.Add(edit);
+                candidates.Add(new EditFieldCandidate(
+                    idx,
+                    current.Name ?? string.Empty,
+                    current.AutomationId ?? string.Empty,
+                    current.HelpText ?? string.Empty,
+                    current.IsPassword,
+                    current.IsEnabled,
+                    current.IsOffscreen,
+                    rect.Left,
+                    rect.Top,
+                    rect.Width,
+                    rect.Height));
             }
             catch
             {
-                // Ignore stale elements during CEF re-render.
+                // Ignore stale elements during Electron/React re-render.
             }
         }
 
-        AutomationElement? usernameBox = nonPasswordEdits.FirstOrDefault(e =>
-        {
-            var label = $"{e.Current.Name} {e.Current.AutomationId}".ToLowerInvariant();
-            return label.Contains("username") || label.Contains("user") || label.Contains("identifiant") || label.Contains("nom");
-        }) ?? nonPasswordEdits.FirstOrDefault();
-
-        return (usernameBox, passwordBox);
+        var (userIdx, passIdx) = SelectCredentialCandidateIndices(candidates, winLeft, winTop, winRight, winBottom);
+        var userBox = userIdx.HasValue ? elements[userIdx.Value] : null;
+        var passBox = passIdx.HasValue ? elements[passIdx.Value] : null;
+        return (userBox, passBox, elements.Count);
     }
 
     private static async Task FillAndSubmitAsync(
@@ -434,44 +630,36 @@ public sealed class RiotClientAutomationService
         }
         catch (ElementNotAvailableException)
         {
-            var root = AutomationElement.FromHandle(hwnd);
-            if (root is not null)
+            var (freshUser, freshPass, _) = FindCredentialInputsForWindow(hwnd);
+            if (freshUser is not null)
             {
-                var (freshUser, freshPass) = FindCredentialInputs(root);
-                if (freshUser is not null)
-                {
-                    usernameBox = freshUser;
-                    passwordBox = freshPass ?? passwordBox;
-                    await FocusElementWithRetryAsync(hwnd, usernameBox, cancellationToken);
-                }
+                usernameBox = freshUser;
+                passwordBox = freshPass ?? passwordBox;
+                await FocusElementWithRetryAsync(hwnd, usernameBox, cancellationToken);
             }
         }
 
         Win32InputHelper.SendKeyComboCtrlA();
-        await Task.Delay(40, cancellationToken);
+        await Task.Delay(50, cancellationToken);
         Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
-        await Task.Delay(40, cancellationToken);
+        await Task.Delay(50, cancellationToken);
         Win32InputHelper.SendUnicodeText(username);
-        await Task.Delay(120, cancellationToken);
+        await Task.Delay(140, cancellationToken);
 
         // Re-resolve password input in case React re-rendered the DOM after typing username.
-        var refreshedRoot = AutomationElement.FromHandle(hwnd);
-        if (refreshedRoot is not null)
+        var (_, freshPassBox, _) = FindCredentialInputsForWindow(hwnd);
+        if (freshPassBox is not null)
         {
-            var (_, freshPassBox) = FindCredentialInputs(refreshedRoot);
-            if (freshPassBox is not null)
-            {
-                passwordBox = freshPassBox;
-            }
+            passwordBox = freshPassBox;
         }
 
         await FocusElementWithRetryAsync(hwnd, passwordBox, cancellationToken);
         Win32InputHelper.SendKeyComboCtrlA();
-        await Task.Delay(40, cancellationToken);
+        await Task.Delay(50, cancellationToken);
         Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
-        await Task.Delay(40, cancellationToken);
+        await Task.Delay(50, cancellationToken);
         Win32InputHelper.SendUnicodeText(password);
-        await Task.Delay(180, cancellationToken);
+        await Task.Delay(200, cancellationToken);
 
         if (!TryClickSubmitButton(hwnd))
         {
@@ -500,10 +688,15 @@ public sealed class RiotClientAutomationService
             }
             catch
             {
-                // Retry on transient UIA focus timing errors.
+                // Retry or fall back to physical click below.
             }
 
             await Task.Delay(70, cancellationToken);
+
+            // In Electron/Chromium, physical click ensures React/DOM focus & cursor placement.
+            TryClickElementCenterIfInsideWindow(hwnd, element);
+            await Task.Delay(70, cancellationToken);
+
             try
             {
                 if (element.Current.HasKeyboardFocus)
@@ -515,6 +708,38 @@ public sealed class RiotClientAutomationService
             {
                 // Ignore transient UIA property read errors.
             }
+        }
+    }
+
+    private static bool TryClickElementCenterIfInsideWindow(IntPtr hwnd, AutomationElement element)
+    {
+        try
+        {
+            var rect = element.Current.BoundingRectangle;
+            if (rect == Rect.Empty ||
+                double.IsNaN(rect.Width) || double.IsInfinity(rect.Width) ||
+                rect.Width < 16 || rect.Height < 10)
+            {
+                return false;
+            }
+
+            var cx = (int)Math.Round(rect.Left + rect.Width / 2.0);
+            var cy = (int)Math.Round(rect.Top + rect.Height / 2.0);
+
+            if (Win32InputHelper.TryGetWindowRect(hwnd, out var winRect))
+            {
+                if (cx <= winRect.Left || cx >= winRect.Right || cy <= winRect.Top || cy >= winRect.Bottom)
+                {
+                    return false;
+                }
+            }
+
+            Win32InputHelper.ClickScreenPoint(cx, cy);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
@@ -540,14 +765,30 @@ public sealed class RiotClientAutomationService
                     }
 
                     var label = $"{current.Name} {current.AutomationId}".ToLowerInvariant();
+                    if (ContainsAny(label, SubmitExcludeHints))
+                    {
+                        continue;
+                    }
+
                     var isSignIn = label.Contains("sign in") ||
+                                   label.Contains("log in") ||
                                    label.Contains("submit") ||
                                    label.Contains("connexion") ||
-                                   label.Contains("connecter");
+                                   label.Contains("se connecter");
 
-                    if (isSignIn && button.TryGetCurrentPattern(InvokePattern.Pattern, out var patternObj))
+                    if (!isSignIn)
+                    {
+                        continue;
+                    }
+
+                    if (button.TryGetCurrentPattern(InvokePattern.Pattern, out var patternObj))
                     {
                         ((InvokePattern)patternObj).Invoke();
+                        return true;
+                    }
+
+                    if (TryClickElementCenterIfInsideWindow(hwnd, button))
+                    {
                         return true;
                     }
                 }
@@ -572,7 +813,7 @@ public sealed class RiotClientAutomationService
     {
         var deadline = DateTime.UtcNow + timeout;
         DateTime? missingPasswordSince = null;
-        DateTime? riotUxClosedSince = null;
+        DateTime? riotUiClosedSince = null;
 
         while (DateTime.UtcNow < deadline)
         {
@@ -583,10 +824,10 @@ public sealed class RiotClientAutomationService
                 return new LoginResult(LoginOutcome.Success);
             }
 
-            if (!IsAnyProcessRunning("RiotClientUx"))
+            if (!IsAnyProcessRunning(RiotClientUiProcesses))
             {
-                riotUxClosedSince ??= DateTime.UtcNow;
-                if (DateTime.UtcNow - riotUxClosedSince.Value >= TimeSpan.FromSeconds(3))
+                riotUiClosedSince ??= DateTime.UtcNow;
+                if (DateTime.UtcNow - riotUiClosedSince.Value >= TimeSpan.FromSeconds(3))
                 {
                     return IsLeagueClientRunning()
                         ? new LoginResult(LoginOutcome.Success)
@@ -595,7 +836,13 @@ public sealed class RiotClientAutomationService
             }
             else
             {
-                riotUxClosedSince = null;
+                riotUiClosedSince = null;
+            }
+
+            var liveHwnd = Win32InputHelper.FindVisibleWindowForProcesses(RiotClientUiProcesses, "Riot Client");
+            if (liveHwnd != IntPtr.Zero)
+            {
+                hwnd = liveHwnd;
             }
 
             try
@@ -603,7 +850,7 @@ public sealed class RiotClientAutomationService
                 var root = AutomationElement.FromHandle(hwnd);
                 if (root is not null)
                 {
-                    var (_, passBox) = FindCredentialInputs(root);
+                    var (_, passBox, _) = FindCredentialInputsForWindow(hwnd);
                     var visibleText = CollectVisibleText(root);
 
                     if (ContainsAny(visibleText, InvalidCredentialHints))
@@ -613,7 +860,6 @@ public sealed class RiotClientAutomationService
 
                     if (ContainsAny(visibleText, ManualChallengeHints))
                     {
-                        // Give a short grace period in case Riot Client is merely transitioning to League launch.
                         await Task.Delay(900, cancellationToken);
                         if (IsLeagueClientRunning())
                         {
@@ -626,7 +872,6 @@ public sealed class RiotClientAutomationService
 
                     if (passBox is null)
                     {
-                        // Password field may disappear transiently during the post-submit loading spinner.
                         missingPasswordSince ??= DateTime.UtcNow;
                         if (DateTime.UtcNow - missingPasswordSince.Value >= TimeSpan.FromSeconds(4.5))
                         {
@@ -717,5 +962,37 @@ public sealed class RiotClientAutomationService
         }
 
         return false;
+    }
+
+    private static string GetDiagLogPath() => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "RiftSwitch",
+        "last-login.log");
+
+    private static void InitDiagLog()
+    {
+        try
+        {
+            var path = GetDiagLogPath();
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss}] --- RiftSwitch Login Log ---{Environment.NewLine}");
+        }
+        catch
+        {
+            // Diagnostic log is purely best-effort.
+        }
+    }
+
+    private static void WriteDiagLog(string message)
+    {
+        try
+        {
+            var path = GetDiagLogPath();
+            File.AppendAllText(path, $"[{DateTimeOffset.Now:HH:mm:ss.fff}] {message}{Environment.NewLine}");
+        }
+        catch
+        {
+            // Diagnostic log is purely best-effort.
+        }
     }
 }
