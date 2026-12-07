@@ -7,7 +7,7 @@
     <sys:String x:Key="SearchPlaceholder">Rechercher par alias, Riot ID, tag ou région...</sys:String>
     <sys:String x:Key="BtnRefreshAll">Rafraîchir</sys:String>
     <sys:String x:Key="BtnSettings">Paramètres</sys:String>
-    <sys:String x:Key="BtnAddAccount">+ Ajouter</sys:String>
+    <sys:String x:Key="BtnAddAccount">Ajouter</sys:String>
     <sys:String x:Key="BtnCancel">Annuler</sys:String>
     <sys:String x:Key="BtnSave">Enregistrer</sys:String>
     <sys:String x:Key="BtnClose">Fermer</sys:String>
@@ -53,7 +53,7 @@
     <sys:String x:Key="FieldRegion">Région du serveur</sys:String>
     <sys:String x:Key="FieldNote">Note / tags (optionnel)</sys:String>
     <sys:String x:Key="FieldNoteHint">ex. Jungle / Grind Émeraude</sys:String>
-    <sys:String x:Key="SecurityNoteDpapi">Les mots de passe sont chiffrés avec Windows DPAPI (utilisateur courant) dans %APPDATA%\RiftSwitch.</sys:String>
+    <sys:String x:Key="SecurityNoteDpapi">Les mots de passe sont chiffrés avec Windows DPAPI (utilisateur courant) dans %&#x2060;APPDATA&#x2060;%&#x2060;\&#x2060;RiftSwitch.</sys:String>
 
     <sys:String x:Key="ErrAliasRequired">Veuillez saisir un nom / alias pour ce compte.</sys:String>
     <sys:String x:Key="ErrUsernameRequired">Veuillez saisir l'identifiant de connexion Riot.</sys:String>
