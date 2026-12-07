@@ -1,0 +1,79 @@
+<Window x:Class="RiftSwitch.Views.ConfirmDialogWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="440"
+        MinWidth="380"
+        MaxWidth="520"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Icon="pack://application:,,,/RiftSwitch;component/Assets/app.ico">
+
+    <Border Background="{StaticResource BgPrimaryBrush}"
+            BorderBrush="{StaticResource BorderSubtleBrush}"
+            BorderThickness="0,1,0,0"
+            Padding="24">
+        <StackPanel>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <!-- Hextech Alert Icon Badge (inlined geometry for standalone Wave 1 build) -->
+                <Border x:Name="IconBadge"
+                        Grid.Column="0"
+                        Width="42"
+                        Height="42"
+                        CornerRadius="10"
+                        Background="#2A2111"
+                        BorderBrush="#6D5321"
+                        BorderThickness="1"
+                        VerticalAlignment="Top"
+                        Margin="0,0,16,0">
+                    <Path x:Name="AlertIconPath"
+                          Data="M12,2L1,21H23L12,2Z M12,6L19.53,19H4.47L12,6Z M11,10V14H13V10H11Z M11,16V18H13V16H11Z"
+                          Width="20"
+                          Height="20"
+                          Stretch="Uniform"
+                          Fill="{StaticResource GoldAccentBrush}"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Center" />
+                </Border>
+
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock x:Name="TitleTextBlock"
+                               FontSize="16"
+                               FontWeight="Bold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock x:Name="MessageTextBlock"
+                               Margin="0,8,0,0"
+                               FontSize="13"
+                               LineHeight="19"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+
+            <Border Height="1"
+                    Background="{StaticResource BorderSubtleBrush}"
+                    Margin="0,20,0,16" />
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button x:Name="CancelButton"
+                        Click="Cancel_Click"
+                        IsCancel="True"
+                        MinWidth="92"
+                        Margin="0,0,10,0"
+                        Style="{StaticResource SecondaryButtonStyle}" />
+                <Button x:Name="ConfirmButton"
+                        Click="Confirm_Click"
+                        IsDefault="True"
+                        MinWidth="96"
+                        Style="{StaticResource PrimaryButtonStyle}" />
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</Window>
