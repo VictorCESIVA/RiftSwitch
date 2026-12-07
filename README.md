@@ -11,7 +11,8 @@
 - **1-Click Account Switch & Launch**: Gracefully signs out of the active Riot Client session, launches Riot Client targeted at League of Legends, fills in your credentials via Windows UI Automation + Unicode `SendInput` (works on AZERTY, QWERTY, and special characters), and launches the game.
 - **2FA & CAPTCHA Safe**: Never tries to bypass security checks. If Riot prompts for 2FA or a CAPTCHA, RiftSwitch pauses immediately and brings the Riot Client window forward so you can complete verification yourself.
 - **In-Game Safeguard**: Warns you before disconnecting if a League of Legends match (`League of Legends.exe`) is currently active.
-- **System Tray Quick-Switch**: Minimizes silently to the Windows system tray. Right-click the tray icon to switch directly to any account. Supports launching minimized at Windows startup (`--minimized`).
+- **Smart Sorting, Instant Search & Quick Copy**: Sort accounts by **Custom order**, **Rank (highest)**, **Recently used**, or **Alias (A–Z)**, filter instantly by alias, Riot ID, tag, or region, and copy any account's Riot ID to the clipboard in one click.
+- **Live Client Status & System Tray Quick-Switch**: Shows live League Client connection status (`LIVE` / `ACTIVE` / `LAST USED` badges) and minimizes silently to the Windows system tray for one-click switching. Supports `--minimized` (startup tray mode) and `--data-dir <path>` (isolated storage directory).
 - **Hybrid Rank & Profile Sync (No Server Required)**:
   - **Public OP.GG lookup** (zero API key required) for Solo/Duo rank, Flex rank, LP, W/L, winrate, summoner level, and cached profile icon.
   - **Local LCU Sync** (`lockfile`) whenever League of Legends is running — automatically fills in your Riot ID, level, icon, and live rank.
@@ -33,8 +34,12 @@
 ### Option 1: Download Prebuilt Binary (GitHub Releases)
 1. Download `RiftSwitch-win-x64.exe` from the **Releases** page.
 2. Run `RiftSwitch-win-x64.exe` (Windows 10 / 11 x64).
-3. Click **+ Add Account** to enter your Riot username, password, optional Riot ID (`Name#TAG`), and region.
+3. Click **Add Account** (`Ctrl+N`) to enter your Riot username, password, optional Riot ID (`Name#TAG`), and region.
 4. Click **Connect** (or right-click the system tray icon) to sign in and launch League of Legends.
+
+### Keyboard Shortcuts & CLI Options
+- **Shortcuts**: `Ctrl+F` Search, `Ctrl+N` Add account, `Ctrl+,` Settings, `F5` Refresh all ranks, `Esc` Clear search.
+- **CLI flags**: `--minimized` (start minimized in the system tray), `--data-dir <path>` (use a custom folder instead of `%APPDATA%\RiftSwitch\`).
 
 > **Note on Administrator Privileges**: Keep both RiftSwitch and Riot Client running at the same privilege level (normal user). Windows UI Automation cannot send input to an elevated window from a non-elevated process.
 
