@@ -28,7 +28,7 @@
         <Style x:Key="WinRateProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Minimum" Value="0" />
             <Setter Property="Maximum" Value="100" />
-            <Setter Property="Width" Value="36" />
+            <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="4.5" />
             <Setter Property="Background" Value="#1C2536" />
             <Setter Property="BorderThickness" Value="0" />
@@ -52,10 +52,10 @@
 
         <!-- Compact Card Ghost Icon Button -->
         <Style x:Key="CardIconButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostIconButtonStyle}">
-            <Setter Property="MinWidth" Value="26" />
-            <Setter Property="MinHeight" Value="26" />
-            <Setter Property="Width" Value="26" />
-            <Setter Property="Height" Value="26" />
+            <Setter Property="MinWidth" Value="25" />
+            <Setter Property="MinHeight" Value="25" />
+            <Setter Property="Width" Value="25" />
+            <Setter Property="Height" Value="25" />
             <Setter Property="Padding" Value="0" />
         </Style>
 
@@ -469,7 +469,7 @@
         </Border>
 
         <!-- Main Account List & Empty States -->
-        <Grid Grid.Row="3" Margin="20,9,20,10">
+        <Grid Grid.Row="3" Margin="18,9,18,10">
             <!-- Empty: no accounts -->
             <Border Background="{StaticResource BgSurfaceBrush}"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
@@ -586,7 +586,7 @@
                             <Border Margin="0,0,0,6"
                                     CornerRadius="9"
                                     BorderThickness="1"
-                                    Padding="7,6,12,6">
+                                    Padding="7,6,10,6">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
@@ -617,7 +617,7 @@
                                     <Border Grid.Column="0"
                                             Width="3.5"
                                             CornerRadius="2"
-                                            Margin="0,3,8,3"
+                                            Margin="0,3,7,3"
                                             SnapsToDevicePixels="True">
                                         <Border.Style>
                                             <Style TargetType="Border">
@@ -635,7 +635,7 @@
                                     </Border>
 
                                     <!-- Summoner Avatar with Tier/Gold Ring + Level Badge -->
-                                    <Grid Grid.Column="1" Width="50" Height="56" Margin="0,0,12,0" VerticalAlignment="Center">
+                                    <Grid Grid.Column="1" Width="50" Height="56" Margin="0,0,10,0" VerticalAlignment="Center">
                                         <Border Width="46"
                                                 Height="46"
                                                 CornerRadius="23"
@@ -828,12 +828,12 @@
                                                     BorderBrush="{StaticResource BorderSubtleBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="5"
-                                                    Padding="7,2"
-                                                    Margin="0,0,6,1">
+                                                    Padding="6,2"
+                                                    Margin="0,0,5,1">
                                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Ellipse Width="7"
-                                                             Height="7"
-                                                             Margin="0,0,5,0"
+                                                    <Ellipse Width="6.5"
+                                                             Height="6.5"
+                                                             Margin="0,0,4,0"
                                                              VerticalAlignment="Center"
                                                              Fill="{Binding SoloTier, Converter={StaticResource TierBrush}}" />
                                                     <TextBlock Text="{Binding SoloRankText}"
@@ -846,17 +846,17 @@
                                                                 VerticalAlignment="Center"
                                                                 Visibility="{Binding HasWinRate, Converter={StaticResource BoolToVis}}">
                                                         <TextBlock Text="{Binding SoloWinLossOnlyText}"
-                                                                   FontSize="11"
+                                                                   FontSize="10.5"
                                                                    Foreground="{StaticResource TextSecondaryBrush}"
-                                                                   Margin="7,0,0,0"
+                                                                   Margin="6,0,0,0"
                                                                    VerticalAlignment="Center" />
                                                         <ProgressBar Style="{StaticResource WinRateProgressBarStyle}"
                                                                      Value="{Binding WinRatePercent, Mode=OneWay}"
                                                                      Foreground="{Binding WinRatePercent, Converter={StaticResource WinRateBrush}}"
-                                                                     Margin="6,0,4,0"
+                                                                     Margin="5,0,3,0"
                                                                      VerticalAlignment="Center" />
                                                         <TextBlock Text="{Binding SoloWinRateText}"
-                                                                   FontSize="11"
+                                                                   FontSize="10.5"
                                                                    FontWeight="Bold"
                                                                    VerticalAlignment="Center"
                                                                    Foreground="{Binding WinRatePercent, Converter={StaticResource WinRateBrush}}" />
@@ -868,27 +868,27 @@
                                                     BorderBrush="{StaticResource BorderSubtleBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="5"
-                                                    Padding="7,2"
-                                                    Margin="0,0,6,1"
+                                                    Padding="6,2"
+                                                    Margin="0,0,5,1"
                                                     Visibility="{Binding HasFlexRank, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{Binding FlexRankText}"
-                                                           FontSize="11"
+                                                           FontSize="10.5"
                                                            FontWeight="SemiBold"
                                                            VerticalAlignment="Center"
                                                            Foreground="{Binding FlexTier, Converter={StaticResource TierBrush}}" />
                                             </Border>
 
                                             <TextBlock Text="{Binding LastUpdatedText}"
-                                                       FontSize="10.5"
+                                                       FontSize="10"
                                                        Foreground="{StaticResource TextMutedBrush}"
                                                        VerticalAlignment="Center"
-                                                       Margin="0,0,6,1" />
+                                                       Margin="0,0,5,1" />
 
                                             <Border Background="#161E2C"
                                                     BorderBrush="{StaticResource BorderSubtleBrush}"
                                                     BorderThickness="1"
                                                     CornerRadius="4"
-                                                    Padding="5,1"
+                                                    Padding="4.5,1"
                                                     Margin="0,0,0,1"
                                                     VerticalAlignment="Center"
                                                     Visibility="{Binding HasRankSource, Converter={StaticResource BoolToVis}}">
@@ -909,14 +909,14 @@
                                     </StackPanel>
 
                                     <!-- Right Actions -->
-                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="12,0,0,0">
+                                    <StackPanel Grid.Column="3" VerticalAlignment="Center" Margin="10,0,0,0">
                                         <Button Command="{Binding DataContext.ConnectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}"
                                                 IsEnabled="{Binding DataContext.IsSwitching, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InvBool}}"
                                                 Style="{StaticResource PrimaryButtonStyle}"
                                                 HorizontalAlignment="Stretch"
-                                                Padding="12,5.5"
-                                                Margin="0,0,0,5">
+                                                Padding="11,5.5"
+                                                Margin="0,0,0,4">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
                                                 <Path Data="{StaticResource IconPlay}"
                                                       Width="9.5"
@@ -936,7 +936,7 @@
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanMoveUp}"
                                                     ToolTipService.ShowOnDisabled="True"
-                                                    Margin="0,0,3,0">
+                                                    Margin="0,0,2.5,0">
                                                 <Button.Style>
                                                     <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
                                                         <Setter Property="ToolTip" Value="{DynamicResource BtnMoveUp}" />
@@ -958,7 +958,7 @@
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanMoveDown}"
                                                     ToolTipService.ShowOnDisabled="True"
-                                                    Margin="0,0,3,0">
+                                                    Margin="0,0,2.5,0">
                                                 <Button.Style>
                                                     <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
                                                         <Setter Property="ToolTip" Value="{DynamicResource BtnMoveDown}" />
@@ -981,7 +981,7 @@
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding IsRefreshing, Converter={StaticResource InvBool}}"
                                                     Style="{StaticResource CardIconButtonStyle}"
-                                                    Margin="0,0,3,0">
+                                                    Margin="0,0,2.5,0">
                                                 <Path Data="{StaticResource IconRefresh}"
                                                       Width="12"
                                                       Height="12"
@@ -993,7 +993,7 @@
                                                     Click="EditAccount_Click"
                                                     Tag="{Binding}"
                                                     Style="{StaticResource CardIconButtonStyle}"
-                                                    Margin="0,0,3,0">
+                                                    Margin="0,0,2.5,0">
                                                 <Path Data="{StaticResource IconEdit}"
                                                       Width="11.5"
                                                       Height="11.5"

@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:conv="clr-namespace:RiftSwitch.Converters"
         Title="{Binding WindowTitle}"
-        Width="548"
+        Width="560"
         SizeToContent="Height"
         ResizeMode="NoResize"
         Foreground="{StaticResource TextPrimaryBrush}"
@@ -28,8 +28,8 @@
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="1"
                     CornerRadius="7"
-                    Padding="11,9"
-                    Margin="0,10,0,18">
+                    Padding="10,8"
+                    Margin="0,10,0,16">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto" />
@@ -39,7 +39,7 @@
                           Data="{StaticResource IconShield}"
                           Width="16"
                           Height="16"
-                          Margin="0,0,10,0"
+                          Margin="0,0,9,0"
                           Stretch="Uniform"
                           VerticalAlignment="Center"
                           Fill="{StaticResource GoldAccentBrush}" />
