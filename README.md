@@ -44,7 +44,7 @@ Prerequisites:
 - [.NET 10 SDK](https://dotnet.microsoft.com/download) on Windows (`win-x64`)
 
 ```powershell
-git clone https://github.com/<your-username>/RiftSwitch.git
+git clone https://github.com/VictorCESIVA/RiftSwitch.git
 cd RiftSwitch
 dotnet test RiftSwitch.sln -c Release
 dotnet run --project src/RiftSwitch/RiftSwitch.csproj -c Release
