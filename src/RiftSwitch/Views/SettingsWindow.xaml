@@ -13,6 +13,7 @@
 
     <Window.Resources>
         <conv:NullOrEmptyToVisibilityConverter x:Key="NullToVis" />
+        <conv:InverseBoolConverter x:Key="InvBool" />
 
         <Style x:Key="SettingsSectionCardStyle" TargetType="Border">
             <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
@@ -73,6 +74,15 @@
                     <CheckBox IsChecked="{Binding StartWithWindows}"
                               Style="{StaticResource DarkCheckBoxStyle}">
                         <TextBlock Text="{DynamicResource SettingsStartWithWindows}"
+                                   FontSize="12.5"
+                                   TextWrapping="Wrap"
+                                   LineHeight="17" />
+                    </CheckBox>
+
+                    <CheckBox IsChecked="{Binding AutoUpdateEnabled}"
+                              Style="{StaticResource DarkCheckBoxStyle}"
+                              Margin="0,7,0,0">
+                        <TextBlock Text="{DynamicResource SettingsAutoUpdate}"
                                    FontSize="12.5"
                                    TextWrapping="Wrap"
                                    LineHeight="17" />
@@ -253,21 +263,39 @@
                     <TextBlock Text="{DynamicResource SettingsSectionMaintenance}"
                                Style="{StaticResource SettingsSectionHeaderStyle}" />
 
-                    <Button Command="{Binding ClearCacheCommand}"
-                            HorizontalAlignment="Left"
-                            Padding="11,6"
-                            Style="{StaticResource SecondaryButtonStyle}">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Data="{StaticResource IconTrash}"
-                                  Width="12"
-                                  Height="12"
-                                  Margin="0,0,7,0"
-                                  Stretch="Uniform"
-                                  VerticalAlignment="Center"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <TextBlock Text="{DynamicResource BtnClearCache}" FontSize="12" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
+                    <StackPanel Orientation="Horizontal">
+                        <Button Command="{Binding CheckForUpdatesCommand}"
+                                IsEnabled="{Binding IsCheckingUpdates, Converter={StaticResource InvBool}}"
+                                Padding="11,6"
+                                Margin="0,0,8,0"
+                                Style="{StaticResource SecondaryButtonStyle}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconRefresh}"
+                                      Width="12"
+                                      Height="12"
+                                      Margin="0,0,7,0"
+                                      Stretch="Uniform"
+                                      VerticalAlignment="Center"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="{DynamicResource BtnCheckUpdates}" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+
+                        <Button Command="{Binding ClearCacheCommand}"
+                                Padding="11,6"
+                                Style="{StaticResource SecondaryButtonStyle}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconTrash}"
+                                      Width="12"
+                                      Height="12"
+                                      Margin="0,0,7,0"
+                                      Stretch="Uniform"
+                                      VerticalAlignment="Center"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="{DynamicResource BtnClearCache}" FontSize="12" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
 
                     <!-- Feedback Banner -->
                     <Border Background="#101723"

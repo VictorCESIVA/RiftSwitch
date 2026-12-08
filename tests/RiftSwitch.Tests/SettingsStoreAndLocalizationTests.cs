@@ -28,12 +28,14 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
         Assert.Equal(840, defaults.WindowWidth);
         Assert.Equal(680, defaults.WindowHeight);
         Assert.Equal("auto", defaults.Language);
+        Assert.True(defaults.AutoUpdateEnabled);
 
         var activeId = Guid.NewGuid();
         var updated = new AppSettings
         {
             Language = "fr",
             StartWithWindows = true,
+            AutoUpdateEnabled = false,
             RiotClientPath = @"C:\Riot Games\Riot Client\RiotClientServices.exe",
             LeagueInstallPath = @"C:\Riot Games\League of Legends",
             ProtectedRiotApiKeyBase64 = "cipher",
@@ -49,6 +51,7 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
 
         Assert.Equal("fr", loaded.Language);
         Assert.True(loaded.StartWithWindows);
+        Assert.False(loaded.AutoUpdateEnabled);
         Assert.Equal(updated.RiotClientPath, loaded.RiotClientPath);
         Assert.Equal(updated.LeagueInstallPath, loaded.LeagueInstallPath);
         Assert.Equal("cipher", loaded.ProtectedRiotApiKeyBase64);

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Windows;
@@ -23,6 +24,7 @@ public partial class App : System.Windows.Application
 
     private TrayIconService? _trayService;
     private TrayQuickSwitchWindow? _quickSwitchPopover;
+    private AppUpdateService? _updateService;
     private OpGgRankProvider? _opGgProvider;
     private RiotApiRankProvider? _riotApiProvider;
     private IconCacheService? _iconCacheService;
@@ -33,6 +35,13 @@ public partial class App : System.Windows.Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        if (AppUpdateService.TryParseApplyUpdateArgs(e.Args, out var applyRequest))
+        {
+            var exitCode = AppUpdateService.ExecuteApplyUpdateHelper(applyRequest);
+            Shutdown(exitCode);
+            return;
+        }
 
         var paths = AppPaths.FromArgs(e.Args);
         var (mutexName, showEventName) = BuildInstanceSynchronizationNames(paths);
@@ -56,16 +65,39 @@ public partial class App : System.Windows.Application
 
         _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
 
+        var startMinimized = e.Args.Any(arg =>
+            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
+
         var protector = new DpapiSecretProtector();
         var accountStore = new AccountStore(paths);
         var settingsStore = new SettingsStore(paths);
         var localization = new LocalizationService();
+        var automation = new RiotClientAutomationService();
+
+        _updateService = new AppUpdateService(paths);
+        _updateService.CleanupAfterUpdate(e.Args);
+
+        var initialSettings = await settingsStore.LoadAsync();
+        if (initialSettings.AutoUpdateEnabled &&
+            !paths.IsCustomDataDirectory &&
+            AppUpdateService.IsRunningAsPortableSingleFileExe(Environment.ProcessPath) &&
+            !automation.IsGameMatchRunning())
+        {
+            var staged = await _updateService.TryGetValidStagedUpdateAsync();
+            var exeDir = Path.GetDirectoryName(Environment.ProcessPath);
+            if (staged is not null &&
+                AppUpdateService.CanWriteToDirectory(exeDir) &&
+                _updateService.LaunchStagedUpdateHelper(staged, relaunch: true, minimized: startMinimized, customDataDir: null))
+            {
+                Shutdown();
+                return;
+            }
+        }
 
         _opGgProvider = new OpGgRankProvider();
         _riotApiProvider = new RiotApiRankProvider();
         _iconCacheService = new IconCacheService(paths);
         var rankSync = new RankSyncService(_opGgProvider, _riotApiProvider, _iconCacheService, protector);
-        var automation = new RiotClientAutomationService();
         var lcuClient = new LcuClientService();
 
         _trayService = new TrayIconService(localization);
@@ -77,7 +109,8 @@ public partial class App : System.Windows.Application
             rankSync,
             lcuClient,
             localization,
-            _trayService);
+            _trayService,
+            _updateService);
 
         _mainWindow = new MainWindow(
             _mainViewModel,
@@ -85,9 +118,23 @@ public partial class App : System.Windows.Application
             protector,
             _iconCacheService,
             settingsStore,
-            _trayService);
+            _trayService,
+            _updateService);
 
         MainWindow = _mainWindow;
+
+        _mainViewModel.RestartForUpdateRequested += (_, staged) => Dispatcher.Invoke(() =>
+        {
+            if (_updateService is not null &&
+                _updateService.LaunchStagedUpdateHelper(
+                    staged,
+                    relaunch: true,
+                    minimized: false,
+                    customDataDir: paths.IsCustomDataDirectory ? paths.RootDirectory : null))
+            {
+                ShutdownApplication();
+            }
+        });
 
         _trayService.OpenRequested += (_, _) => Dispatcher.Invoke(() =>
         {
@@ -146,12 +193,31 @@ public partial class App : System.Windows.Application
         };
         _lcuTimer.Start();
 
-        var startMinimized = e.Args.Any(arg =>
-            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
-
-        if (!startMinimized)
+        var hasShownMain = !startMinimized;
+        if (hasShownMain)
         {
             _mainWindow.Show();
+        }
+
+        if (_mainViewModel.Settings.AutoUpdateEnabled && !paths.IsCustomDataDirectory)
+        {
+            _ = RunStartupUpdateCheckAsync();
+        }
+    }
+
+    private async Task RunStartupUpdateCheckAsync()
+    {
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            if (_mainViewModel is not null)
+            {
+                await _mainViewModel.CheckForUpdatesSilentAsync();
+            }
+        }
+        catch
+        {
+            // Never surface transient background update errors on startup.
         }
     }
 
@@ -183,6 +249,7 @@ public partial class App : System.Windows.Application
         _showWindowEvent?.Dispose();
         _quickSwitchPopover?.ForceCloseForQuit();
         _trayService?.Dispose();
+        _updateService?.Dispose();
         _opGgProvider?.Dispose();
         _riotApiProvider?.Dispose();
         _iconCacheService?.Dispose();

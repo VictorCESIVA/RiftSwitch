@@ -17,6 +17,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly LocalizationService _localization;
     private readonly ISecretProtector _protector;
     private readonly IconCacheService _iconCache;
+    private readonly AppUpdateService? _updateService;
     private readonly AppSettings _original;
 
     [ObservableProperty]
@@ -24,6 +25,12 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _startWithWindows;
+
+    [ObservableProperty]
+    private bool _autoUpdateEnabled;
+
+    [ObservableProperty]
+    private bool _isCheckingUpdates;
 
     [ObservableProperty]
     private string _riotClientPath = string.Empty;
@@ -41,12 +48,14 @@ public sealed partial class SettingsViewModel : ObservableObject
         AppSettings currentSettings,
         LocalizationService localization,
         ISecretProtector protector,
-        IconCacheService iconCache)
+        IconCacheService iconCache,
+        AppUpdateService? updateService = null)
     {
         _original = currentSettings.Clone();
         _localization = localization;
         _protector = protector;
         _iconCache = iconCache;
+        _updateService = updateService;
 
         LanguageOptions =
         [
@@ -60,6 +69,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             ?? LanguageOptions[0];
 
         _startWithWindows = currentSettings.StartWithWindows || SettingsStore.IsStartWithWindowsEnabled();
+        _autoUpdateEnabled = currentSettings.AutoUpdateEnabled;
         _riotClientPath = currentSettings.RiotClientPath;
         _leagueInstallPath = currentSettings.LeagueInstallPath;
 
@@ -71,6 +81,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     }
 
     public IReadOnlyList<LanguageOption> LanguageOptions { get; }
+    public UpdateCheckResult? LastUpdateCheckResult { get; private set; }
 
     public event EventHandler? CacheCleared;
 
@@ -104,11 +115,40 @@ public sealed partial class SettingsViewModel : ObservableObject
         FeedbackMessage = _localization.GetString("SettingsCacheCleared");
     }
 
+    [RelayCommand]
+    private async Task CheckForUpdatesAsync()
+    {
+        if (IsCheckingUpdates || _updateService is null)
+        {
+            return;
+        }
+
+        IsCheckingUpdates = true;
+        FeedbackMessage = _localization.GetString("StatusCheckingUpdates");
+        try
+        {
+            var result = await _updateService.CheckAndStageUpdateAsync();
+            LastUpdateCheckResult = result;
+            FeedbackMessage = result.Status switch
+            {
+                UpdateStatus.UpToDate => _localization.GetString("StatusUpdateUpToDate", result.VersionText),
+                UpdateStatus.StagedAndReady => _localization.GetString("StatusUpdateReadyBanner", result.VersionText),
+                UpdateStatus.DownloadAvailableReadOnly => _localization.GetString("StatusUpdateAvailableManual", result.VersionText),
+                _ => _localization.GetString("StatusUpdateCheckFailed", result.ErrorMessage ?? "Unknown error")
+            };
+        }
+        finally
+        {
+            IsCheckingUpdates = false;
+        }
+    }
+
     public AppSettings BuildUpdatedSettings()
     {
         var updated = _original.Clone();
         updated.Language = SelectedLanguage.Code;
         updated.StartWithWindows = StartWithWindows;
+        updated.AutoUpdateEnabled = AutoUpdateEnabled;
         updated.RiotClientPath = RiotClientPath.Trim();
         updated.LeagueInstallPath = LeagueInstallPath.Trim();
         updated.ProtectedRiotApiKeyBase64 = string.IsNullOrWhiteSpace(RiotApiKey)

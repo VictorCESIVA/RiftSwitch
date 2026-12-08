@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly IconCacheService _iconCache;
     private readonly SettingsStore _settingsStore;
     private readonly TrayIconService _tray;
+    private readonly AppUpdateService? _updateService;
     private readonly DispatcherTimer _sizeSaveTimer;
 
     private bool _allowRealClose;
@@ -38,7 +39,8 @@ public partial class MainWindow : Window
         ISecretProtector protector,
         IconCacheService iconCache,
         SettingsStore settingsStore,
-        TrayIconService tray)
+        TrayIconService tray,
+        AppUpdateService? updateService = null)
     {
         InitializeComponent();
         _viewModel = viewModel;
@@ -47,6 +49,7 @@ public partial class MainWindow : Window
         _iconCache = iconCache;
         _settingsStore = settingsStore;
         _tray = tray;
+        _updateService = updateService;
 
         _sizeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _sizeSaveTimer.Tick += SizeSaveTimer_Tick;
@@ -373,7 +376,7 @@ public partial class MainWindow : Window
         _isModalOpen = true;
         TryCaptureCurrentWindowSizeToSettings();
 
-        var settingsVm = new SettingsViewModel(_viewModel.Settings, _localization, _protector, _iconCache);
+        var settingsVm = new SettingsViewModel(_viewModel.Settings, _localization, _protector, _iconCache, _updateService);
         void OnCacheCleared(object? _, EventArgs __) => _viewModel.NotifyIconCacheCleared();
         settingsVm.CacheCleared += OnCacheCleared;
 
@@ -383,6 +386,11 @@ public partial class MainWindow : Window
             if (dlg.ShowDialog() == true && dlg.ResultSettings is not null)
             {
                 await _viewModel.ApplySettingsAsync(dlg.ResultSettings);
+            }
+
+            if (settingsVm.LastUpdateCheckResult is not null)
+            {
+                _viewModel.ApplyUpdateResult(settingsVm.LastUpdateCheckResult);
             }
         }
         finally

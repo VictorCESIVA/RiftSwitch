@@ -17,6 +17,8 @@ public sealed class AppPaths
         AccountsFilePath = Path.Combine(RootDirectory, "accounts.json");
         SettingsFilePath = Path.Combine(RootDirectory, "settings.json");
         IconCacheDirectory = Path.Combine(RootDirectory, "cache", "icons");
+        UpdatesDirectory = Path.Combine(RootDirectory, "updates");
+        StagedUpdateMetadataPath = Path.Combine(UpdatesDirectory, "staged.json");
     }
 
     public bool IsCustomDataDirectory { get; }
@@ -24,6 +26,8 @@ public sealed class AppPaths
     public string AccountsFilePath { get; }
     public string SettingsFilePath { get; }
     public string IconCacheDirectory { get; }
+    public string UpdatesDirectory { get; }
+    public string StagedUpdateMetadataPath { get; }
 
     public static AppPaths FromArgs(IReadOnlyList<string>? args) =>
         new(ParseDataDirectoryArg(args));

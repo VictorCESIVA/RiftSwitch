@@ -17,6 +17,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup .NET 10
         uses: actions/setup-dotnet@v4
@@ -51,11 +53,87 @@ jobs:
           $hash = (Get-FileHash publish/RiftSwitch-win-x64.exe -Algorithm SHA256).Hash
           "$hash  RiftSwitch-win-x64.exe" | Out-File -Encoding ascii publish/RiftSwitch-win-x64.exe.sha256
 
+      - name: Generate release notes
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          $ver = $tag.TrimStart('v', 'V')
+          $repo = $env:GITHUB_REPOSITORY
+          $prevTag = (git describe --tags --abbrev=0 "$tag^" 2>$null | Select-Object -First 1)
+
+          $notesBody = ""
+          if (Test-Path CHANGELOG.md) {
+            $lines = Get-Content CHANGELOG.md -Encoding UTF8
+            $collecting = $false
+            $sectionLines = [System.Collections.Generic.List[string]]::new()
+            $headerPattern = "^##\s+\[(?:v)?$([regex]::Escape($ver))\]"
+            foreach ($line in $lines) {
+              if ($line -match '^##\s+\[') {
+                if ($collecting) { break }
+                if ($line -match $headerPattern) {
+                  $collecting = $true
+                  continue
+                }
+              } elseif ($collecting) {
+                $sectionLines.Add($line)
+              }
+            }
+            $notesBody = ($sectionLines -join "`n").Trim()
+          }
+
+          if ([string]::IsNullOrWhiteSpace($notesBody)) {
+            $range = if ($prevTag) { "$prevTag..$tag" } else { $tag }
+            $commits = @(git log $range --no-merges --pretty=format:"%s (%h)" | Where-Object { $_ -and $_ -notmatch '^chore:\s*bump version' })
+            $feats = @($commits | Where-Object { $_ -match '^feat' })
+            $fixes = @($commits | Where-Object { $_ -match '^fix' })
+            $others = @($commits | Where-Object { $_ -notmatch '^(feat|fix)' })
+
+            $parts = [System.Collections.Generic.List[string]]::new()
+            if ($feats.Count -gt 0) {
+              $parts.Add("### Nouveautés")
+              $feats | ForEach-Object { $parts.Add("- $_") }
+              $parts.Add("")
+            }
+            if ($fixes.Count -gt 0) {
+              $parts.Add("### Corrections")
+              $fixes | ForEach-Object { $parts.Add("- $_") }
+              $parts.Add("")
+            }
+            if ($others.Count -gt 0) {
+              $parts.Add("### Autres changements")
+              $others | ForEach-Object { $parts.Add("- $_") }
+              $parts.Add("")
+            }
+            $notesBody = ($parts -join "`n").Trim()
+          }
+
+          $shaLine = (Get-Content publish/RiftSwitch-win-x64.exe.sha256 -Raw).Trim()
+          $compareLine = if ($prevTag) {
+            "**Différence complète** : https://github.com/$repo/compare/$prevTag...$tag"
+          } else {
+            "**Historique complet** : https://github.com/$repo/commits/$tag"
+          }
+
+          $finalNotes = @"
+          $notesBody
+
+          ---
+
+          ### Installation & intégrité
+          - Télécharger ``RiftSwitch-win-x64.exe`` ci-dessous (exécutable portable autonome Windows 10/11 x64).
+          - SHA-256 : ``$shaLine``
+
+          $compareLine
+          "@
+          [System.IO.File]::WriteAllText((Join-Path $PWD "publish/release-notes.md"), $finalNotes.Trim() + "`n", [System.Text.UTF8Encoding]::new($false))
+
       - name: Create GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          generate_release_notes: true
+          body_path: publish/release-notes.md
+          generate_release_notes: false
           files: |
             publish/RiftSwitch-win-x64.exe
             publish/RiftSwitch-win-x64.exe.sha256

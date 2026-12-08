@@ -378,13 +378,14 @@
             </StackPanel>
         </Grid>
 
-        <!-- Status Banner -->
-        <Border Grid.Row="2"
-                Margin="20,10,20,0"
-                CornerRadius="8"
-                BorderThickness="1"
-                Padding="13,9"
-                Visibility="{Binding HasStatusBanner, Converter={StaticResource BoolToVis}}">
+        <!-- Status & Update Banners -->
+        <StackPanel Grid.Row="2">
+            <!-- Status Banner -->
+            <Border Margin="20,10,20,0"
+                    CornerRadius="8"
+                    BorderThickness="1"
+                    Padding="13,9"
+                    Visibility="{Binding HasStatusBanner, Converter={StaticResource BoolToVis}}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Background" Value="#132235" />
@@ -484,6 +485,73 @@
                              Visibility="{Binding IsSwitching, Converter={StaticResource BoolToVis}}" />
             </Grid>
         </Border>
+
+            <!-- Auto-Update Ready / Available Banner -->
+            <Border Margin="20,8,20,0"
+                    CornerRadius="8"
+                    Background="#1D1912"
+                    BorderBrush="{StaticResource GoldAccentBrush}"
+                    BorderThickness="1"
+                    Padding="13,8"
+                    Visibility="{Binding HasUpdateBanner, Converter={StaticResource BoolToVis}}">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Path Grid.Column="0"
+                          Data="{StaticResource IconRefresh}"
+                          Width="14"
+                          Height="14"
+                          Margin="0,0,10,0"
+                          Stretch="Uniform"
+                          VerticalAlignment="Center"
+                          Fill="{StaticResource GoldAccentBrush}" />
+
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding UpdateBannerMessage}"
+                               FontSize="12"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               TextWrapping="Wrap"
+                               VerticalAlignment="Center" />
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0" VerticalAlignment="Center">
+                        <Button Command="{Binding ApplyUpdateNowCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                Padding="10,4"
+                                FontSize="11.5"
+                                Margin="0,0,6,0">
+                            <Button.Content>
+                                <TextBlock>
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="{DynamicResource BtnOpenRelease}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsUpdateStagedReady}" Value="True">
+                                                    <Setter Property="Text" Value="{DynamicResource BtnRestartAndUpdate}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Button.Content>
+                        </Button>
+
+                        <Button Command="{Binding DismissUpdateBannerCommand}"
+                                Style="{StaticResource CardIconButtonStyle}"
+                                ToolTip="{DynamicResource BtnClose}">
+                            <Path Data="{StaticResource IconClose}"
+                                  Width="10"
+                                  Height="10"
+                                  Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+        </StackPanel>
 
         <!-- Main Account List & Empty States -->
         <Grid Grid.Row="3" Margin="18,9,18,10">

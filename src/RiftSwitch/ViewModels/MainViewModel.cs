@@ -38,12 +38,14 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly LcuClientService _lcuClient;
     private readonly LocalizationService _localization;
     private readonly TrayIconService _tray;
+    private readonly AppUpdateService? _updateService;
 
     private readonly List<AccountItemViewModel> _allAccounts = [];
     private CancellationTokenSource? _switchCts;
     private CancellationTokenSource? _statusAutoClearCts;
     private Guid? _liveConnectedAccountId;
     private bool _suppressSortPersistence;
+    private UpdateCheckResult? _lastActionableUpdate;
 
     [ObservableProperty]
     private string _searchQuery = string.Empty;
@@ -72,14 +74,28 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     private SortOption? _selectedSortOption;
 
+    [ObservableProperty]
+    private string _updateBannerMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _isUpdateStagedReady;
+
+    [ObservableProperty]
+    private string _pendingUpdateReleaseUrl = string.Empty;
+
+    [ObservableProperty]
+    private StagedUpdateMetadata? _stagedUpdate;
+
     public ObservableCollection<AccountItemViewModel> FilteredAccounts { get; } = [];
     public IReadOnlyList<AccountItemViewModel> AllAccounts => _allAccounts;
 
     public event EventHandler? AccountsChanged;
+    public event EventHandler<StagedUpdateMetadata>? RestartForUpdateRequested;
 
     public Func<string, string, bool>? ConfirmDialogAsync { get; set; }
 
     public bool HasStatusBanner => StatusKind != StatusBannerKind.None && !string.IsNullOrWhiteSpace(StatusMessage);
+    public bool HasUpdateBanner => !string.IsNullOrWhiteSpace(UpdateBannerMessage);
     public bool HasAnyAccounts => _allAccounts.Count > 0;
     public bool IsEmptyNoAccounts => !HasAnyAccounts;
     public bool IsEmptyFiltered => HasAnyAccounts && FilteredAccounts.Count == 0;
@@ -116,7 +132,8 @@ public sealed partial class MainViewModel : ObservableObject
         RankSyncService rankSync,
         LcuClientService lcuClient,
         LocalizationService localization,
-        TrayIconService tray)
+        TrayIconService tray,
+        AppUpdateService? updateService = null)
     {
         _accountStore = accountStore;
         _settingsStore = settingsStore;
@@ -126,6 +143,7 @@ public sealed partial class MainViewModel : ObservableObject
         _lcuClient = lcuClient;
         _localization = localization;
         _tray = tray;
+        _updateService = updateService;
 
         RebuildSortOptions(SortModeCustom);
 
@@ -138,6 +156,10 @@ public sealed partial class MainViewModel : ObservableObject
 
             RebuildSortOptions();
             OnPropertyChanged(nameof(AccountCountText));
+            if (_lastActionableUpdate is not null && HasUpdateBanner)
+            {
+                ApplyUpdateResult(_lastActionableUpdate);
+            }
         };
     }
 
@@ -171,6 +193,8 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnStatusKindChanged(StatusBannerKind value) => OnPropertyChanged(nameof(HasStatusBanner));
 
     partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatusBanner));
+
+    partial void OnUpdateBannerMessageChanged(string value) => OnPropertyChanged(nameof(HasUpdateBanner));
 
     public async Task InitializeAsync()
     {
@@ -625,6 +649,69 @@ public sealed partial class MainViewModel : ObservableObject
         CancelStatusAutoClear();
         StatusKind = StatusBannerKind.None;
         StatusMessage = string.Empty;
+    }
+
+    public async Task CheckForUpdatesSilentAsync()
+    {
+        if (_updateService is null)
+        {
+            return;
+        }
+
+        var result = await _updateService.CheckAndStageUpdateAsync();
+        ApplyUpdateResult(result);
+    }
+
+    public void ApplyUpdateResult(UpdateCheckResult result)
+    {
+        if (result.Status == UpdateStatus.StagedAndReady && result.StagedUpdate is not null)
+        {
+            _lastActionableUpdate = result;
+            StagedUpdate = result.StagedUpdate;
+            IsUpdateStagedReady = true;
+            PendingUpdateReleaseUrl = result.ReleaseUrl ?? result.StagedUpdate.ReleaseUrl;
+            UpdateBannerMessage = _localization.GetString("StatusUpdateReadyBanner", result.VersionText);
+        }
+        else if (result.Status == UpdateStatus.DownloadAvailableReadOnly && !string.IsNullOrWhiteSpace(result.ReleaseUrl))
+        {
+            _lastActionableUpdate = result;
+            StagedUpdate = null;
+            IsUpdateStagedReady = false;
+            PendingUpdateReleaseUrl = result.ReleaseUrl;
+            UpdateBannerMessage = _localization.GetString("StatusUpdateAvailableManual", result.VersionText);
+        }
+    }
+
+    [RelayCommand]
+    private void ApplyUpdateNow()
+    {
+        if (IsUpdateStagedReady && StagedUpdate is not null)
+        {
+            RestartForUpdateRequested?.Invoke(this, StagedUpdate);
+            return;
+        }
+
+        if (AppUpdateService.IsTrustedGitHubDownloadUrl(PendingUpdateReleaseUrl))
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = PendingUpdateReleaseUrl,
+                    UseShellExecute = true
+                });
+            }
+            catch
+            {
+                // Ignore browser launch failures.
+            }
+        }
+    }
+
+    [RelayCommand]
+    private void DismissUpdateBanner()
+    {
+        UpdateBannerMessage = string.Empty;
     }
 
     public async Task SyncFromLcuSilentAsync()

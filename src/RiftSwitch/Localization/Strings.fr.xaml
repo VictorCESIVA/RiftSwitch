@@ -66,6 +66,7 @@
     <sys:String x:Key="LangFr">Français</sys:String>
     <sys:String x:Key="LangEn">English</sys:String>
     <sys:String x:Key="SettingsStartWithWindows">Lancer RiftSwitch discrètement dans la barre système au démarrage de Windows</sys:String>
+    <sys:String x:Key="SettingsAutoUpdate">Télécharger et installer automatiquement les mises à jour au prochain démarrage</sys:String>
     <sys:String x:Key="SettingsRiotClientPath">Chemin vers RiotClientServices.exe</sys:String>
     <sys:String x:Key="SettingsLeaguePath">Dossier d'installation League of Legends</sys:String>
     <sys:String x:Key="BtnBrowse">Parcourir...</sys:String>
@@ -73,7 +74,15 @@
     <sys:String x:Key="SettingsRiotApiKey">Clé API Riot Games (optionnelle)</sys:String>
     <sys:String x:Key="SettingsRiotApiKeyHint">Optionnel : si renseignée, l'API officielle Riot est utilisée avant OP.GG. Chiffrée via DPAPI.</sys:String>
     <sys:String x:Key="BtnClearCache">Vider le cache des icônes</sys:String>
+    <sys:String x:Key="BtnCheckUpdates">Vérifier les mises à jour</sys:String>
     <sys:String x:Key="SettingsCacheCleared">Cache des icônes vidé.</sys:String>
+    <sys:String x:Key="StatusCheckingUpdates">Vérification des mises à jour...</sys:String>
+    <sys:String x:Key="StatusUpdateUpToDate">Vous utilisez déjà la dernière version (v{0}).</sys:String>
+    <sys:String x:Key="StatusUpdateReadyBanner">Mise à jour v{0} prête — elle s'installera automatiquement au prochain démarrage.</sys:String>
+    <sys:String x:Key="StatusUpdateAvailableManual">La version v{0} est disponible sur GitHub.</sys:String>
+    <sys:String x:Key="StatusUpdateCheckFailed">Impossible de vérifier les mises à jour : {0}</sys:String>
+    <sys:String x:Key="BtnRestartAndUpdate">Redémarrer &amp; mettre à jour</sys:String>
+    <sys:String x:Key="BtnOpenRelease">Télécharger</sys:String>
     <sys:String x:Key="SettingsDetected">Chemins Riot Client et League of Legends détectés.</sys:String>
     <sys:String x:Key="SettingsNotDetected">Détection automatique impossible. Sélectionnez les chemins manuellement.</sys:String>
     <sys:String x:Key="SettingsVersionPrefix">Version</sys:String>

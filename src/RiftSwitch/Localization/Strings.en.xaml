@@ -66,6 +66,7 @@
     <sys:String x:Key="LangFr">Français</sys:String>
     <sys:String x:Key="LangEn">English</sys:String>
     <sys:String x:Key="SettingsStartWithWindows">Launch RiftSwitch silently in system tray at Windows startup</sys:String>
+    <sys:String x:Key="SettingsAutoUpdate">Automatically download and install updates on next launch</sys:String>
     <sys:String x:Key="SettingsRiotClientPath">RiotClientServices.exe path</sys:String>
     <sys:String x:Key="SettingsLeaguePath">League of Legends folder</sys:String>
     <sys:String x:Key="BtnBrowse">Browse...</sys:String>
@@ -73,7 +74,15 @@
     <sys:String x:Key="SettingsRiotApiKey">Riot Games API key (optional)</sys:String>
     <sys:String x:Key="SettingsRiotApiKeyHint">Optional: if set, official Riot API is used before OP.GG fallback. Encrypted locally via DPAPI.</sys:String>
     <sys:String x:Key="BtnClearCache">Clear icon cache</sys:String>
+    <sys:String x:Key="BtnCheckUpdates">Check for updates</sys:String>
     <sys:String x:Key="SettingsCacheCleared">Icon cache cleared.</sys:String>
+    <sys:String x:Key="StatusCheckingUpdates">Checking for updates...</sys:String>
+    <sys:String x:Key="StatusUpdateUpToDate">You are up to date (v{0}).</sys:String>
+    <sys:String x:Key="StatusUpdateReadyBanner">Update v{0} is ready — it will install automatically on next restart.</sys:String>
+    <sys:String x:Key="StatusUpdateAvailableManual">Version v{0} is available on GitHub.</sys:String>
+    <sys:String x:Key="StatusUpdateCheckFailed">Could not check for updates: {0}</sys:String>
+    <sys:String x:Key="BtnRestartAndUpdate">Restart &amp; Update</sys:String>
+    <sys:String x:Key="BtnOpenRelease">Download</sys:String>
     <sys:String x:Key="SettingsDetected">Riot Client and League paths detected.</sys:String>
     <sys:String x:Key="SettingsNotDetected">Could not auto-detect Riot paths. Please select them manually.</sys:String>
     <sys:String x:Key="SettingsVersionPrefix">Version</sys:String>

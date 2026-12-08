@@ -17,7 +17,7 @@
   - **Public OP.GG lookup** (zero API key required) for Solo/Duo rank, Flex rank, LP, W/L, winrate, summoner level, and cached profile icon.
   - **Local LCU Sync** (`lockfile`) whenever League of Legends is running — automatically fills in your Riot ID, level, icon, and live rank.
   - **Optional Riot Games API Key** in Settings if you prefer querying the official Riot API first.
-- **Bilingual UI**: English and Français (auto-detected from Windows or selectable in Settings).
+- **Bilingual UI & Automatic Updates**: English and Français (auto-detected from Windows or selectable in Settings), plus automatic GitHub Releases updates with SHA-256 verification applied cleanly on next launch (see [CHANGELOG.md](CHANGELOG.md)).
 
 ---
 
