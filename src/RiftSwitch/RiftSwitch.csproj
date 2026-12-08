@@ -10,7 +10,7 @@
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <AssemblyName>RiftSwitch</AssemblyName>
     <RootNamespace>RiftSwitch</RootNamespace>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Company>RiftSwitch</Company>
     <Product>RiftSwitch</Product>
     <Description>Lightweight open-source League of Legends multi-account manager and switcher.</Description>
