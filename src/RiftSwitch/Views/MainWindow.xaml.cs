@@ -86,6 +86,12 @@ public partial class MainWindow : Window
         Focus();
     }
 
+    public void OpenSettingsFromTray()
+    {
+        RestoreFromTray();
+        _ = OpenSettingsAsync();
+    }
+
     protected override async void OnClosing(CancelEventArgs e)
     {
         _sizeSaveTimer.Stop();

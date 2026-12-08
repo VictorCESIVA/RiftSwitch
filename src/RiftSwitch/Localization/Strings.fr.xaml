@@ -77,6 +77,10 @@
     <sys:String x:Key="SettingsDetected">Chemins Riot Client et League of Legends détectés.</sys:String>
     <sys:String x:Key="SettingsNotDetected">Détection automatique impossible. Sélectionnez les chemins manuellement.</sys:String>
     <sys:String x:Key="SettingsVersionPrefix">Version</sys:String>
+    <sys:String x:Key="SettingsSectionGeneral">GÉNÉRAL</sys:String>
+    <sys:String x:Key="SettingsSectionPaths">CHEMINS DU JEU</sys:String>
+    <sys:String x:Key="SettingsSectionApi">SYNCHRONISATION &amp; API</sys:String>
+    <sys:String x:Key="SettingsSectionMaintenance">MAINTENANCE</sys:String>
 
     <sys:String x:Key="ConfirmDeleteTitle">Supprimer le compte</sys:String>
     <sys:String x:Key="ConfirmDeleteMessage">Supprimer « {0} » de RiftSwitch ? Cela le retire uniquement de l'outil local.</sys:String>
@@ -104,7 +108,18 @@
     <sys:String x:Key="TrayQuit">Quitter</sys:String>
     <sys:String x:Key="TrayNoAccounts">Aucun compte configuré</sys:String>
     <sys:String x:Key="TrayMinimizedTitle">RiftSwitch reste actif</sys:String>
-    <sys:String x:Key="TrayMinimizedBody">Réduit dans la barre système. Clic droit sur l'icône pour switcher de compte en un clic.</sys:String>
+    <sys:String x:Key="TrayMinimizedBody">Réduit dans la barre système. Cliquez sur l'icône pour le changement rapide, ou clic droit pour le menu.</sys:String>
+    <sys:String x:Key="TrayQuickSwitchTitle">Changement rapide</sys:String>
+    <sys:String x:Key="TrayQuickSwitchOpenDashboard">Ouvrir</sys:String>
+    <sys:String x:Key="TrayQuickSwitchReady">Prêt</sys:String>
+    <sys:String x:Key="TrayQuickSwitchLastSession">Dernière session</sys:String>
+    <sys:String x:Key="TrayQuickSwitchInSession">En session</sys:String>
+    <sys:String x:Key="TrayQuickSwitchSearchPlaceholder">Filtrer par alias, Riot ID ou région...</sys:String>
+    <sys:String x:Key="TrayQuickSwitchTooltipFilter">Filtrer les comptes</sys:String>
+    <sys:String x:Key="TrayQuickSwitchTooltipSwitch">Basculer vers {0}</sys:String>
+    <sys:String x:Key="TrayQuickSwitchEmptyCta">Ouvrez RiftSwitch pour ajouter votre premier compte.</sys:String>
+    <sys:String x:Key="TrayClientOnlineShort">Client : En ligne</sys:String>
+    <sys:String x:Key="TrayClientOfflineShort">Client : Hors ligne</sys:String>
 
     <sys:String x:Key="LabelSortBy">Trier :</sys:String>
     <sys:String x:Key="SortCustom">Ordre personnalisé</sys:String>

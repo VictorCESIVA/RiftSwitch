@@ -28,8 +28,8 @@
         <Style x:Key="WinRateProgressBarStyle" TargetType="ProgressBar">
             <Setter Property="Minimum" Value="0" />
             <Setter Property="Maximum" Value="100" />
-            <Setter Property="Width" Value="30" />
-            <Setter Property="Height" Value="4.5" />
+            <Setter Property="Width" Value="36" />
+            <Setter Property="Height" Value="5" />
             <Setter Property="Background" Value="#1C2536" />
             <Setter Property="BorderThickness" Value="0" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
@@ -39,11 +39,11 @@
                         <Grid x:Name="TemplateRoot">
                             <Border x:Name="PART_Track"
                                     Background="{TemplateBinding Background}"
-                                    CornerRadius="2.2" />
+                                    CornerRadius="2.5" />
                             <Border x:Name="PART_Indicator"
                                     HorizontalAlignment="Left"
                                     Background="{TemplateBinding Foreground}"
-                                    CornerRadius="2.2" />
+                                    CornerRadius="2.5" />
                         </Grid>
                     </ControlTemplate>
                 </Setter.Value>
@@ -109,6 +109,16 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
+                <!-- Subtle Top Ambient Hextech Gold Glow -->
+                <Rectangle Grid.Row="0" IsHitTestVisible="False">
+                    <Rectangle.Fill>
+                        <RadialGradientBrush Center="0.5,0" GradientOrigin="0.5,0" RadiusX="0.65" RadiusY="1">
+                            <GradientStop Color="#16C8AA6E" Offset="0" />
+                            <GradientStop Color="#000E131D" Offset="1" />
+                        </RadialGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+
                 <Grid Grid.Row="0" Margin="20,10,20,10">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -117,12 +127,20 @@
 
                     <!-- App Brand + Status Pills -->
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
-                        <Image Source="pack://application:,,,/RiftSwitch;component/Assets/app.ico"
-                               Width="34"
-                               Height="34"
-                               Margin="0,0,12,0"
-                               VerticalAlignment="Center"
-                               RenderOptions.BitmapScalingMode="HighQuality" />
+                        <Border Width="38"
+                                Height="38"
+                                CornerRadius="8"
+                                Background="#151D2B"
+                                BorderBrush="#66C8AA6E"
+                                BorderThickness="1"
+                                Margin="0,0,12,0"
+                                VerticalAlignment="Center"
+                                SnapsToDevicePixels="True">
+                            <Image Source="pack://application:,,,/RiftSwitch;component/Assets/app.ico"
+                                   Width="28"
+                                   Height="28"
+                                   RenderOptions.BitmapScalingMode="HighQuality" />
+                        </Border>
 
                         <StackPanel VerticalAlignment="Center">
                             <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -273,10 +291,9 @@
                     <Rectangle Height="1.5" VerticalAlignment="Bottom">
                         <Rectangle.Fill>
                             <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Color="#35C8AA6E" Offset="0" />
-                                <GradientStop Color="#D9C8AA6E" Offset="0.22" />
-                                <GradientStop Color="#66C8AA6E" Offset="0.6" />
-                                <GradientStop Color="#232C3D" Offset="1" />
+                                <GradientStop Color="#14C8AA6E" Offset="0" />
+                                <GradientStop Color="#99C8AA6E" Offset="0.5" />
+                                <GradientStop Color="#14C8AA6E" Offset="1" />
                             </LinearGradientBrush>
                         </Rectangle.Fill>
                     </Rectangle>
@@ -285,7 +302,7 @@
         </Border>
 
         <!-- Modern Toolbar: Search + Sort -->
-        <Grid Grid.Row="1" Margin="20,9,20,0">
+        <Grid Grid.Row="1" Margin="20,10,20,2">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -583,10 +600,10 @@
                 <ItemsControl ItemsSource="{Binding FilteredAccounts}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate DataType="{x:Type vm:AccountItemViewModel}">
-                            <Border Margin="0,0,0,6"
-                                    CornerRadius="9"
+                            <Border Margin="0,0,0,7"
+                                    CornerRadius="10"
                                     BorderThickness="1"
-                                    Padding="7,6,10,6">
+                                    Padding="9,7,11,7">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
@@ -599,8 +616,17 @@
                                                 <Setter Property="BorderBrush" Value="#7A6234" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
+                                                <Setter Property="Background" Value="#121E1B" />
                                                 <Setter Property="BorderBrush" Value="#2EA043" />
                                             </DataTrigger>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsLiveConnected}" Value="True" />
+                                                    <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Background" Value="#172824" />
+                                                <Setter Property="BorderBrush" Value="#3FB950" />
+                                            </MultiDataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </Border.Style>
@@ -691,6 +717,7 @@
                                             <TextBlock Text="{Binding SummonerLevelText}"
                                                        FontSize="9.5"
                                                        FontWeight="SemiBold"
+                                                       Typography.NumeralAlignment="Tabular"
                                                        Foreground="{StaticResource TextPrimaryBrush}" />
                                         </Border>
                                     </Grid>
@@ -707,8 +734,8 @@
                                                        VerticalAlignment="Center"
                                                        Margin="0,0,7,0" />
 
-                                            <Border Background="#182436"
-                                                    BorderBrush="#273A54"
+                                            <Border Background="#1A2436"
+                                                    BorderBrush="#2C3E5A"
                                                     BorderThickness="1"
                                                     CornerRadius="4"
                                                     Padding="5.5,1"
@@ -717,7 +744,7 @@
                                                 <TextBlock Text="{Binding RegionCode}"
                                                            FontSize="10"
                                                            FontWeight="Bold"
-                                                           Foreground="{StaticResource CyanAccentBrush}" />
+                                                           Foreground="#6CB6FF" />
                                             </Border>
 
                                             <Border Background="#122B1E"
@@ -839,6 +866,7 @@
                                                     <TextBlock Text="{Binding SoloRankText}"
                                                                FontSize="11.5"
                                                                FontWeight="SemiBold"
+                                                               Typography.NumeralAlignment="Tabular"
                                                                VerticalAlignment="Center"
                                                                Foreground="{Binding SoloTier, Converter={StaticResource TierBrush}}" />
 
@@ -847,6 +875,7 @@
                                                                 Visibility="{Binding HasWinRate, Converter={StaticResource BoolToVis}}">
                                                         <TextBlock Text="{Binding SoloWinLossOnlyText}"
                                                                    FontSize="10.5"
+                                                                   Typography.NumeralAlignment="Tabular"
                                                                    Foreground="{StaticResource TextSecondaryBrush}"
                                                                    Margin="6,0,0,0"
                                                                    VerticalAlignment="Center" />
@@ -858,6 +887,7 @@
                                                         <TextBlock Text="{Binding SoloWinRateText}"
                                                                    FontSize="10.5"
                                                                    FontWeight="Bold"
+                                                                   Typography.NumeralAlignment="Tabular"
                                                                    VerticalAlignment="Center"
                                                                    Foreground="{Binding WinRatePercent, Converter={StaticResource WinRateBrush}}" />
                                                     </StackPanel>
@@ -874,6 +904,7 @@
                                                 <TextBlock Text="{Binding FlexRankText}"
                                                            FontSize="10.5"
                                                            FontWeight="SemiBold"
+                                                           Typography.NumeralAlignment="Tabular"
                                                            VerticalAlignment="Center"
                                                            Foreground="{Binding FlexTier, Converter={StaticResource TierBrush}}" />
                                             </Border>
@@ -915,7 +946,8 @@
                                                 IsEnabled="{Binding DataContext.IsSwitching, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InvBool}}"
                                                 Style="{StaticResource PrimaryButtonStyle}"
                                                 HorizontalAlignment="Stretch"
-                                                Padding="11,5.5"
+                                                MinWidth="112"
+                                                Padding="12,5.5"
                                                 Margin="0,0,0,4">
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
                                                 <Path Data="{StaticResource IconPlay}"

@@ -20,6 +20,7 @@ public sealed class TrayIconService : IDisposable
     private IReadOnlyList<AccountItemViewModel> _latestAccounts = [];
 
     public event EventHandler? OpenRequested;
+    public event EventHandler? QuickSwitchRequested;
     public event EventHandler? RefreshRequested;
     public event EventHandler? QuitRequested;
     public event EventHandler<Guid>? SwitchAccountRequested;
@@ -53,10 +54,23 @@ public sealed class TrayIconService : IDisposable
         {
             if (e.Button == WinForms.MouseButtons.Left)
             {
+                if (QuickSwitchRequested is not null)
+                {
+                    QuickSwitchRequested.Invoke(this, EventArgs.Empty);
+                }
+                else
+                {
+                    OpenRequested?.Invoke(this, EventArgs.Empty);
+                }
+            }
+        };
+        _notifyIcon.MouseDoubleClick += (_, e) =>
+        {
+            if (e.Button == WinForms.MouseButtons.Left)
+            {
                 OpenRequested?.Invoke(this, EventArgs.Empty);
             }
         };
-        _notifyIcon.DoubleClick += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
         _localization.LanguageChanged += (_, _) => RebuildMenu(_latestAccounts);
 
         RebuildMenu([]);

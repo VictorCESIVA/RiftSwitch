@@ -112,6 +112,10 @@ public static class WpfVisualHarness
             {
                 mainWindow.ForceCloseForQuit();
             }
+            else if (window is Views.TrayQuickSwitchWindow trayWindow)
+            {
+                trayWindow.ForceCloseForQuit();
+            }
             else
             {
                 window.Close();

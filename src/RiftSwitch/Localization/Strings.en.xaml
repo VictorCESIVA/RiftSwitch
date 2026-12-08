@@ -77,6 +77,10 @@
     <sys:String x:Key="SettingsDetected">Riot Client and League paths detected.</sys:String>
     <sys:String x:Key="SettingsNotDetected">Could not auto-detect Riot paths. Please select them manually.</sys:String>
     <sys:String x:Key="SettingsVersionPrefix">Version</sys:String>
+    <sys:String x:Key="SettingsSectionGeneral">GENERAL</sys:String>
+    <sys:String x:Key="SettingsSectionPaths">GAME PATHS</sys:String>
+    <sys:String x:Key="SettingsSectionApi">RANK SYNC &amp; API</sys:String>
+    <sys:String x:Key="SettingsSectionMaintenance">MAINTENANCE</sys:String>
 
     <sys:String x:Key="ConfirmDeleteTitle">Delete account</sys:String>
     <sys:String x:Key="ConfirmDeleteMessage">Delete "{0}" from RiftSwitch? This only removes it locally.</sys:String>
@@ -104,7 +108,18 @@
     <sys:String x:Key="TrayQuit">Quit</sys:String>
     <sys:String x:Key="TrayNoAccounts">No accounts configured</sys:String>
     <sys:String x:Key="TrayMinimizedTitle">RiftSwitch is still running</sys:String>
-    <sys:String x:Key="TrayMinimizedBody">Minimized to the system tray. Right-click the icon to switch accounts in one click.</sys:String>
+    <sys:String x:Key="TrayMinimizedBody">Minimized to the system tray. Click the icon for quick-switch, or right-click for menu options.</sys:String>
+    <sys:String x:Key="TrayQuickSwitchTitle">Quick Switch</sys:String>
+    <sys:String x:Key="TrayQuickSwitchOpenDashboard">Open Dashboard</sys:String>
+    <sys:String x:Key="TrayQuickSwitchReady">Ready</sys:String>
+    <sys:String x:Key="TrayQuickSwitchLastSession">Last session</sys:String>
+    <sys:String x:Key="TrayQuickSwitchInSession">In Session</sys:String>
+    <sys:String x:Key="TrayQuickSwitchSearchPlaceholder">Filter by alias, Riot ID, or region...</sys:String>
+    <sys:String x:Key="TrayQuickSwitchTooltipFilter">Filter accounts</sys:String>
+    <sys:String x:Key="TrayQuickSwitchTooltipSwitch">Switch to {0}</sys:String>
+    <sys:String x:Key="TrayQuickSwitchEmptyCta">Open RiftSwitch to add your first account.</sys:String>
+    <sys:String x:Key="TrayClientOnlineShort">Client: Online</sys:String>
+    <sys:String x:Key="TrayClientOfflineShort">Client: Offline</sys:String>
 
     <sys:String x:Key="LabelSortBy">Sort:</sys:String>
     <sys:String x:Key="SortCustom">Custom order</sys:String>

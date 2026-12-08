@@ -22,6 +22,7 @@ public partial class App : System.Windows.Application
     private RegisteredWaitHandle? _showWindowWaitHandle;
 
     private TrayIconService? _trayService;
+    private TrayQuickSwitchWindow? _quickSwitchPopover;
     private OpGgRankProvider? _opGgProvider;
     private RiotApiRankProvider? _riotApiProvider;
     private IconCacheService? _iconCacheService;
@@ -88,10 +89,43 @@ public partial class App : System.Windows.Application
 
         MainWindow = _mainWindow;
 
-        _trayService.OpenRequested += (_, _) => Dispatcher.Invoke(() => _mainWindow?.RestoreFromTray());
+        _trayService.OpenRequested += (_, _) => Dispatcher.Invoke(() =>
+        {
+            _quickSwitchPopover?.HidePopover();
+            _mainWindow?.RestoreFromTray();
+        });
+        _trayService.QuickSwitchRequested += (_, _) => Dispatcher.Invoke(() =>
+        {
+            var openedOrToggled = _quickSwitchPopover?.ShowOrToggle() ?? false;
+            if (!openedOrToggled)
+            {
+                // Keep the quick-switch popover closed while League of Legends is running.
+                _mainWindow?.RestoreFromTray();
+            }
+        });
         _trayService.RefreshRequested += (_, _) => Dispatcher.Invoke(() => _ = _mainViewModel.RefreshAllCommand.ExecuteAsync(null));
-        _trayService.SwitchAccountRequested += (_, id) => Dispatcher.Invoke(() => _ = _mainViewModel.SwitchAccountByIdAsync(id));
+        _trayService.SwitchAccountRequested += (_, id) => Dispatcher.Invoke(() =>
+        {
+            _quickSwitchPopover?.HidePopover();
+            _ = _mainViewModel.SwitchAccountByIdAsync(id);
+        });
         _trayService.QuitRequested += (_, _) => Dispatcher.Invoke(ShutdownApplication);
+
+        _quickSwitchPopover = new TrayQuickSwitchWindow(_mainViewModel, localization, () => lcuClient.IsLeagueRunning());
+        _quickSwitchPopover.OpenDashboardRequested += (_, _) => _mainWindow?.RestoreFromTray();
+        _quickSwitchPopover.OpenSettingsRequested += (_, _) => _mainWindow?.OpenSettingsFromTray();
+        _quickSwitchPopover.RefreshRequested += (_, _) => _ = _mainViewModel.RefreshAllCommand.ExecuteAsync(null);
+        _quickSwitchPopover.SwitchAccountRequested += (_, id) => _ = _mainViewModel.SwitchAccountByIdAsync(id);
+        _quickSwitchPopover.QuitRequested += (_, _) => ShutdownApplication();
+
+        _mainViewModel.PropertyChanged += (_, args) =>
+        {
+            if ((args.PropertyName == nameof(MainViewModel.IsLeagueClientLive) && _mainViewModel.IsLeagueClientLive) ||
+                (args.PropertyName == nameof(MainViewModel.IsSwitching) && _mainViewModel.IsSwitching))
+            {
+                Dispatcher.Invoke(() => _quickSwitchPopover?.HidePopover());
+            }
+        };
 
         _showWindowWaitHandle = ThreadPool.RegisterWaitForSingleObject(
             _showWindowEvent,
@@ -137,6 +171,7 @@ public partial class App : System.Windows.Application
     private void ShutdownApplication()
     {
         _lcuTimer?.Stop();
+        _quickSwitchPopover?.ForceCloseForQuit();
         _mainWindow?.ForceCloseForQuit();
         Shutdown();
     }
@@ -146,6 +181,7 @@ public partial class App : System.Windows.Application
         _lcuTimer?.Stop();
         _showWindowWaitHandle?.Unregister(null);
         _showWindowEvent?.Dispose();
+        _quickSwitchPopover?.ForceCloseForQuit();
         _trayService?.Dispose();
         _opGgProvider?.Dispose();
         _riotApiProvider?.Dispose();

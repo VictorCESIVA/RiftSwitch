@@ -73,6 +73,9 @@ public sealed partial class MainViewModel : ObservableObject
     private SortOption? _selectedSortOption;
 
     public ObservableCollection<AccountItemViewModel> FilteredAccounts { get; } = [];
+    public IReadOnlyList<AccountItemViewModel> AllAccounts => _allAccounts;
+
+    public event EventHandler? AccountsChanged;
 
     public Func<string, string, bool>? ConfirmDialogAsync { get; set; }
 
@@ -216,7 +219,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         ApplyFilter();
-        _tray.UpdateAccounts(_allAccounts);
+        NotifyAccountsUpdated();
         OnPropertyChanged(nameof(HasAnyAccounts));
         OnPropertyChanged(nameof(IsEmptyNoAccounts));
     }
@@ -254,6 +257,7 @@ public sealed partial class MainViewModel : ObservableObject
             item.RefreshBindings();
         }
 
+        NotifyAccountsUpdated();
         _ = PersistAccountsSafeAsync();
     }
 
@@ -399,7 +403,7 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     ApplyFilter();
                 }
-                _tray.UpdateAccounts(_allAccounts);
+                NotifyAccountsUpdated();
                 SetStatus(StatusBannerKind.Success, _localization.GetString("StatusRanksUpdated", 1, 1));
             }
             else
@@ -467,7 +471,7 @@ public sealed partial class MainViewModel : ObservableObject
                 ApplyFilter();
             }
 
-            _tray.UpdateAccounts(_allAccounts);
+            NotifyAccountsUpdated();
 
             if (warnings.Count == 0)
             {
@@ -634,7 +638,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 _liveConnectedAccountId = null;
                 UpdateLiveFlags(null);
-                _tray.UpdateAccounts(_allAccounts);
+                NotifyAccountsUpdated();
             }
 
             return;
@@ -668,7 +672,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 _liveConnectedAccountId = null;
                 UpdateLiveFlags(null);
-                _tray.UpdateAccounts(_allAccounts);
+                NotifyAccountsUpdated();
             }
 
             return;
@@ -707,7 +711,7 @@ public sealed partial class MainViewModel : ObservableObject
             ApplyFilter();
         }
 
-        _tray.UpdateAccounts(_allAccounts);
+        NotifyAccountsUpdated();
 
         if (changed)
         {
@@ -732,7 +736,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             ApplyFilter();
         }
-        _tray.UpdateAccounts(_allAccounts);
+        NotifyAccountsUpdated();
     }
 
     private void UpdateActiveFlags(Guid activeId)
@@ -753,11 +757,17 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    private void NotifyAccountsUpdated()
+    {
+        _tray.UpdateAccounts(_allAccounts);
+        AccountsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
     private async Task PersistOrderAsync()
     {
         await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
         ApplyFilter();
-        _tray.UpdateAccounts(_allAccounts);
+        NotifyAccountsUpdated();
     }
 
     private async Task PersistSettingsSafeAsync()
@@ -892,7 +902,7 @@ public sealed partial class MainViewModel : ObservableObject
             _ => SortModeCustom
         };
 
-    private static bool TrySetClipboardText(string text)
+    internal static bool TrySetClipboardText(string text)
     {
         for (var attempt = 0; attempt < 2; attempt++)
         {

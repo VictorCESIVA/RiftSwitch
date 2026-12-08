@@ -115,6 +115,20 @@ public sealed class VisualCaptureTests
         AssertCapturedImageValid(captured, minWidth: 380, minHeight: 150);
     }
 
+    [VisualFact]
+    public void CaptureTrayQuickSwitchFr_RendersSpotlightAndQuickSwitchAccounts()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "tray-quickswitch-fr.png");
+        CaptureTrayQuickSwitchScenario(outputPath, language: "fr", openSearch: false, searchQuery: string.Empty);
+    }
+
+    [VisualFact]
+    public void CaptureTrayQuickSwitchEnSearch_RendersFilterAndCompactList()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "tray-quickswitch-en.png");
+        CaptureTrayQuickSwitchScenario(outputPath, language: "en", openSearch: true, searchQuery: "EUW");
+    }
+
     private static void CaptureMainWindowScenario(
         string outputPath,
         string language,
@@ -228,6 +242,92 @@ public sealed class VisualCaptureTests
             });
 
             AssertCapturedImageValid(captured, minWidth: 800, minHeight: 620);
+        }
+        finally
+        {
+            DeleteTempDirectorySafe(tempRoot);
+        }
+    }
+
+    private static void CaptureTrayQuickSwitchScenario(
+        string outputPath,
+        string language,
+        bool openSearch,
+        string searchQuery)
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchTrayVisual_" + Guid.NewGuid().ToString("N"));
+
+        try
+        {
+            CapturedImageInfo? captured = null;
+
+            WpfVisualHarness.RunOnStaAsync(async () =>
+            {
+                var paths = new AppPaths(tempRoot);
+                paths.EnsureDirectoriesExist();
+
+                var protector = new DpapiSecretProtector();
+                var accountStore = new AccountStore(paths);
+                var settingsStore = new SettingsStore(paths);
+                var localization = new LocalizationService();
+                WpfVisualHarness.ApplyCleanLanguage(localization, language);
+
+                var challengerIcon = WpfVisualHarness.CreateSampleEmblemPng(
+                    Path.Combine(paths.IconCacheDirectory, "sample_challenger.png"),
+                    WpfColor.FromRgb(25, 36, 58),
+                    WpfColor.FromRgb(244, 200, 116));
+                var diamondIcon = WpfVisualHarness.CreateSampleEmblemPng(
+                    Path.Combine(paths.IconCacheDirectory, "sample_diamond.png"),
+                    WpfColor.FromRgb(18, 35, 66),
+                    WpfColor.FromRgb(91, 164, 245));
+                var emeraldIcon = WpfVisualHarness.CreateSampleEmblemPng(
+                    Path.Combine(paths.IconCacheDirectory, "sample_emerald.png"),
+                    WpfColor.FromRgb(14, 48, 34),
+                    WpfColor.FromRgb(46, 204, 113));
+
+                var accounts = BuildSampleAccounts(protector, challengerIcon, diamondIcon, emeraldIcon, DateTimeOffset.UtcNow);
+                await accountStore.SaveAllAsync(accounts);
+
+                await settingsStore.SaveAsync(new AppSettings
+                {
+                    Language = language,
+                    ActiveAccountId = accounts[0].Id,
+                    SortMode = MainViewModel.SortModeRank
+                });
+
+                using var opGg = new OpGgRankProvider();
+                using var riotApi = new RiotApiRankProvider();
+                using var iconCache = new IconCacheService(paths);
+                var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
+                var automation = new RiotClientAutomationService();
+                var lcu = new LcuClientService();
+                using var tray = new TrayIconService(localization);
+
+                var vm = new MainViewModel(
+                    accountStore,
+                    settingsStore,
+                    protector,
+                    automation,
+                    rankSync,
+                    lcu,
+                    localization,
+                    tray);
+
+                vm.Settings = await settingsStore.LoadAsync();
+                vm.SelectedSortOption = vm.SortOptions.FirstOrDefault(o => o.Key == MainViewModel.SortModeRank) ?? vm.SortOptions[0];
+                await vm.ReloadAccountsAsync();
+
+                var window = new TrayQuickSwitchWindow(vm, localization, isLeagueRunning: () => false, enableAutoHide: false);
+                if (openSearch)
+                {
+                    window.ViewModel.IsSearchOpen = true;
+                    window.ViewModel.SearchQuery = searchQuery;
+                }
+
+                captured = WpfVisualHarness.CaptureWindow(window, outputPath);
+            });
+
+            AssertCapturedImageValid(captured, minWidth: 350, minHeight: 250);
         }
         finally
         {

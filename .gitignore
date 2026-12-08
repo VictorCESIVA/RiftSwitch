@@ -20,3 +20,8 @@ accounts.json
 settings.json
 cache/
 *.log
+
+# Local agent & design tooling
+.agents/
+.stitch/
+.stitch.json

@@ -27,6 +27,9 @@ public sealed class LcuClientService
     public bool IsLeagueClientProcessRunning() =>
         IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
 
+    public bool IsLeagueRunning() =>
+        IsAnyProcessRunning("LeagueClient", "LeagueClientUx", "League of Legends");
+
     public async Task<LcuSummonerSyncResult?> TryReadActiveSummonerAsync(
         string? leagueInstallPath,
         CancellationToken cancellationToken = default)
