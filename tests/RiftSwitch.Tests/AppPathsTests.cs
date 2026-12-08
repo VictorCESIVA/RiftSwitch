@@ -24,18 +24,28 @@ public sealed class AppPathsTests
     }
 
     [Fact]
-    public void FromArgs_DefaultsToAppDataWhenMissingOrEmpty()
+    public void FromArgs_DefaultsToRoamingForConfigAndLocalAppDataForCacheAndUpdates()
     {
-        var expectedDefault = Path.Combine(
+        var expectedRoaming = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "RiftSwitch");
+        var expectedLocal = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "RiftSwitch");
 
         var fromNull = AppPaths.FromArgs(null);
         Assert.False(fromNull.IsCustomDataDirectory);
-        Assert.Equal(expectedDefault, fromNull.RootDirectory);
+        Assert.Equal(expectedRoaming, fromNull.RootDirectory);
+        Assert.Equal(expectedLocal, fromNull.LocalRootDirectory);
+        Assert.Equal(Path.Combine(expectedRoaming, "accounts.json"), fromNull.AccountsFilePath);
+        Assert.Equal(Path.Combine(expectedRoaming, "settings.json"), fromNull.SettingsFilePath);
+        Assert.Equal(Path.Combine(expectedLocal, "cache", "icons"), fromNull.IconCacheDirectory);
+        Assert.Equal(Path.Combine(expectedLocal, "updates"), fromNull.UpdatesDirectory);
+        Assert.Equal(Path.Combine(expectedLocal, "last-login.log"), fromNull.DiagnosticLogPath);
+        Assert.Equal(Path.Combine(expectedLocal, "crash.log"), fromNull.CrashLogPath);
 
         var fromOtherFlags = AppPaths.FromArgs(["--minimized", "--data-dir", "   "]);
         Assert.False(fromOtherFlags.IsCustomDataDirectory);
-        Assert.Equal(expectedDefault, fromOtherFlags.RootDirectory);
+        Assert.Equal(expectedRoaming, fromOtherFlags.RootDirectory);
     }
 }

@@ -1,0 +1,191 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using RiftSwitch.Models;
+using RiftSwitch.Security;
+using RiftSwitch.Services;
+using RiftSwitch.Services.Ranks;
+using RiftSwitch.Storage;
+using Xunit;
+
+namespace RiftSwitch.Tests;
+
+public sealed class RankSyncAndRiotApiTests : IDisposable
+{
+    private readonly string _tempDir;
+    private readonly AppPaths _paths;
+
+    public RankSyncAndRiotApiTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "RiftSwitchRankSyncTests_" + Guid.NewGuid().ToString("N"));
+        _paths = new AppPaths(_tempDir);
+        _paths.EnsureDirectoriesExist();
+    }
+
+    [Fact]
+    public async Task RiotApiRankProvider_FetchesAccountSummonerRanksAndDataDragonIconUrl()
+    {
+        var handler = new RoutingMockHandler(riotApiShouldSucceed: true);
+        using var provider = new RiotApiRankProvider(handler);
+
+        var res = await provider.FetchRankAsync(LoLRegion.EUW, "Caps#EUW", "RGAPI-test-token");
+
+        Assert.True(res.Success);
+        Assert.NotNull(res.Snapshot);
+        Assert.Equal(RankSource.RiotApi, res.Snapshot!.Source);
+        Assert.Equal(320, res.Snapshot.SummonerLevel);
+        Assert.Equal(501, res.Snapshot.ProfileIconId);
+        Assert.Equal("https://ddragon.leagueoflegends.com/cdn/15.24.1/img/profileicon/501.png", res.Snapshot.ProfileIconUrl);
+        Assert.Equal("CHALLENGER", res.Snapshot.SoloQueue!.Tier);
+        Assert.Equal(1250, res.Snapshot.SoloQueue.LeaguePoints);
+        Assert.Equal("DIAMOND", res.Snapshot.FlexQueue!.Tier);
+        Assert.Equal("I", res.Snapshot.FlexQueue.Division);
+    }
+
+    [Fact]
+    public async Task RankSyncService_FallsBackToOpGgWhenRiotApiFails_AndCachesProfileIcon()
+    {
+        var handler = new RoutingMockHandler(riotApiShouldSucceed: false);
+        var protector = new DpapiSecretProtector();
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider(handler);
+        using var iconCache = new IconCacheService(_paths, handler);
+        var sync = new RankSyncService(opGg, riotApi, iconCache, protector);
+
+        var account = new AccountRecord
+        {
+            Alias = "Smurf",
+            Username = "u",
+            RiotId = "Player#EUW",
+            Region = LoLRegion.EUW
+        };
+        var settings = new AppSettings
+        {
+            ProtectedRiotApiKeyBase64 = protector.Protect("RGAPI-expired-key")
+        };
+
+        var result = await sync.SyncOnlineAsync(account, settings);
+
+        Assert.True(result.Success);
+        Assert.NotNull(result.Snapshot);
+        Assert.Equal(RankSource.OpGg, result.Snapshot!.Source);
+        Assert.Equal("EMERALD", result.Snapshot.SoloQueue!.Tier);
+        Assert.Equal("II", result.Snapshot.SoloQueue.Division);
+        Assert.NotNull(result.Snapshot.CachedIconPath);
+        Assert.True(File.Exists(result.Snapshot.CachedIconPath));
+
+        // Second EnsureCachedIconAsync call uses disk cache without issuing another HTTP download
+        var downloadsBefore = handler.IconDownloadCount;
+        var cachedAgain = await iconCache.EnsureCachedIconAsync(result.Snapshot.ProfileIconId, result.Snapshot.ProfileIconUrl);
+        Assert.Equal(result.Snapshot.CachedIconPath, cachedAgain);
+        Assert.Equal(downloadsBefore, handler.IconDownloadCount);
+
+        // BuildSnapshotFromLcuAsync skips DataDragon when ProfileIconId is unchanged and cached icon exists on disk
+        var ddragonCallsBefore = handler.DdragonVersionCallCount;
+        var lcuResult = new LcuSummonerSyncResult(
+            "Player#EUW",
+            150,
+            result.Snapshot.ProfileIconId,
+            new QueueRank { Tier = "DIAMOND", Division = "IV", LeaguePoints = 10, Wins = 40, Losses = 35 },
+            null);
+
+        var merged = await sync.BuildSnapshotFromLcuAsync(lcuResult, result.Snapshot);
+        Assert.Equal(RankSource.Lcu, merged.Source);
+        Assert.Equal("DIAMOND", merged.SoloQueue!.Tier);
+        Assert.Equal(ddragonCallsBefore, handler.DdragonVersionCallCount);
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_tempDir))
+        {
+            Directory.Delete(_tempDir, recursive: true);
+        }
+    }
+
+    private sealed class RoutingMockHandler(bool riotApiShouldSucceed) : HttpMessageHandler
+    {
+        public int IconDownloadCount { get; private set; }
+        public int DdragonVersionCallCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var uri = request.RequestUri!;
+
+            if (uri.Host == "ddragon.leagueoflegends.com" && uri.AbsolutePath == "/api/versions.json")
+            {
+                DdragonVersionCallCount++;
+                return Task.FromResult(Json("""["15.24.1","15.23.1"]"""));
+            }
+
+            if (uri.AbsolutePath.Contains("profileicon", StringComparison.OrdinalIgnoreCase) ||
+                uri.AbsolutePath.Contains("profileIcon", StringComparison.OrdinalIgnoreCase))
+            {
+                IconDownloadCount++;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new ByteArrayContent([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])
+                });
+            }
+
+            if (uri.Host.EndsWith("api.riotgames.com", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!riotApiShouldSucceed)
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
+                }
+
+                Assert.True(request.Headers.Contains("X-Riot-Token"));
+
+                if (uri.AbsolutePath.StartsWith("/riot/account/v1/accounts/by-riot-id/", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(Json("""{"puuid":"puuid-12345","gameName":"Caps","tagLine":"EUW"}"""));
+                }
+
+                if (uri.AbsolutePath.StartsWith("/lol/summoner/v4/summoners/by-puuid/", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(Json("""{"puuid":"puuid-12345","profileIconId":501,"summonerLevel":320}"""));
+                }
+
+                if (uri.AbsolutePath.StartsWith("/lol/league/v4/entries/by-puuid/", StringComparison.Ordinal))
+                {
+                    return Task.FromResult(Json("""
+                    [
+                      {"queueType":"RANKED_SOLO_5x5","tier":"CHALLENGER","rank":"I","leaguePoints":1250,"wins":210,"losses":165},
+                      {"queueType":"RANKED_FLEX_SR","tier":"DIAMOND","rank":"I","leaguePoints":60,"wins":25,"losses":15}
+                    ]
+                    """));
+                }
+            }
+
+            if (uri.Host == "op.gg")
+            {
+                const string opGgHtml = """
+                <html>
+                <head>
+                    <meta name="description" content="Player#EUW / Emerald 2 55 LP / 60Win 45Lose Win rate 57%" />
+                </head>
+                <body>
+                    <script type="application/ld+json">
+                    {"@context":"https://schema.org","@graph":[{"@type":"Person","image":"https://opgg-static.akamaized.net/meta/images/profile_icons/profileIcon29.jpg"}]}
+                    </script>
+                </body>
+                </html>
+                """;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(opGgHtml, Encoding.UTF8, "text/html")
+                });
+            }
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+
+        private static HttpResponseMessage Json(string body) =>
+            new(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            };
+    }
+}

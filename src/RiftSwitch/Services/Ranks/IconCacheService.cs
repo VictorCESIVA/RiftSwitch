@@ -10,11 +10,14 @@ namespace RiftSwitch.Services.Ranks;
 public sealed class IconCacheService : IDisposable
 {
     private readonly AppPaths _paths;
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient _http;
 
-    public IconCacheService(AppPaths paths)
+    public IconCacheService(AppPaths paths, HttpMessageHandler? handler = null)
     {
         _paths = paths;
+        _http = handler is null
+            ? new HttpClient { Timeout = TimeSpan.FromSeconds(10) }
+            : new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
     }
 
     public async Task<string?> EnsureCachedIconAsync(

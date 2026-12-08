@@ -1,4 +1,7 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Text;
 using RiftSwitch.Localization;
 using RiftSwitch.Models;
 using RiftSwitch.Security;
@@ -52,6 +55,10 @@ public sealed class MainViewModelTests : IDisposable
         var vm = new AccountItemViewModel(record, localization, isActive: true, isLastUsed: false, isLiveConnected: true);
         Assert.True(vm.HasCachedIcon);
         Assert.True(vm.IsLiveConnected);
+        Assert.False(vm.ShowActiveBadge); // Suppressed when LIVE to avoid redundant badges
+        vm.IsLiveConnected = false;
+        Assert.True(vm.ShowActiveBadge);
+        vm.IsLiveConnected = true;
         Assert.Equal(55, vm.WinRatePercent);
         Assert.True(vm.HasWinRate);
         Assert.Equal("55W / 45L", vm.SoloWinLossOnlyText);
@@ -75,9 +82,9 @@ public sealed class MainViewModelTests : IDisposable
         using var riotApi = new RiotApiRankProvider();
         using var iconCache = new IconCacheService(_paths);
         var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-        var automation = new RiotClientAutomationService();
-        var lcu = new LcuClientService();
-        using var tray = new TrayIconService(localization);
+        var automation = new RiotClientAutomationService(_paths);
+        using var lcu = new LcuClientService();
+        var tray = NullTrayIconService.Instance;
 
         var iconFile = Path.Combine(_paths.IconCacheDirectory, "99.png");
         await File.WriteAllBytesAsync(iconFile, [10, 20, 30]);
@@ -185,6 +192,75 @@ public sealed class MainViewModelTests : IDisposable
         vm.NotifyIconCacheCleared();
         Assert.Null(alphaVm.Record.RankSnapshot!.CachedIconPath);
         Assert.False(alphaVm.HasCachedIcon);
+    }
+
+    [Fact]
+    public async Task SyncFromLcuSilentAsync_SkipsRedundantDiskWritesWhenPayloadIsUnchanged()
+    {
+        var leagueDir = Path.Combine(_tempDir, "LeagueClient");
+        Directory.CreateDirectory(leagueDir);
+        await File.WriteAllTextAsync(
+            Path.Combine(leagueDir, "lockfile"),
+            $"LeagueClient:{Environment.ProcessId}:29998:pw:https");
+
+        var cachedIcon = Path.Combine(_paths.IconCacheDirectory, "588.png");
+        await File.WriteAllBytesAsync(cachedIcon, [1, 2, 3, 4]);
+
+        var protector = new DpapiSecretProtector();
+        using var accountStore = new AccountStore(_paths);
+        using var settingsStore = new SettingsStore(_paths);
+        var localization = new LocalizationService();
+        using var opGg = new OpGgRankProvider();
+        using var riotApi = new RiotApiRankProvider();
+        using var iconCache = new IconCacheService(_paths);
+        var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
+        var automation = new RiotClientAutomationService(_paths);
+        using var lcu = new LcuClientService(new ConstantLcuHandler());
+
+        var mainAcc = new AccountRecord
+        {
+            Alias = "Main",
+            Username = "u1",
+            RiotId = "Hextech Prodigy#EUW",
+            Region = LoLRegion.EUW,
+            RankSnapshot = new RankSnapshot
+            {
+                ProfileIconId = 588,
+                CachedIconPath = cachedIcon
+            }
+        };
+        await accountStore.SaveAllAsync([mainAcc]);
+        await settingsStore.SaveAsync(new AppSettings { LeagueInstallPath = leagueDir });
+
+        var vm = new MainViewModel(accountStore, settingsStore, protector, automation, rankSync, lcu, localization, NullTrayIconService.Instance);
+        await vm.InitializeAsync();
+
+        Assert.True(vm.IsLeagueClientLive);
+        Assert.True(vm.AllAccounts[0].IsLiveConnected);
+        Assert.Equal(412, vm.AllAccounts[0].Record.RankSnapshot!.SummonerLevel);
+
+        // Stamp accounts.json into the past, then poll again with identical LCU state: file must not be rewritten.
+        var sentinelUtc = DateTime.UtcNow.AddMinutes(-10);
+        File.SetLastWriteTimeUtc(_paths.AccountsFilePath, sentinelUtc);
+
+        await vm.SyncFromLcuSilentAsync();
+
+        Assert.Equal(sentinelUtc, File.GetLastWriteTimeUtc(_paths.AccountsFilePath));
+    }
+
+    private sealed class ConstantLcuHandler : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.RequestUri?.AbsolutePath == "/lol-summoner/v1/current-summoner"
+                ? """{"gameName":"Hextech Prodigy","tagLine":"EUW","summonerLevel":412,"profileIconId":588}"""
+                : """{"queues":[{"queueType":"RANKED_SOLO_5x5","tier":"DIAMOND","division":"I","leaguePoints":75,"wins":50,"losses":40}]}""";
+
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(body, Encoding.UTF8, "application/json")
+            });
+        }
     }
 
     public void Dispose()

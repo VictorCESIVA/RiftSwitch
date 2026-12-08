@@ -193,9 +193,9 @@ public sealed class VisualCaptureTests
                 using var riotApi = new RiotApiRankProvider();
                 using var iconCache = new IconCacheService(paths);
                 var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-                var automation = new RiotClientAutomationService();
-                var lcu = new LcuClientService();
-                using var tray = new TrayIconService(localization);
+                var automation = new RiotClientAutomationService(paths);
+                using var lcu = new LcuClientService();
+                var tray = NullTrayIconService.Instance;
 
                 var vm = new MainViewModel(
                     accountStore,
@@ -299,9 +299,9 @@ public sealed class VisualCaptureTests
                 using var riotApi = new RiotApiRankProvider();
                 using var iconCache = new IconCacheService(paths);
                 var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-                var automation = new RiotClientAutomationService();
-                var lcu = new LcuClientService();
-                using var tray = new TrayIconService(localization);
+                var automation = new RiotClientAutomationService(paths);
+                using var lcu = new LcuClientService();
+                var tray = NullTrayIconService.Instance;
 
                 var vm = new MainViewModel(
                     accountStore,

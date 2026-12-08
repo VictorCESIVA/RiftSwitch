@@ -24,7 +24,7 @@ public partial class MainWindow : Window
     private readonly ISecretProtector _protector;
     private readonly IconCacheService _iconCache;
     private readonly SettingsStore _settingsStore;
-    private readonly TrayIconService _tray;
+    private readonly ITrayIconService _tray;
     private readonly AppUpdateService? _updateService;
     private readonly DispatcherTimer _sizeSaveTimer;
 
@@ -39,7 +39,7 @@ public partial class MainWindow : Window
         ISecretProtector protector,
         IconCacheService iconCache,
         SettingsStore settingsStore,
-        TrayIconService tray,
+        ITrayIconService tray,
         AppUpdateService? updateService = null)
     {
         InitializeComponent();
@@ -69,6 +69,29 @@ public partial class MainWindow : Window
     {
         _allowRealClose = true;
         Close();
+    }
+
+    public void FlushPendingWindowSizeSync()
+    {
+        _sizeSaveTimer.Stop();
+        if (TryCaptureCurrentWindowSizeToSettings())
+        {
+            _sizeDirty = true;
+        }
+
+        if (_sizeDirty)
+        {
+            _sizeDirty = false;
+            try
+            {
+                var snapshot = _viewModel.Settings.Clone();
+                Task.Run(() => _settingsStore.SaveAsync(snapshot)).GetAwaiter().GetResult();
+            }
+            catch
+            {
+                // Ignore shutdown settings persistence errors.
+            }
+        }
     }
 
     public void RestoreFromTray()

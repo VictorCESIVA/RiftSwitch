@@ -1,8 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RiftSwitch.Converters;
 using RiftSwitch.Localization;
 using RiftSwitch.Models;
 using RiftSwitch.Security;
@@ -37,8 +39,9 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly RankSyncService _rankSync;
     private readonly LcuClientService _lcuClient;
     private readonly LocalizationService _localization;
-    private readonly TrayIconService _tray;
+    private readonly ITrayIconService _tray;
     private readonly AppUpdateService? _updateService;
+    private readonly bool _manageWindowsStartupRegistry;
 
     private readonly List<AccountItemViewModel> _allAccounts = [];
     private CancellationTokenSource? _switchCts;
@@ -132,8 +135,9 @@ public sealed partial class MainViewModel : ObservableObject
         RankSyncService rankSync,
         LcuClientService lcuClient,
         LocalizationService localization,
-        TrayIconService tray,
-        AppUpdateService? updateService = null)
+        ITrayIconService tray,
+        AppUpdateService? updateService = null,
+        bool manageWindowsStartupRegistry = false)
     {
         _accountStore = accountStore;
         _settingsStore = settingsStore;
@@ -144,6 +148,7 @@ public sealed partial class MainViewModel : ObservableObject
         _localization = localization;
         _tray = tray;
         _updateService = updateService;
+        _manageWindowsStartupRegistry = manageWindowsStartupRegistry;
 
         RebuildSortOptions(SortModeCustom);
 
@@ -218,9 +223,24 @@ public sealed partial class MainViewModel : ObservableObject
             await _settingsStore.SaveAsync(Settings);
         }
 
+        if (_manageWindowsStartupRegistry)
+        {
+            SettingsStore.SelfHealStartWithWindowsIfEnabled(Settings.StartWithWindows);
+        }
+
         _localization.ApplyLanguage(Settings.Language);
         RebuildSortOptions(Settings.SortMode);
         await ReloadAccountsAsync();
+
+        if (_accountStore.LastLoadStatus == AccountLoadStatus.RecoveredFromBackup)
+        {
+            SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusAccountsRecoveredBackup"));
+        }
+        else if (_accountStore.LastLoadStatus == AccountLoadStatus.ResetCorruptFile)
+        {
+            SetStatus(StatusBannerKind.Error, _localization.GetString("StatusAccountsResetCorrupt"));
+        }
+
         await SyncFromLcuSilentAsync();
     }
 
@@ -265,13 +285,17 @@ public sealed partial class MainViewModel : ObservableObject
         updated.SortMode = NormalizeSortMode(updated.SortMode);
         Settings = updated;
         await _settingsStore.SaveAsync(Settings);
-        SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
+        if (_manageWindowsStartupRegistry)
+        {
+            SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
+        }
         _localization.ApplyLanguage(Settings.Language);
         RebuildSortOptions(Settings.SortMode);
     }
 
     public void NotifyIconCacheCleared()
     {
+        PathToImageSourceConverter.ClearMemoryCache();
         foreach (var item in _allAccounts)
         {
             if (item.Record.RankSnapshot is not null)
@@ -283,6 +307,14 @@ public sealed partial class MainViewModel : ObservableObject
 
         NotifyAccountsUpdated();
         _ = PersistAccountsSafeAsync();
+    }
+
+    public void RefreshRelativeTimestamps()
+    {
+        foreach (var item in _allAccounts)
+        {
+            item.NotifyRelativeTimeChanged();
+        }
     }
 
     [RelayCommand]
@@ -373,6 +405,9 @@ public sealed partial class MainViewModel : ObservableObject
                     break;
                 case LoginOutcome.ElevatedPermissionError:
                     SetStatus(StatusBannerKind.Error, _localization.GetString("StatusElevatedError"));
+                    break;
+                case LoginOutcome.FocusLost:
+                    SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusFocusLost"));
                     break;
                 case LoginOutcome.Cancelled:
                     SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusCancelled"));
@@ -475,7 +510,6 @@ public sealed partial class MainViewModel : ObservableObject
                     if (res.Success && res.Snapshot is not null)
                     {
                         item.Record.RankSnapshot = res.Snapshot;
-                        await _accountStore.UpsertAsync(item.Record);
                         item.RefreshBindings();
                         updatedCount++;
                     }
@@ -488,6 +522,11 @@ public sealed partial class MainViewModel : ObservableObject
                 {
                     item.IsRefreshing = false;
                 }
+            }
+
+            if (updatedCount > 0)
+            {
+                await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
             }
 
             if (!IsCustomSort)
@@ -765,23 +804,34 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        var changed = false;
-        if (!string.IsNullOrWhiteSpace(lcu.RiotId) &&
-            !string.Equals(target.Record.RiotId, lcu.RiotId, StringComparison.Ordinal))
+        var riotIdChanged = !string.IsNullOrWhiteSpace(lcu.RiotId) &&
+                            !string.Equals(target.Record.RiotId, lcu.RiotId, StringComparison.Ordinal);
+        var activeChanged = Settings.ActiveAccountId != target.Id;
+        var wasLiveOnTarget = _liveConnectedAccountId == target.Id && target.IsLiveConnected;
+        var liveChanged = !wasLiveOnTarget;
+        var snapshotChanged = HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu);
+
+        if (!riotIdChanged && !activeChanged && !liveChanged && !snapshotChanged)
         {
-            target.Record.RiotId = lcu.RiotId;
-            changed = true;
+            return;
         }
 
-        var wasLiveOnTarget = _liveConnectedAccountId == target.Id;
-        var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
-        target.Record.RankSnapshot = snapshot;
-        if (Settings.ActiveAccountId != target.Id || !wasLiveOnTarget || !target.Record.LastUsedUtc.HasValue)
+        if (riotIdChanged)
+        {
+            target.Record.RiotId = lcu.RiotId!;
+        }
+
+        if (snapshotChanged || target.Record.RankSnapshot is null)
+        {
+            target.Record.RankSnapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
+        }
+
+        if (activeChanged || liveChanged || !target.Record.LastUsedUtc.HasValue)
         {
             target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
         }
 
-        if (Settings.ActiveAccountId != target.Id)
+        if (activeChanged)
         {
             Settings.ActiveAccountId = target.Id;
             await _settingsStore.SaveAsync(Settings);
@@ -800,10 +850,64 @@ public sealed partial class MainViewModel : ObservableObject
 
         NotifyAccountsUpdated();
 
-        if (changed)
+        if (riotIdChanged)
         {
             SetStatus(StatusBannerKind.Info, _localization.GetString("StatusLcuSynced", target.Alias));
         }
+    }
+
+    internal static bool HasLcuSnapshotChanged(RankSnapshot? existing, LcuSummonerSyncResult lcu)
+    {
+        if (existing is null || existing.Source != RankSource.Lcu)
+        {
+            return true;
+        }
+
+        if (lcu.SummonerLevel.HasValue && existing.SummonerLevel != lcu.SummonerLevel)
+        {
+            return true;
+        }
+
+        if (lcu.ProfileIconId.HasValue)
+        {
+            if (existing.ProfileIconId != lcu.ProfileIconId ||
+                string.IsNullOrWhiteSpace(existing.CachedIconPath) ||
+                !File.Exists(existing.CachedIconPath))
+            {
+                return true;
+            }
+        }
+
+        if (lcu.SoloQueue is not null && !AreQueuesEqual(existing.SoloQueue, lcu.SoloQueue))
+        {
+            return true;
+        }
+
+        if (lcu.FlexQueue is not null && !AreQueuesEqual(existing.FlexQueue, lcu.FlexQueue))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool AreQueuesEqual(QueueRank? a, QueueRank? b)
+    {
+        if (ReferenceEquals(a, b))
+        {
+            return true;
+        }
+
+        if (a is null || b is null)
+        {
+            return false;
+        }
+
+        return string.Equals(a.Tier, b.Tier, StringComparison.OrdinalIgnoreCase) &&
+               string.Equals(a.Division, b.Division, StringComparison.OrdinalIgnoreCase) &&
+               a.LeaguePoints == b.LeaguePoints &&
+               a.Wins == b.Wins &&
+               a.Losses == b.Losses;
     }
 
     private async Task MarkAccountUsedAsync(Guid accountId)

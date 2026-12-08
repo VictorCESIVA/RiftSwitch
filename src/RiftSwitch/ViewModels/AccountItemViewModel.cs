@@ -49,6 +49,10 @@ public sealed partial class AccountItemViewModel : ObservableObject
         _isLiveConnected = isLiveConnected;
     }
 
+    partial void OnIsActiveChanged(bool value) => OnPropertyChanged(nameof(ShowActiveBadge));
+
+    partial void OnIsLiveConnectedChanged(bool value) => OnPropertyChanged(nameof(ShowActiveBadge));
+
     public Guid Id => Record.Id;
     public string Alias => Record.Alias;
     public string Username => Record.Username;
@@ -60,6 +64,11 @@ public sealed partial class AccountItemViewModel : ObservableObject
     public string Note => Record.Note;
     public bool HasNote => !string.IsNullOrWhiteSpace(Record.Note);
     public string OpGgUrl => LoLRegionMetadata.GetOpGgUrl(Record.Region, Record.RiotId);
+
+    /// <summary>
+    /// Avoids displaying a redundant ACTIVE pill right next to the green LIVE pill when connected in League Client.
+    /// </summary>
+    public bool ShowActiveBadge => IsActive && !IsLiveConnected;
 
     public string Initials
     {
@@ -102,11 +111,6 @@ public sealed partial class AccountItemViewModel : ObservableObject
         ? $"{SoloQueue.WinRatePercent}%"
         : string.Empty;
 
-    public string SoloWinLossText => SoloQueue is { TotalGames: > 0 }
-        ? $"{SoloQueue.Wins}W / {SoloQueue.Losses}L ({SoloQueue.WinRatePercent}%)"
-        : string.Empty;
-    public bool HasSoloWinLoss => !string.IsNullOrWhiteSpace(SoloWinLossText);
-
     public RankSource RankSource => Record.RankSnapshot?.Source ?? RankSource.None;
     public bool HasRankSource => RankSource != RankSource.None;
 
@@ -144,17 +148,7 @@ public sealed partial class AccountItemViewModel : ObservableObject
         }
     }
 
-    public void UpdateRecord(AccountRecord updated, bool isActive, bool isLastUsed) =>
-        UpdateRecord(updated, isActive, isLastUsed, IsLiveConnected);
-
-    public void UpdateRecord(AccountRecord updated, bool isActive, bool isLastUsed, bool isLiveConnected)
-    {
-        Record = updated;
-        IsActive = isActive;
-        IsLastUsed = isLastUsed;
-        IsLiveConnected = isLiveConnected;
-        RefreshBindings();
-    }
+    public void NotifyRelativeTimeChanged() => OnPropertyChanged(nameof(LastUpdatedText));
 
     public void RefreshBindings()
     {
@@ -168,6 +162,7 @@ public sealed partial class AccountItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Note));
         OnPropertyChanged(nameof(HasNote));
         OnPropertyChanged(nameof(OpGgUrl));
+        OnPropertyChanged(nameof(ShowActiveBadge));
         OnPropertyChanged(nameof(Initials));
         OnPropertyChanged(nameof(CachedIconPath));
         OnPropertyChanged(nameof(HasCachedIcon));
@@ -181,8 +176,6 @@ public sealed partial class AccountItemViewModel : ObservableObject
         OnPropertyChanged(nameof(HasWinRate));
         OnPropertyChanged(nameof(SoloWinLossOnlyText));
         OnPropertyChanged(nameof(SoloWinRateText));
-        OnPropertyChanged(nameof(SoloWinLossText));
-        OnPropertyChanged(nameof(HasSoloWinLoss));
         OnPropertyChanged(nameof(RankSource));
         OnPropertyChanged(nameof(HasRankSource));
         OnPropertyChanged(nameof(FlexQueue));

@@ -102,8 +102,24 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
         }
     }
 
+    [Fact]
+    public void StartupCommandParsing_DetectsMatchingAndMovedPortableExecutablePaths()
+    {
+        var oldExe = @"C:\Users\Player\Downloads\RiftSwitch-win-x64.exe";
+        var movedExe = @"D:\Tools\RiftSwitch\RiftSwitch-win-x64.exe";
+
+        var cmd = SettingsStore.BuildStartupCommand(oldExe);
+        Assert.Equal("\"C:\\Users\\Player\\Downloads\\RiftSwitch-win-x64.exe\" --minimized", cmd);
+        Assert.Equal(oldExe, SettingsStore.ExtractExecutablePathFromStartupCommand(cmd));
+
+        Assert.True(SettingsStore.IsStartupCommandMatchingExecutable(cmd, oldExe));
+        Assert.False(SettingsStore.IsStartupCommandMatchingExecutable(cmd, movedExe));
+        Assert.False(SettingsStore.IsStartupCommandMatchingExecutable(string.Empty, movedExe));
+    }
+
     public void Dispose()
     {
+        _store.Dispose();
         if (Directory.Exists(_tempDir))
         {
             Directory.Delete(_tempDir, recursive: true);

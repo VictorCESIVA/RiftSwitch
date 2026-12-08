@@ -336,6 +336,7 @@
 
                 <Button Command="{Binding ClearSearchCommand}"
                         Style="{StaticResource GhostIconButtonStyle}"
+                        AutomationProperties.Name="{DynamicResource BtnClearSearch}"
                         Width="24"
                         Height="24"
                         MinWidth="24"
@@ -464,6 +465,7 @@
                         <Button Command="{Binding DismissStatusCommand}"
                                 Visibility="{Binding IsSwitching, Converter={StaticResource InvBoolToVis}}"
                                 Style="{StaticResource CardIconButtonStyle}"
+                                AutomationProperties.Name="{DynamicResource BtnClose}"
                                 ToolTip="{DynamicResource BtnClose}">
                             <Path Data="{StaticResource IconClose}"
                                   Width="10"
@@ -541,6 +543,7 @@
 
                         <Button Command="{Binding DismissUpdateBannerCommand}"
                                 Style="{StaticResource CardIconButtonStyle}"
+                                AutomationProperties.Name="{DynamicResource BtnClose}"
                                 ToolTip="{DynamicResource BtnClose}">
                             <Path Data="{StaticResource IconClose}"
                                   Width="10"
@@ -662,12 +665,11 @@
                 </StackPanel>
             </Border>
 
-            <!-- Accounts list -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled">
-                <ItemsControl ItemsSource="{Binding FilteredAccounts}">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate DataType="{x:Type vm:AccountItemViewModel}">
+            <!-- Accounts list (Virtualized) -->
+            <ListBox ItemsSource="{Binding FilteredAccounts}"
+                     Style="{StaticResource VirtualizedCardListBoxStyle}">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:AccountItemViewModel}">
                             <Border Margin="0,0,0,7"
                                     CornerRadius="10"
                                     BorderThickness="1"
@@ -844,7 +846,7 @@
                                                     Padding="5.5,1"
                                                     Margin="0,0,5,0"
                                                     VerticalAlignment="Center"
-                                                    Visibility="{Binding IsActive, Converter={StaticResource BoolToVis}}">
+                                                    Visibility="{Binding ShowActiveBadge, Converter={StaticResource BoolToVis}}">
                                                 <TextBlock Text="{DynamicResource BadgeActive}"
                                                            FontSize="9.5"
                                                            FontWeight="Bold"
@@ -878,6 +880,7 @@
                                                     CommandParameter="{Binding}"
                                                     Visibility="{Binding HasRiotId, Converter={StaticResource BoolToVis}}"
                                                     Style="{StaticResource GhostIconButtonStyle}"
+                                                    AutomationProperties.Name="{DynamicResource TooltipCopyRiotId}"
                                                     MinWidth="22"
                                                     MinHeight="22"
                                                     Width="22"
@@ -1012,22 +1015,51 @@
                                         <Button Command="{Binding DataContext.ConnectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                 CommandParameter="{Binding}"
                                                 IsEnabled="{Binding DataContext.IsSwitching, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InvBool}}"
-                                                Style="{StaticResource PrimaryButtonStyle}"
                                                 HorizontalAlignment="Stretch"
                                                 MinWidth="112"
                                                 Padding="12,5.5"
                                                 Margin="0,0,0,4">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource PrimaryButtonStyle}">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
+                                                            <Setter Property="Background" Value="#162822" />
+                                                            <Setter Property="BorderBrush" Value="#2EA043" />
+                                                            <Setter Property="Foreground" Value="#D1FAE5" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                <Path Data="{StaticResource IconPlay}"
-                                                      Width="9.5"
+                                                <Path Width="9.5"
                                                       Height="9.5"
                                                       Margin="0,0,6,0"
                                                       Stretch="Uniform"
                                                       VerticalAlignment="Center"
-                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                                                <TextBlock Text="{DynamicResource BtnConnect}"
-                                                           FontSize="12.5"
-                                                           VerticalAlignment="Center" />
+                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                                    <Path.Style>
+                                                        <Style TargetType="Path">
+                                                            <Setter Property="Data" Value="{StaticResource IconPlay}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
+                                                                    <Setter Property="Data" Value="{StaticResource IconRefresh}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Path.Style>
+                                                </Path>
+                                                <TextBlock FontSize="12.5" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="{DynamicResource BtnConnect}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
+                                                                    <Setter Property="Text" Value="{DynamicResource BtnReconnect}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
                                         </Button>
 
@@ -1035,6 +1067,7 @@
                                             <Button Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanMoveUp}"
+                                                    AutomationProperties.Name="{DynamicResource BtnMoveUp}"
                                                     ToolTipService.ShowOnDisabled="True"
                                                     Margin="0,0,2.5,0">
                                                 <Button.Style>
@@ -1057,6 +1090,7 @@
                                             <Button Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanMoveDown}"
+                                                    AutomationProperties.Name="{DynamicResource BtnMoveDown}"
                                                     ToolTipService.ShowOnDisabled="True"
                                                     Margin="0,0,2.5,0">
                                                 <Button.Style>
@@ -1077,6 +1111,7 @@
                                             </Button>
 
                                             <Button ToolTip="{DynamicResource BtnRefreshOne}"
+                                                    AutomationProperties.Name="{DynamicResource BtnRefreshOne}"
                                                     Command="{Binding DataContext.RefreshOneCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding IsRefreshing, Converter={StaticResource InvBool}}"
@@ -1090,6 +1125,7 @@
                                             </Button>
 
                                             <Button ToolTip="{DynamicResource BtnEdit}"
+                                                    AutomationProperties.Name="{DynamicResource BtnEdit}"
                                                     Click="EditAccount_Click"
                                                     Tag="{Binding}"
                                                     Style="{StaticResource CardIconButtonStyle}"
@@ -1102,6 +1138,7 @@
                                             </Button>
 
                                             <Button ToolTip="{DynamicResource BtnDelete}"
+                                                    AutomationProperties.Name="{DynamicResource BtnDelete}"
                                                     Command="{Binding DataContext.DeleteAccountCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     Style="{StaticResource CardDangerIconButtonStyle}">
@@ -1116,9 +1153,8 @@
                                 </Grid>
                             </Border>
                         </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+                    </ListBox.ItemTemplate>
+                </ListBox>
         </Grid>
     </Grid>
 </Window>

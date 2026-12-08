@@ -17,12 +17,23 @@
     </Window.Resources>
 
     <Border Padding="24" Background="{StaticResource BgPrimaryBrush}">
-        <StackPanel>
-            <TextBlock Text="{Binding WindowTitle}"
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="{Binding WindowTitle}"
                        FontSize="19"
                        FontWeight="Bold"
                        Foreground="{StaticResource TextPrimaryBrush}" />
 
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
             <!-- DPAPI Security Notice -->
             <Border Background="#101723"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
@@ -130,9 +141,11 @@
                     <Button.Style>
                         <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
                             <Setter Property="ToolTip" Value="{DynamicResource BtnShowPassword}" />
+                            <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnShowPassword}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding ShowPassword}" Value="True">
                                     <Setter Property="ToolTip" Value="{DynamicResource BtnHidePassword}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnHidePassword}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -230,9 +243,11 @@
                                VerticalAlignment="Center" />
                 </Grid>
             </Border>
+                </StackPanel>
+            </ScrollViewer>
 
-            <!-- Actions -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <!-- Sticky Actions -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
                 <Button Content="{DynamicResource BtnCancel}"
                         Click="Cancel_Click"
                         IsCancel="True"
@@ -245,6 +260,6 @@
                         MinWidth="96"
                         Style="{StaticResource PrimaryButtonStyle}" />
             </StackPanel>
-        </StackPanel>
+        </Grid>
     </Border>
 </Window>

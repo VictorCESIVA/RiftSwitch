@@ -13,6 +13,7 @@
     <sys:String x:Key="BtnClose">Fermer</sys:String>
 
     <sys:String x:Key="BtnConnect">Se connecter</sys:String>
+    <sys:String x:Key="BtnReconnect">Reconnecter</sys:String>
     <sys:String x:Key="BtnRefreshOne">Rafraîchir le rang</sys:String>
     <sys:String x:Key="BtnMoveUp">Monter</sys:String>
     <sys:String x:Key="BtnMoveDown">Descendre</sys:String>
@@ -22,7 +23,6 @@
 
     <sys:String x:Key="BadgeActive">ACTIF</sys:String>
     <sys:String x:Key="BadgeLastUsed">DERNIER</sys:String>
-    <sys:String x:Key="LabelSoloQ">Solo/Duo</sys:String>
     <sys:String x:Key="LabelFlex">Flex</sys:String>
     <sys:String x:Key="LabelUnranked">Non classé</sys:String>
     <sys:String x:Key="LabelNoRiotId">Riot ID non renseigné (rempli auto au lancement)</sys:String>
@@ -85,6 +85,12 @@
     <sys:String x:Key="BtnOpenRelease">Télécharger</sys:String>
     <sys:String x:Key="SettingsDetected">Chemins Riot Client et League of Legends détectés.</sys:String>
     <sys:String x:Key="SettingsNotDetected">Détection automatique impossible. Sélectionnez les chemins manuellement.</sys:String>
+    <sys:String x:Key="BadgePathFound">Trouvé</sys:String>
+    <sys:String x:Key="BadgePathNotFound">Introuvable</sys:String>
+    <sys:String x:Key="TooltipRiotPathFound">RiotClientServices.exe trouvé à cet emplacement</sys:String>
+    <sys:String x:Key="TooltipRiotPathNotFound">RiotClientServices.exe introuvable à cet emplacement</sys:String>
+    <sys:String x:Key="TooltipLeaguePathFound">Dossier League of Legends existant</sys:String>
+    <sys:String x:Key="TooltipLeaguePathNotFound">Dossier League of Legends introuvable</sys:String>
     <sys:String x:Key="SettingsVersionPrefix">Version</sys:String>
     <sys:String x:Key="SettingsSectionGeneral">GÉNÉRAL</sys:String>
     <sys:String x:Key="SettingsSectionPaths">CHEMINS DU JEU</sys:String>
@@ -107,6 +113,9 @@
     <sys:String x:Key="StatusCancelled">Connexion annulée.</sys:String>
     <sys:String x:Key="StatusRiotPathMissing">RiotClientServices.exe introuvable. Configurez son chemin dans les Paramètres.</sys:String>
     <sys:String x:Key="StatusElevatedError">Le Riot Client tourne en administrateur. Relancez RiftSwitch en administrateur ou lancez Riot Client normalement.</sys:String>
+    <sys:String x:Key="StatusFocusLost">Le Riot Client a perdu le focus pendant la connexion. Saisie interrompue par sécurité.</sys:String>
+    <sys:String x:Key="StatusAccountsRecoveredBackup">Le fichier des comptes était corrompu et a été restauré depuis la sauvegarde.</sys:String>
+    <sys:String x:Key="StatusAccountsResetCorrupt">Le fichier des comptes était corrompu. Une copie du fichier endommagé a été conservée dans votre dossier de données.</sys:String>
     <sys:String x:Key="StatusSyncingRanks">Synchronisation des rangs...</sys:String>
     <sys:String x:Key="StatusRanksUpdated">Rangs mis à jour ({0}/{1}).</sys:String>
     <sys:String x:Key="StatusRankSyncPartial">Synchronisation terminée avec {0} avertissement(s) : {1}</sys:String>
@@ -125,7 +134,6 @@
     <sys:String x:Key="TrayQuickSwitchInSession">En session</sys:String>
     <sys:String x:Key="TrayQuickSwitchSearchPlaceholder">Filtrer par alias, Riot ID ou région...</sys:String>
     <sys:String x:Key="TrayQuickSwitchTooltipFilter">Filtrer les comptes</sys:String>
-    <sys:String x:Key="TrayQuickSwitchTooltipSwitch">Basculer vers {0}</sys:String>
     <sys:String x:Key="TrayQuickSwitchEmptyCta">Ouvrez RiftSwitch pour ajouter votre premier compte.</sys:String>
     <sys:String x:Key="TrayClientOnlineShort">Client : En ligne</sys:String>
     <sys:String x:Key="TrayClientOfflineShort">Client : Hors ligne</sys:String>
@@ -136,7 +144,6 @@
     <sys:String x:Key="SortRecent">Récemment utilisé</sys:String>
     <sys:String x:Key="SortAlias">Alias (A–Z)</sys:String>
 
-    <sys:String x:Key="BtnCopyRiotId">Copier le Riot ID</sys:String>
     <sys:String x:Key="TooltipCopyRiotId">Copier le Riot ID dans le presse-papiers</sys:String>
     <sys:String x:Key="StatusRiotIdCopied">{0} copié dans le presse-papiers.</sys:String>
     <sys:String x:Key="TooltipOpenOpGg">Ouvrir le profil OP.GG dans le navigateur</sys:String>

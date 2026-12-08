@@ -182,6 +182,12 @@ public sealed class AppUpdateServiceTests : IDisposable
         Assert.Equal(UpdateStatus.DownloadAvailableReadOnly, result.Status);
         Assert.Equal("99.0.0", result.VersionText);
         Assert.Equal("https://github.com/VictorCESIVA/RiftSwitch/releases/tag/v99.0.0", result.ReleaseUrl);
+
+        // Concurrent checks serialize cleanly via _checkGate without throwing or racing.
+        var parallel = await Task.WhenAll(
+            updater.CheckAndStageUpdateAsync(),
+            updater.CheckAndStageUpdateAsync());
+        Assert.All(parallel, r => Assert.Equal(UpdateStatus.DownloadAvailableReadOnly, r.Status));
     }
 
     public void Dispose()

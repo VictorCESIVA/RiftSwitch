@@ -33,7 +33,7 @@
                         VerticalAlignment="Top"
                         Margin="0,0,16,0">
                     <Path x:Name="AlertIconPath"
-                          Data="M12,2L1,21H23L12,2Z M12,6L19.53,19H4.47L12,6Z M11,10V14H13V10H11Z M11,16V18H13V16H11Z"
+                          Data="{StaticResource IconAlertTriangle}"
                           Width="20"
                           Height="20"
                           Stretch="Uniform"

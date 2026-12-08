@@ -3,7 +3,8 @@ using System.IO;
 namespace RiftSwitch.Storage;
 
 /// <summary>
-/// Centralizes %APPDATA%\RiftSwitch\ (or custom --data-dir) file paths.
+/// Centralizes %APPDATA%\RiftSwitch\ (config/accounts) and %LOCALAPPDATA%\RiftSwitch\ (cache/updates/logs),
+/// or an isolated root folder when --data-dir is specified.
 /// </summary>
 public sealed class AppPaths
 {
@@ -14,20 +15,31 @@ public sealed class AppPaths
             ? Path.GetFullPath(rootDirectory!.Trim())
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RiftSwitch");
 
+        LocalRootDirectory = IsCustomDataDirectory
+            ? RootDirectory
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RiftSwitch");
+
         AccountsFilePath = Path.Combine(RootDirectory, "accounts.json");
+        AccountsBackupFilePath = Path.Combine(RootDirectory, "accounts.json.bak");
         SettingsFilePath = Path.Combine(RootDirectory, "settings.json");
-        IconCacheDirectory = Path.Combine(RootDirectory, "cache", "icons");
-        UpdatesDirectory = Path.Combine(RootDirectory, "updates");
+        IconCacheDirectory = Path.Combine(LocalRootDirectory, "cache", "icons");
+        UpdatesDirectory = Path.Combine(LocalRootDirectory, "updates");
         StagedUpdateMetadataPath = Path.Combine(UpdatesDirectory, "staged.json");
+        DiagnosticLogPath = Path.Combine(LocalRootDirectory, "last-login.log");
+        CrashLogPath = Path.Combine(LocalRootDirectory, "crash.log");
     }
 
     public bool IsCustomDataDirectory { get; }
     public string RootDirectory { get; }
+    public string LocalRootDirectory { get; }
     public string AccountsFilePath { get; }
+    public string AccountsBackupFilePath { get; }
     public string SettingsFilePath { get; }
     public string IconCacheDirectory { get; }
     public string UpdatesDirectory { get; }
     public string StagedUpdateMetadataPath { get; }
+    public string DiagnosticLogPath { get; }
+    public string CrashLogPath { get; }
 
     public static AppPaths FromArgs(IReadOnlyList<string>? args) =>
         new(ParseDataDirectoryArg(args));
@@ -70,6 +82,7 @@ public sealed class AppPaths
     public void EnsureDirectoriesExist()
     {
         Directory.CreateDirectory(RootDirectory);
+        Directory.CreateDirectory(LocalRootDirectory);
         Directory.CreateDirectory(IconCacheDirectory);
     }
 }

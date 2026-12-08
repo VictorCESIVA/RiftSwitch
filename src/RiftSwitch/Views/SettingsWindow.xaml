@@ -34,27 +34,39 @@
     </Window.Resources>
 
     <Border Padding="20,16,20,18" Background="{StaticResource BgPrimaryBrush}">
-        <StackPanel>
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
             <!-- Header + Hextech Gold Accent Hairline -->
-            <TextBlock Text="{DynamicResource SettingsTitle}"
-                       FontSize="18"
-                       FontWeight="Bold"
-                       Foreground="{StaticResource TextPrimaryBrush}" />
-            <TextBlock Text="{Binding AppVersion}"
-                       Margin="0,2,0,10"
-                       FontSize="11.5"
-                       Foreground="{StaticResource TextSecondaryBrush}" />
+            <StackPanel Grid.Row="0">
+                <TextBlock Text="{DynamicResource SettingsTitle}"
+                           FontSize="18"
+                           FontWeight="Bold"
+                           Foreground="{StaticResource TextPrimaryBrush}" />
+                <TextBlock Text="{Binding AppVersion}"
+                           Margin="0,2,0,10"
+                           FontSize="11.5"
+                           Foreground="{StaticResource TextSecondaryBrush}" />
 
-            <Rectangle Height="1.5" Margin="0,0,0,12" SnapsToDevicePixels="True">
-                <Rectangle.Fill>
-                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                        <GradientStop Color="#C8AA6E" Offset="0" />
-                        <GradientStop Color="#59C8AA6E" Offset="0.55" />
-                        <GradientStop Color="#33232C3D" Offset="1" />
-                    </LinearGradientBrush>
-                </Rectangle.Fill>
-            </Rectangle>
+                <Rectangle Height="1.5" Margin="0,0,0,12" SnapsToDevicePixels="True">
+                    <Rectangle.Fill>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                            <GradientStop Color="#C8AA6E" Offset="0" />
+                            <GradientStop Color="#59C8AA6E" Offset="0.55" />
+                            <GradientStop Color="#33232C3D" Offset="1" />
+                        </LinearGradientBrush>
+                    </Rectangle.Fill>
+                </Rectangle>
+            </StackPanel>
 
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
             <!-- Section 1: General -->
             <Border Style="{StaticResource SettingsSectionCardStyle}">
                 <StackPanel>
@@ -238,6 +250,7 @@
                                 Padding="0"
                                 Margin="8,0,0,0"
                                 Click="ToggleApiKeyVisibility_Click"
+                                AutomationProperties.Name="{DynamicResource BtnShowPassword}"
                                 ToolTip="{DynamicResource BtnShowPassword}"
                                 Style="{StaticResource SecondaryButtonStyle}">
                             <Path x:Name="ToggleApiKeyIcon"
@@ -328,9 +341,11 @@
                     </Border>
                 </StackPanel>
             </Border>
+                </StackPanel>
+            </ScrollViewer>
 
-            <!-- Footer Actions -->
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,4,0,0">
+            <!-- Sticky Footer Actions -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,6,0,0">
                 <Button Content="{DynamicResource BtnCancel}"
                         Click="Cancel_Click"
                         IsCancel="True"
@@ -343,6 +358,6 @@
                         MinWidth="96"
                         Style="{StaticResource PrimaryButtonStyle}" />
             </StackPanel>
-        </StackPanel>
+        </Grid>
     </Border>
 </Window>

@@ -22,15 +22,21 @@ public partial class App : System.Windows.Application
     private EventWaitHandle? _showWindowEvent;
     private RegisteredWaitHandle? _showWindowWaitHandle;
 
-    private TrayIconService? _trayService;
+    private AppPaths? _paths;
+    private AccountStore? _accountStore;
+    private SettingsStore? _settingsStore;
+    private ITrayIconService? _trayService;
     private TrayQuickSwitchWindow? _quickSwitchPopover;
     private AppUpdateService? _updateService;
     private OpGgRankProvider? _opGgProvider;
     private RiotApiRankProvider? _riotApiProvider;
     private IconCacheService? _iconCacheService;
+    private LcuClientService? _lcuClient;
     private DispatcherTimer? _lcuTimer;
     private MainWindow? _mainWindow;
     private MainViewModel? _mainViewModel;
+    private int _lcuTickInFlight;
+    private int _lcuTickCounter;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -43,7 +49,27 @@ public partial class App : System.Windows.Application
             return;
         }
 
-        var paths = AppPaths.FromArgs(e.Args);
+        _paths = AppPaths.FromArgs(e.Args);
+        RegisterGlobalExceptionHandlers(_paths);
+
+        try
+        {
+            await InitializeApplicationAsync(e.Args, _paths);
+        }
+        catch (Exception ex)
+        {
+            LogCrashSafe(_paths, "Fatal startup error", ex);
+            MessageBox.Show(
+                $"RiftSwitch encountered an unexpected error during startup:\n\n{ex.Message}",
+                "RiftSwitch",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown(1);
+        }
+    }
+
+    private async Task InitializeApplicationAsync(string[] args, AppPaths paths)
+    {
         var (mutexName, showEventName) = BuildInstanceSynchronizationNames(paths);
 
         _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
@@ -65,19 +91,19 @@ public partial class App : System.Windows.Application
 
         _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
 
-        var startMinimized = e.Args.Any(arg =>
+        var startMinimized = args.Any(arg =>
             string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
 
         var protector = new DpapiSecretProtector();
-        var accountStore = new AccountStore(paths);
-        var settingsStore = new SettingsStore(paths);
+        _accountStore = new AccountStore(paths);
+        _settingsStore = new SettingsStore(paths);
         var localization = new LocalizationService();
-        var automation = new RiotClientAutomationService();
+        var automation = new RiotClientAutomationService(paths);
 
         _updateService = new AppUpdateService(paths);
-        _updateService.CleanupAfterUpdate(e.Args);
+        _updateService.CleanupAfterUpdate(args);
 
-        var initialSettings = await settingsStore.LoadAsync();
+        var initialSettings = await _settingsStore.LoadAsync();
         if (initialSettings.AutoUpdateEnabled &&
             !paths.IsCustomDataDirectory &&
             AppUpdateService.IsRunningAsPortableSingleFileExe(Environment.ProcessPath) &&
@@ -98,26 +124,27 @@ public partial class App : System.Windows.Application
         _riotApiProvider = new RiotApiRankProvider();
         _iconCacheService = new IconCacheService(paths);
         var rankSync = new RankSyncService(_opGgProvider, _riotApiProvider, _iconCacheService, protector);
-        var lcuClient = new LcuClientService();
+        _lcuClient = new LcuClientService();
 
         _trayService = new TrayIconService(localization);
         _mainViewModel = new MainViewModel(
-            accountStore,
-            settingsStore,
+            _accountStore,
+            _settingsStore,
             protector,
             automation,
             rankSync,
-            lcuClient,
+            _lcuClient,
             localization,
             _trayService,
-            _updateService);
+            _updateService,
+            manageWindowsStartupRegistry: !paths.IsCustomDataDirectory);
 
         _mainWindow = new MainWindow(
             _mainViewModel,
             localization,
             protector,
             _iconCacheService,
-            settingsStore,
+            _settingsStore,
             _trayService,
             _updateService);
 
@@ -146,7 +173,7 @@ public partial class App : System.Windows.Application
             var openedOrToggled = _quickSwitchPopover?.ShowOrToggle() ?? false;
             if (!openedOrToggled)
             {
-                // Keep the quick-switch popover closed while League of Legends is running.
+                // Keep the quick-switch popover closed only while an active League of Legends match is running.
                 _mainWindow?.RestoreFromTray();
             }
         });
@@ -158,17 +185,16 @@ public partial class App : System.Windows.Application
         });
         _trayService.QuitRequested += (_, _) => Dispatcher.Invoke(ShutdownApplication);
 
-        _quickSwitchPopover = new TrayQuickSwitchWindow(_mainViewModel, localization, () => lcuClient.IsLeagueRunning());
+        _quickSwitchPopover = new TrayQuickSwitchWindow(_mainViewModel, localization, () => automation.IsGameMatchRunning());
         _quickSwitchPopover.OpenDashboardRequested += (_, _) => _mainWindow?.RestoreFromTray();
         _quickSwitchPopover.OpenSettingsRequested += (_, _) => _mainWindow?.OpenSettingsFromTray();
         _quickSwitchPopover.RefreshRequested += (_, _) => _ = _mainViewModel.RefreshAllCommand.ExecuteAsync(null);
         _quickSwitchPopover.SwitchAccountRequested += (_, id) => _ = _mainViewModel.SwitchAccountByIdAsync(id);
         _quickSwitchPopover.QuitRequested += (_, _) => ShutdownApplication();
 
-        _mainViewModel.PropertyChanged += (_, args) =>
+        _mainViewModel.PropertyChanged += (_, propArgs) =>
         {
-            if ((args.PropertyName == nameof(MainViewModel.IsLeagueClientLive) && _mainViewModel.IsLeagueClientLive) ||
-                (args.PropertyName == nameof(MainViewModel.IsSwitching) && _mainViewModel.IsSwitching))
+            if (propArgs.PropertyName == nameof(MainViewModel.IsSwitching) && _mainViewModel.IsSwitching)
             {
                 Dispatcher.Invoke(() => _quickSwitchPopover?.HidePopover());
             }
@@ -181,20 +207,15 @@ public partial class App : System.Windows.Application
             Timeout.Infinite,
             executeOnlyOnce: false);
 
+        SessionEnding += OnWindowsSessionEnding;
+
         await _mainViewModel.InitializeAsync();
 
         _lcuTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-        _lcuTimer.Tick += async (_, _) =>
-        {
-            if (_mainViewModel is not null)
-            {
-                await _mainViewModel.SyncFromLcuSilentAsync();
-            }
-        };
+        _lcuTimer.Tick += OnLcuTimerTickAsync;
         _lcuTimer.Start();
 
-        var hasShownMain = !startMinimized;
-        if (hasShownMain)
+        if (!startMinimized)
         {
             _mainWindow.Show();
         }
@@ -202,6 +223,87 @@ public partial class App : System.Windows.Application
         if (_mainViewModel.Settings.AutoUpdateEnabled && !paths.IsCustomDataDirectory)
         {
             _ = RunStartupUpdateCheckAsync();
+        }
+    }
+
+    private async void OnLcuTimerTickAsync(object? sender, EventArgs e)
+    {
+        if (Interlocked.Exchange(ref _lcuTickInFlight, 1) != 0)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_mainViewModel is not null)
+            {
+                await _mainViewModel.SyncFromLcuSilentAsync();
+                if ((++_lcuTickCounter % 4) == 0)
+                {
+                    _mainViewModel.RefreshRelativeTimestamps();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            LogCrashSafe(_paths, "Background LCU timer error", ex);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _lcuTickInFlight, 0);
+        }
+    }
+
+    private void OnWindowsSessionEnding(object sender, SessionEndingCancelEventArgs e)
+    {
+        _lcuTimer?.Stop();
+        _mainWindow?.FlushPendingWindowSizeSync();
+    }
+
+    private void RegisterGlobalExceptionHandlers(AppPaths paths)
+    {
+        DispatcherUnhandledException += (_, args) =>
+        {
+            LogCrashSafe(paths, "DispatcherUnhandledException", args.Exception);
+            if (_mainViewModel is not null)
+            {
+                _mainViewModel.StatusKind = StatusBannerKind.Error;
+                _mainViewModel.StatusMessage = args.Exception.Message;
+                args.Handled = true;
+            }
+        };
+
+        AppDomain.CurrentDomain.UnhandledException += (_, args) =>
+        {
+            if (args.ExceptionObject is Exception ex)
+            {
+                LogCrashSafe(paths, "AppDomain.UnhandledException", ex);
+            }
+        };
+
+        TaskScheduler.UnobservedTaskException += (_, args) =>
+        {
+            LogCrashSafe(paths, "TaskScheduler.UnobservedTaskException", args.Exception);
+            args.SetObserved();
+        };
+    }
+
+    private static void LogCrashSafe(AppPaths? paths, string context, Exception ex)
+    {
+        if (paths is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Directory.CreateDirectory(paths.LocalRootDirectory);
+            var line = $"[{DateTimeOffset.Now:yyyy-MM-dd HH:mm:ss.fff}] [{context}] {ex.GetType().FullName}: {ex.Message}{Environment.NewLine}{ex.StackTrace}{Environment.NewLine}";
+            File.AppendAllText(paths.CrashLogPath, line);
+        }
+        catch
+        {
+            // Never throw from diagnostic crash logger.
         }
     }
 
@@ -244,15 +346,19 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        SessionEnding -= OnWindowsSessionEnding;
         _lcuTimer?.Stop();
         _showWindowWaitHandle?.Unregister(null);
         _showWindowEvent?.Dispose();
         _quickSwitchPopover?.ForceCloseForQuit();
         _trayService?.Dispose();
         _updateService?.Dispose();
+        _lcuClient?.Dispose();
         _opGgProvider?.Dispose();
         _riotApiProvider?.Dispose();
         _iconCacheService?.Dispose();
+        _accountStore?.Dispose();
+        _settingsStore?.Dispose();
 
         if (_singleInstanceMutex is not null)
         {

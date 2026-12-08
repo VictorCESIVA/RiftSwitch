@@ -7,7 +7,7 @@ namespace RiftSwitch.Services.Ranks;
 /// <summary>
 /// Fetches public summoner rank snapshots from OP.GG without requiring an API key.
 /// </summary>
-public sealed class OpGgRankProvider : IRankProvider, IDisposable
+public sealed class OpGgRankProvider : IDisposable
 {
     private readonly HttpClient _http;
     private readonly SemaphoreSlim _throttleGate = new(1, 1);
@@ -27,7 +27,7 @@ public sealed class OpGgRankProvider : IRankProvider, IDisposable
         };
         _http.DefaultRequestHeaders.TryAddWithoutValidation(
             "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36");
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36");
         _http.DefaultRequestHeaders.TryAddWithoutValidation("Accept-Language", "en-US,en;q=0.9");
         _http.DefaultRequestHeaders.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8");
     }

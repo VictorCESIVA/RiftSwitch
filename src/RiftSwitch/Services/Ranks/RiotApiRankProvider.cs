@@ -9,8 +9,15 @@ namespace RiftSwitch.Services.Ranks;
 /// </summary>
 public sealed class RiotApiRankProvider : IDisposable
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    private readonly HttpClient _http;
     private string? _cachedDdragonVersion;
+
+    public RiotApiRankProvider(HttpMessageHandler? handler = null)
+    {
+        _http = handler is null
+            ? new HttpClient { Timeout = TimeSpan.FromSeconds(10) }
+            : new HttpClient(handler, disposeHandler: false) { Timeout = TimeSpan.FromSeconds(10) };
+    }
 
     public async Task<RankFetchResult> FetchRankAsync(
         LoLRegion region,

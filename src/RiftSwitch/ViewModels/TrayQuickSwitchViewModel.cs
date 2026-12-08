@@ -65,10 +65,14 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         }
     }
 
-    public static bool ShouldAllowOpen(bool isLeagueRunning) => !isLeagueRunning;
+    /// <summary>
+    /// Allows opening the quick-switch popover whenever an active game match (League of Legends.exe) is not running,
+    /// including while the League lobby client (LeagueClientUx) is online.
+    /// </summary>
+    public static bool ShouldAllowOpen(bool isGameMatchRunning) => !isGameMatchRunning;
 
-    public static bool ShouldAutoClose(bool isPopoverOpen, bool isLeagueRunning) =>
-        isPopoverOpen && isLeagueRunning;
+    public static bool ShouldAutoClose(bool isPopoverOpen, bool isGameMatchRunning) =>
+        isPopoverOpen && isGameMatchRunning;
 
     public TrayQuickSwitchViewModel(MainViewModel mainViewModel, LocalizationService localization)
     {

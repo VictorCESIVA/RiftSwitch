@@ -1,14 +1,16 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Windows;
 using System.Windows.Interop;
+using System.Windows.Media;
 
 namespace RiftSwitch.Services;
 
 /// <summary>
-/// Win32 P/Invoke helpers for layout-independent Unicode typing, window discovery/activation,
-/// Chromium accessibility wake-up, mouse clicks, and dark title bars.
+/// Win32 P/Invoke helpers for layout-independent Unicode typing, foreground focus verification,
+/// multi-monitor DPI-aware positioning, Chromium accessibility wake-up, mouse clicks, and dark title bars.
 /// </summary>
 public static class Win32InputHelper
 {
@@ -25,12 +27,25 @@ public static class Win32InputHelper
     private const uint KeyEventFKeyUp = 0x0002;
     private const uint KeyEventFUnicode = 0x0004;
     private const int SwRestore = 9;
+    private const int DwmwaUseImmersiveDarkModeBefore20H1 = 19;
     private const int DwmwaUseImmersiveDarkMode = 20;
     private const uint WmGetObject = 0x003D;
     private static readonly IntPtr ObjIdClient = new(-4);
     private const uint SmtoAbortIfHung = 0x0002;
+    private const uint GaRoot = 2;
+    private const uint MonitorDefaultToNearest = 0x00000002;
+    private const uint SwpNoSize = 0x0001;
+    private const uint SwpNoZOrder = 0x0004;
+    private const uint SwpNoActivate = 0x0010;
 
     private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+    [StructLayout(LayoutKind.Sequential)]
+    public struct POINT
+    {
+        public int X;
+        public int Y;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     public struct RECT
@@ -42,6 +57,15 @@ public static class Win32InputHelper
 
         public int Width => Right - Left;
         public int Height => Bottom - Top;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MONITORINFO
+    {
+        public int CbSize;
+        public RECT RcMonitor;
+        public RECT RcWork;
+        public uint DwFlags;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -95,6 +119,9 @@ public static class Win32InputHelper
     private static extern bool SetCursorPos(int x, int y);
 
     [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out POINT lpPoint);
+
+    [DllImport("user32.dll")]
     private static extern bool SetForegroundWindow(IntPtr hWnd);
 
     [DllImport("user32.dll")]
@@ -102,6 +129,12 @@ public static class Win32InputHelper
 
     [DllImport("user32.dll")]
     private static extern bool IsWindowVisible(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool IsChild(IntPtr hWndParent, IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetAncestor(IntPtr hwnd, uint gaFlags);
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -114,6 +147,18 @@ public static class Win32InputHelper
 
     [DllImport("user32.dll")]
     private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy, uint uFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromPoint(POINT pt, uint dwFlags);
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr MonitorFromWindow(IntPtr hwnd, uint dwFlags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool GetMonitorInfo(IntPtr hMonitor, ref MONITORINFO lpmi);
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
@@ -155,7 +200,156 @@ public static class Win32InputHelper
         }
 
         var dark = 1;
-        _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+        var hr = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkMode, ref dark, sizeof(int));
+        if (hr != 0)
+        {
+            _ = DwmSetWindowAttribute(hwnd, DwmwaUseImmersiveDarkModeBefore20H1, ref dark, sizeof(int));
+        }
+    }
+
+    /// <summary>
+    /// Verifies that the target window (or one of its child HWND render surfaces) currently owns foreground focus.
+    /// Used immediately prior to SendInput so credentials are never typed into another application.
+    /// </summary>
+    public static bool IsWindowOrChildForeground(IntPtr targetRootHwnd)
+    {
+        if (targetRootHwnd == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        var foreground = GetForegroundWindow();
+        if (foreground == IntPtr.Zero)
+        {
+            return false;
+        }
+
+        if (foreground == targetRootHwnd || IsChild(targetRootHwnd, foreground))
+        {
+            return true;
+        }
+
+        var foregroundRoot = GetAncestor(foreground, GaRoot);
+        var targetRoot = GetAncestor(targetRootHwnd, GaRoot);
+        return foregroundRoot != IntPtr.Zero &&
+               (foregroundRoot == targetRootHwnd || (targetRoot != IntPtr.Zero && foregroundRoot == targetRoot));
+    }
+
+    /// <summary>
+    /// Validates that a local loopback TLS certificate belongs to Riot Games / Riot Client / LCU.
+    /// </summary>
+    public static bool IsTrustedRiotLoopbackCertificate(Uri? requestUri, X509Certificate2? certificate)
+    {
+        if (requestUri is not { IsLoopback: true } || certificate is null)
+        {
+            return false;
+        }
+
+        var subject = certificate.Subject ?? string.Empty;
+        var issuer = certificate.Issuer ?? string.Empty;
+        return subject.Contains("riotgames", StringComparison.OrdinalIgnoreCase) ||
+               subject.Contains("riot games", StringComparison.OrdinalIgnoreCase) ||
+               subject.Contains("rclient", StringComparison.OrdinalIgnoreCase) ||
+               issuer.Contains("riotgames", StringComparison.OrdinalIgnoreCase) ||
+               issuer.Contains("riot games", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsAnyProcessRunning(params string[] names)
+    {
+        foreach (var name in names)
+        {
+            var procs = Process.GetProcessesByName(name);
+            var any = procs.Length > 0;
+            foreach (var p in procs)
+            {
+                p.Dispose();
+            }
+
+            if (any)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Positions a popup/tray window near the cursor corner of the monitor where the user clicked,
+    /// handling multi-monitor layouts and mixed PerMonitorV2 DPI scaling cleanly in physical screen coordinates.
+    /// </summary>
+    public static void PositionPopoverNearTrayMonitor(Window window, int marginPx = 6)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd != IntPtr.Zero &&
+            GetCursorPos(out var cursor) &&
+            GetWindowRect(hwnd, out var winRect) &&
+            winRect.Width > 0 &&
+            winRect.Height > 0)
+        {
+            var hMon = MonitorFromPoint(cursor, MonitorDefaultToNearest);
+            var mi = new MONITORINFO { CbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+            {
+                var work = mi.RcWork;
+                var full = mi.RcMonitor;
+
+                // Place on the corner closest to the taskbar / cursor on that monitor.
+                var anchorLeft = work.Left > full.Left || cursor.X < work.Left + work.Width / 3;
+                var anchorTop = work.Top > full.Top && cursor.Y < work.Top + work.Height / 3;
+
+                var targetX = anchorLeft
+                    ? work.Left + marginPx
+                    : work.Right - winRect.Width - marginPx;
+
+                var targetY = anchorTop
+                    ? work.Top + marginPx
+                    : work.Bottom - winRect.Height - marginPx;
+
+                targetX = Math.Clamp(targetX, work.Left + marginPx, Math.Max(work.Left + marginPx, work.Right - winRect.Width - marginPx));
+                targetY = Math.Clamp(targetY, work.Top + marginPx, Math.Max(work.Top + marginPx, work.Bottom - winRect.Height - marginPx));
+
+                _ = SetWindowPos(hwnd, IntPtr.Zero, targetX, targetY, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+                return;
+            }
+        }
+
+        // Fallback to primary work area in DIPs.
+        var workArea = SystemParameters.WorkArea;
+        var width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+        window.Left = Math.Max(workArea.Left + 4, workArea.Right - width - 4);
+        window.Top = Math.Max(workArea.Top + 4, workArea.Bottom - height - 4);
+    }
+
+    /// <summary>
+    /// Returns the usable monitor work-area height in WPF DIPs for clamping modal dialogs on high-DPI / small screens.
+    /// </summary>
+    public static double GetMonitorWorkAreaHeightInDips(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd == IntPtr.Zero && window.Owner is not null)
+        {
+            hwnd = new WindowInteropHelper(window.Owner).Handle;
+        }
+
+        if (hwnd != IntPtr.Zero)
+        {
+            var hMon = MonitorFromWindow(hwnd, MonitorDefaultToNearest);
+            var mi = new MONITORINFO { CbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi) && mi.RcWork.Height > 0)
+            {
+                var dpiScaleY = VisualTreeHelper.GetDpi(window).DpiScaleY;
+                if (dpiScaleY <= 0)
+                {
+                    dpiScaleY = 1.0;
+                }
+
+                return mi.RcWork.Height / dpiScaleY;
+            }
+        }
+
+        return SystemParameters.WorkArea.Height > 0 ? SystemParameters.WorkArea.Height : 768;
     }
 
     public static IntPtr FindVisibleWindowForProcesses(
@@ -186,7 +380,7 @@ public static class Win32InputHelper
         var bestFallback = IntPtr.Zero;
         var bestFallbackScore = -1L;
 
-        EnumWindows((hwnd, lParam) =>
+        EnumWindows((hwnd, _) =>
         {
             if (!IsWindowVisible(hwnd))
             {
@@ -251,7 +445,7 @@ public static class Win32InputHelper
             return children;
         }
 
-        EnumChildWindows(parentHwnd, (child, lParam) =>
+        EnumChildWindows(parentHwnd, (child, _) =>
         {
             children.Add(child);
             return true;

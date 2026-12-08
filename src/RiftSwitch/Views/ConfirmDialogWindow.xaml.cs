@@ -1,10 +1,6 @@
-using System.Globalization;
 using System.Windows;
+using RiftSwitch.Converters;
 using RiftSwitch.Services;
-using WpfApplication = System.Windows.Application;
-using WpfBrush = System.Windows.Media.Brush;
-using WpfColor = System.Windows.Media.Color;
-using WpfColorConverter = System.Windows.Media.ColorConverter;
 
 namespace RiftSwitch.Views;
 
@@ -26,13 +22,23 @@ public partial class ConfirmDialogWindow : Window
         TitleTextBlock.Text = title;
         MessageTextBlock.Text = message;
 
-        ConfirmButton.Content = !string.IsNullOrWhiteSpace(confirmText)
-            ? confirmText
-            : ResolveLocalizedYes();
+        if (!string.IsNullOrWhiteSpace(confirmText))
+        {
+            ConfirmButton.Content = confirmText;
+        }
+        else
+        {
+            ConfirmButton.SetResourceReference(ContentProperty, "BtnYes");
+        }
 
-        CancelButton.Content = !string.IsNullOrWhiteSpace(cancelText)
-            ? cancelText
-            : ResolveLocalizedNo();
+        if (!string.IsNullOrWhiteSpace(cancelText))
+        {
+            CancelButton.Content = cancelText;
+        }
+        else
+        {
+            CancelButton.SetResourceReference(ContentProperty, "BtnNo");
+        }
 
         if (isDanger)
         {
@@ -77,57 +83,14 @@ public partial class ConfirmDialogWindow : Window
 
     private void ApplyDangerVisuals()
     {
-        IconBadge.Background = FreezeBrush("#32151A");
-        IconBadge.BorderBrush = FreezeBrush("#7F1D1D");
-        AlertIconPath.Fill = FreezeBrush("#F87171");
+        IconBadge.Background = FrozenBrushPalette.Freeze("#32151A");
+        IconBadge.BorderBrush = FrozenBrushPalette.Freeze("#7F1D1D");
+        AlertIconPath.Fill = FrozenBrushPalette.Freeze("#F87171");
 
         if (TryFindResource("DangerButtonStyle") is Style dangerStyle)
         {
             ConfirmButton.Style = dangerStyle;
         }
-    }
-
-    private static WpfBrush FreezeBrush(string hex)
-    {
-        var brush = new System.Windows.Media.SolidColorBrush((WpfColor)WpfColorConverter.ConvertFromString(hex));
-        brush.Freeze();
-        return brush;
-    }
-
-    private static string ResolveLocalizedYes()
-    {
-        var res = WpfApplication.Current?.TryFindResource("BtnYes") as string
-            ?? WpfApplication.Current?.TryFindResource("ConfirmYes") as string;
-        if (!string.IsNullOrWhiteSpace(res))
-        {
-            return res;
-        }
-
-        return IsFrenchActive() ? "Oui" : "Yes";
-    }
-
-    private static string ResolveLocalizedNo()
-    {
-        var res = WpfApplication.Current?.TryFindResource("BtnNo") as string
-            ?? WpfApplication.Current?.TryFindResource("ConfirmNo") as string;
-        if (!string.IsNullOrWhiteSpace(res))
-        {
-            return res;
-        }
-
-        return IsFrenchActive() ? "Non" : "No";
-    }
-
-    private static bool IsFrenchActive()
-    {
-        if (WpfApplication.Current?.TryFindResource("BtnCancel") is string cancel &&
-            string.Equals(cancel, "Annuler", StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName
-            .Equals("fr", StringComparison.OrdinalIgnoreCase);
     }
 
     private void Confirm_Click(object sender, RoutedEventArgs e)

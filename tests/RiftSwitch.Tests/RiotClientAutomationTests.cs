@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using RiftSwitch.Services;
 using Xunit;
 
@@ -79,5 +81,35 @@ public sealed class RiotClientAutomationTests
 
         Assert.Null(userIdx);
         Assert.Null(passIdx);
+    }
+
+    [Fact]
+    public void EnsureTargetStillForegroundOrThrow_AbortsImmediatelyWhenFocusLost()
+    {
+        var targetHwnd = new IntPtr(0x1234);
+
+        // Focus retained -> no exception
+        RiotClientAutomationService.EnsureTargetStillForegroundOrThrow(targetHwnd, h => h == targetHwnd);
+
+        // Focus stolen by another window -> throws immediately before SendInput
+        var ex = Record.Exception(() =>
+            RiotClientAutomationService.EnsureTargetStillForegroundOrThrow(targetHwnd, _ => false));
+        Assert.NotNull(ex);
+    }
+
+    [Fact]
+    public void IsTrustedRiotLoopbackCertificate_ValidatesLoopbackAndRiotSubjectOrIssuer()
+    {
+        using var rsa = RSA.Create(2048);
+        var riotReq = new CertificateRequest("CN=rclient, O=Riot Games", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var riotCert = riotReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+
+        var otherReq = new CertificateRequest("CN=unrelated-local-app", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        using var otherCert = otherReq.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddHours(1));
+
+        Assert.True(Win32InputHelper.IsTrustedRiotLoopbackCertificate(new Uri("https://127.0.0.1:2999/lol-summoner"), riotCert));
+        Assert.False(Win32InputHelper.IsTrustedRiotLoopbackCertificate(new Uri("https://example.com:2999/lol-summoner"), riotCert));
+        Assert.False(Win32InputHelper.IsTrustedRiotLoopbackCertificate(new Uri("https://127.0.0.1:2999/lol-summoner"), otherCert));
+        Assert.False(Win32InputHelper.IsTrustedRiotLoopbackCertificate(new Uri("https://127.0.0.1:2999/lol-summoner"), null));
     }
 }

@@ -120,13 +120,24 @@ public sealed class OpGgRankParserTests
     }
 
     [Fact]
-    public void Parse_CloudflareChallenge_ReturnsFailureWithoutCrash()
+    public void Parse_CloudflareChallenge_DetectsSingleUnderscoreMarkerEvenWithPageMarkup()
     {
-        const string html = "<html><script>window._cf_chl_opt = {};</script></html>";
+        const string html = """
+        <html>
+        <head>
+            <meta name="description" content="Player#EUW / Gold 4 88 LP / 30Win 20Lose Win rate 60%" />
+        </head>
+        <body>
+            <script>window._cf_chl_opt = { cvId: '3' };</script>
+        </body>
+        </html>
+        """;
 
         var result = OpGgRankParser.Parse(html);
 
         Assert.False(result.Success);
         Assert.Null(result.Snapshot);
+        Assert.NotNull(result.ErrorMessage);
+        Assert.Contains("bot/rate-limit challenge", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
 }

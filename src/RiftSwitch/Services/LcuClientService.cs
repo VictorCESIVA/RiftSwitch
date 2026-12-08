@@ -21,22 +21,51 @@ public sealed record LcuPollResult(
 
 /// <summary>
 /// Reads live summoner and ranked state directly from the local League Client (LCU) via its lockfile.
+/// Reuses a single pooled HttpClient across periodic polls to avoid socket churn.
 /// </summary>
-public sealed class LcuClientService
+public sealed class LcuClientService : IDisposable
 {
+    private readonly HttpClient _httpClient;
+    private readonly bool _ownsHttpClient;
+
+    public LcuClientService(HttpMessageHandler? messageHandler = null)
+    {
+        if (messageHandler is not null)
+        {
+            _httpClient = new HttpClient(messageHandler, disposeHandler: false)
+            {
+                Timeout = TimeSpan.FromSeconds(4)
+            };
+            _ownsHttpClient = true;
+        }
+        else
+        {
+            var handler = new SocketsHttpHandler
+            {
+                PooledConnectionLifetime = TimeSpan.FromMinutes(2),
+                SslOptions =
+                {
+                    RemoteCertificateValidationCallback = (_, cert, _, _) =>
+                        cert is not null &&
+                        Win32InputHelper.IsTrustedRiotLoopbackCertificate(
+                            new Uri("https://127.0.0.1"),
+                            cert as System.Security.Cryptography.X509Certificates.X509Certificate2
+                                ?? new System.Security.Cryptography.X509Certificates.X509Certificate2(cert))
+                }
+            };
+            _httpClient = new HttpClient(handler)
+            {
+                Timeout = TimeSpan.FromSeconds(4)
+            };
+            _ownsHttpClient = true;
+        }
+    }
+
     public bool IsLeagueClientProcessRunning() =>
-        IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
+        Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
 
     public bool IsLeagueRunning() =>
-        IsAnyProcessRunning("LeagueClient", "LeagueClientUx", "League of Legends");
-
-    public async Task<LcuSummonerSyncResult?> TryReadActiveSummonerAsync(
-        string? leagueInstallPath,
-        CancellationToken cancellationToken = default)
-    {
-        var poll = await PollAsync(leagueInstallPath, cancellationToken);
-        return poll.Summoner;
-    }
+        Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx", "League of Legends");
 
     public async Task<LcuPollResult> PollAsync(
         string? leagueInstallPath,
@@ -58,14 +87,14 @@ public sealed class LcuClientService
         try
         {
             string lockfileContent;
-            using (var fs = new FileStream(lockfilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            await using (var fs = new FileStream(lockfilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var reader = new StreamReader(fs))
             {
                 lockfileContent = await reader.ReadToEndAsync(cancellationToken);
             }
 
             var parts = lockfileContent.Trim().Split(':');
-            if (parts.Length < 5 || !int.TryParse(parts[2], out var port))
+            if (parts.Length < 5 || !int.TryParse(parts[2], out var port) || port is <= 0 or > 65535)
             {
                 return new LcuPollResult(processRunning, null);
             }
@@ -79,23 +108,12 @@ public sealed class LcuClientService
             }
 
             var password = parts[3];
-            var protocol = parts[4];
-
-            using var handler = new HttpClientHandler
-            {
-                ServerCertificateCustomValidationCallback = (req, _, _, _) =>
-                    req.RequestUri is { IsLoopback: true }
-            };
-            using var client = new HttpClient(handler)
-            {
-                BaseAddress = new Uri($"{protocol}://127.0.0.1:{port}"),
-                Timeout = TimeSpan.FromSeconds(4)
-            };
-
+            var protocol = string.Equals(parts[4], "http", StringComparison.OrdinalIgnoreCase) ? "http" : "https";
+            var baseUrl = $"{protocol}://127.0.0.1:{port}";
             var auth = Convert.ToBase64String(Encoding.ASCII.GetBytes($"riot:{password}"));
-            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Basic", auth);
 
-            using var summonerResp = await client.GetAsync("/lol-summoner/v1/current-summoner", cancellationToken);
+            using var summonerReq = CreateAuthenticatedGet($"{baseUrl}/lol-summoner/v1/current-summoner", auth);
+            using var summonerResp = await _httpClient.SendAsync(summonerReq, cancellationToken);
             if (!summonerResp.IsSuccessStatusCode)
             {
                 return new LcuPollResult(true, null);
@@ -125,7 +143,8 @@ public sealed class LcuClientService
 
             try
             {
-                using var rankedResp = await client.GetAsync("/lol-ranked/v1/current-ranked-stats", cancellationToken);
+                using var rankedReq = CreateAuthenticatedGet($"{baseUrl}/lol-ranked/v1/current-ranked-stats", auth);
+                using var rankedResp = await _httpClient.SendAsync(rankedReq, cancellationToken);
                 if (rankedResp.IsSuccessStatusCode)
                 {
                     await using var rankedStream = await rankedResp.Content.ReadAsStreamAsync(cancellationToken);
@@ -160,24 +179,11 @@ public sealed class LcuClientService
         }
     }
 
-    private static bool IsAnyProcessRunning(params string[] names)
+    private static HttpRequestMessage CreateAuthenticatedGet(string url, string base64BasicAuth)
     {
-        foreach (var name in names)
-        {
-            var procs = Process.GetProcessesByName(name);
-            var any = procs.Length > 0;
-            foreach (var p in procs)
-            {
-                p.Dispose();
-            }
-
-            if (any)
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var req = new HttpRequestMessage(HttpMethod.Get, url);
+        req.Headers.Authorization = new AuthenticationHeaderValue("Basic", base64BasicAuth);
+        return req;
     }
 
     private static bool IsProcessAlive(int pid)
@@ -229,5 +235,13 @@ public sealed class LcuClientService
             Wins = wins,
             Losses = losses
         };
+    }
+
+    public void Dispose()
+    {
+        if (_ownsHttpClient)
+        {
+            _httpClient.Dispose();
+        }
     }
 }

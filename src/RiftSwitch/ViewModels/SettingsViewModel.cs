@@ -68,7 +68,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             l => string.Equals(l.Code, currentSettings.Language, StringComparison.OrdinalIgnoreCase))
             ?? LanguageOptions[0];
 
-        _startWithWindows = currentSettings.StartWithWindows || SettingsStore.IsStartWithWindowsEnabled();
+        _startWithWindows = currentSettings.StartWithWindows || SettingsStore.IsStartWithWindowsEnabled(Environment.ProcessPath);
         _autoUpdateEnabled = currentSettings.AutoUpdateEnabled;
         _riotClientPath = currentSettings.RiotClientPath;
         _leagueInstallPath = currentSettings.LeagueInstallPath;

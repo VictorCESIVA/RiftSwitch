@@ -1,23 +1,67 @@
-using System.Drawing.Drawing2D;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using RiftSwitch.Converters;
 using RiftSwitch.Localization;
 using RiftSwitch.ViewModels;
-using Drawing = System.Drawing;
-using WinForms = System.Windows.Forms;
-using WpfApplication = System.Windows.Application;
 
 namespace RiftSwitch.Services;
 
 /// <summary>
-/// Manages the Windows system tray icon and dynamic right-click quick-switch menu.
+/// Pure Win32 Shell_NotifyIconW + native WPF Hextech Dark ContextMenu implementation.
+/// Eliminates the entire System.Windows.Forms / System.Drawing dependency, avoids GDI menu handle leaks,
+/// supports PerMonitorV2 DPI scaling, and automatically recovers when Windows Explorer restarts.
 /// </summary>
-public sealed class TrayIconService : IDisposable
+public sealed class TrayIconService : ITrayIconService
 {
+    private const uint WmTrayCallback = 0x8000 + 42; // WM_APP + 42
+    private const int WmLButtonUp = 0x0202;
+    private const int WmLButtonDblClk = 0x0203;
+    private const int WmRButtonUp = 0x0205;
+    private const int WmContextMenu = 0x007B;
+
+    private const uint NimAdd = 0x00000000;
+    private const uint NimModify = 0x00000001;
+    private const uint NimDelete = 0x00000002;
+
+    private const uint NifMessage = 0x00000001;
+    private const uint NifIcon = 0x00000002;
+    private const uint NifTip = 0x00000004;
+    private const uint NifInfo = 0x00000010;
+    private const uint NiifInfo = 0x00000001;
+
+    private const int WsPopup = unchecked((int)0x80000000);
+    private const int WsExToolWindow = 0x00000080;
+    private const int WsExNoActivate = 0x08000000;
+    private const uint LrDefaultColor = 0x00000000;
+
+    private static readonly IntPtr IdiApplication = new(32512);
+
+    private static readonly Brush GoldBrush = FrozenBrushPalette.Freeze("#C8AA6E");
+    private static readonly Brush LiveBrightBrush = FrozenBrushPalette.Freeze("#4ADE80");
+    private static readonly Brush LiveHaloBrush = FrozenBrushPalette.Freeze("#3A4ADE80");
+    private static readonly Brush LiveRowBgBrush = FrozenBrushPalette.Freeze("#10241A");
+    private static readonly Brush LiveRowBorderBrush = FrozenBrushPalette.Freeze("#2A5C3E");
+    private static readonly Brush ActiveRowBgBrush = FrozenBrushPalette.Freeze("#1D1911");
+    private static readonly Brush ActiveRowBorderBrush = FrozenBrushPalette.Freeze("#4A3E25");
+    private static readonly Brush SecondaryDotBrush = FrozenBrushPalette.Freeze("#A09B8C");
+
     private readonly LocalizationService _localization;
-    private readonly WinForms.NotifyIcon _notifyIcon;
-    private readonly WinForms.ContextMenuStrip _menu;
-    private readonly Drawing.Font _menuFont;
-    private readonly Drawing.Font _headerFont;
+    private readonly HwndSource _messageSink;
+    private readonly uint _taskbarCreatedMsg;
+    private readonly IntPtr _hIcon;
+    private readonly bool _ownsIcon;
+    private readonly ContextMenu _contextMenu;
+
     private IReadOnlyList<AccountItemViewModel> _latestAccounts = [];
+    private string _currentTooltip = "RiftSwitch";
+    private bool _iconAdded;
+    private bool _disposed;
 
     public event EventHandler? OpenRequested;
     public event EventHandler? QuickSwitchRequested;
@@ -25,95 +69,154 @@ public sealed class TrayIconService : IDisposable
     public event EventHandler? QuitRequested;
     public event EventHandler<Guid>? SwitchAccountRequested;
 
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct NOTIFYICONDATAW
+    {
+        public uint cbSize;
+        public IntPtr hWnd;
+        public uint uID;
+        public uint uFlags;
+        public uint uCallbackMessage;
+        public IntPtr hIcon;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+        public string szTip;
+
+        public uint dwState;
+        public uint dwStateMask;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)]
+        public string szInfo;
+
+        public uint uTimeoutOrVersion;
+
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)]
+        public string szInfoTitle;
+
+        public uint dwInfoFlags;
+        public Guid guidItem;
+        public IntPtr hBalloonIcon;
+    }
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    private static extern bool Shell_NotifyIconW(uint dwMessage, ref NOTIFYICONDATAW lpData);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern uint RegisterWindowMessageW(string lpString);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr CreateIconFromResourceEx(
+        IntPtr presbits,
+        uint dwResSize,
+        bool fIcon,
+        uint dwVer,
+        int cxDesired,
+        int cyDesired,
+        uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern IntPtr LoadIconW(IntPtr hInstance, IntPtr lpIconName);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool DestroyIcon(IntPtr hIcon);
+
     public TrayIconService(LocalizationService localization)
     {
         _localization = localization;
-        _menuFont = new Drawing.Font("Segoe UI", 9.5f, Drawing.FontStyle.Regular);
-        _headerFont = new Drawing.Font("Segoe UI", 9.5f, Drawing.FontStyle.Bold);
+        _taskbarCreatedMsg = RegisterWindowMessageW("TaskbarCreated");
 
-        _menu = new WinForms.ContextMenuStrip
+        var sinkParams = new HwndSourceParameters("RiftSwitchTrayMessageSink")
         {
-            BackColor = HextechPalette.BgPopup,
-            ForeColor = HextechPalette.TextPrimary,
-            Font = _menuFont,
-            Renderer = new HextechMenuRenderer(),
-            ShowCheckMargin = true,
-            ShowImageMargin = false,
-            Padding = new WinForms.Padding(2, 4, 2, 4)
+            Width = 0,
+            Height = 0,
+            PositionX = -32000,
+            PositionY = -32000,
+            WindowStyle = WsPopup,
+            ExtendedWindowStyle = WsExToolWindow | WsExNoActivate
         };
+        _messageSink = new HwndSource(sinkParams);
+        _messageSink.AddHook(WndProc);
 
-        _notifyIcon = new WinForms.NotifyIcon
-        {
-            Icon = LoadAppIcon(),
-            Text = "RiftSwitch",
-            Visible = true,
-            ContextMenuStrip = _menu
-        };
+        (_hIcon, _ownsIcon) = LoadNativeAppIcon();
 
-        _notifyIcon.MouseClick += (_, e) =>
+        _contextMenu = new ContextMenu();
+        if (Application.Current?.TryFindResource("DarkContextMenuStyle") is Style menuStyle)
         {
-            if (e.Button == WinForms.MouseButtons.Left)
-            {
-                if (QuickSwitchRequested is not null)
-                {
-                    QuickSwitchRequested.Invoke(this, EventArgs.Empty);
-                }
-                else
-                {
-                    OpenRequested?.Invoke(this, EventArgs.Empty);
-                }
-            }
-        };
-        _notifyIcon.MouseDoubleClick += (_, e) =>
-        {
-            if (e.Button == WinForms.MouseButtons.Left)
-            {
-                OpenRequested?.Invoke(this, EventArgs.Empty);
-            }
-        };
-        _localization.LanguageChanged += (_, _) => RebuildMenu(_latestAccounts);
+            _contextMenu.Style = menuStyle;
+        }
 
+        AddOrUpdateNotifyIcon(isAdd: true);
+        _localization.LanguageChanged += OnLanguageChanged;
         RebuildMenu([]);
     }
 
     public void UpdateAccounts(IReadOnlyList<AccountItemViewModel> accounts)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         _latestAccounts = accounts;
         RebuildMenu(accounts);
     }
 
     public void ShowMinimizedBalloon()
     {
-        _notifyIcon.ShowBalloonTip(
-            3000,
-            _localization.GetString("TrayMinimizedTitle"),
-            _localization.GetString("TrayMinimizedBody"),
-            WinForms.ToolTipIcon.Info);
+        if (_disposed || !_iconAdded)
+        {
+            return;
+        }
+
+        var data = CreateBaseIconData();
+        data.uFlags = NifInfo;
+        data.szInfoTitle = Truncate(_localization.GetString("TrayMinimizedTitle"), 63);
+        data.szInfo = Truncate(_localization.GetString("TrayMinimizedBody"), 255);
+        data.dwInfoFlags = NiifInfo;
+        data.uTimeoutOrVersion = 3000;
+        _ = Shell_NotifyIconW(NimModify, ref data);
+    }
+
+    private void OnLanguageChanged(object? sender, EventArgs e)
+    {
+        if (!_disposed)
+        {
+            RebuildMenu(_latestAccounts);
+        }
     }
 
     private void RebuildMenu(IReadOnlyList<AccountItemViewModel> accounts)
     {
-        _menu.Items.Clear();
+        _contextMenu.Items.Clear();
 
-        var header = new WinForms.ToolStripMenuItem("RiftSwitch")
+        var itemStyle = Application.Current?.TryFindResource("DarkContextMenuItemStyle") as Style;
+        var sepStyle = Application.Current?.TryFindResource("DarkContextMenuSeparatorStyle") as Style;
+
+        var headerItem = new MenuItem
         {
-            Enabled = false,
-            Font = _headerFont,
-            Tag = TrayItemTag.Header
+            Header = "RiftSwitch",
+            IsEnabled = false,
+            FontWeight = FontWeights.Bold,
+            Foreground = GoldBrush,
+            Style = itemStyle
         };
-        _menu.Items.Add(header);
-        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        _contextMenu.Items.Add(headerItem);
+        _contextMenu.Items.Add(new Separator { Style = sepStyle });
 
         AccountItemViewModel? highlighted = null;
-
         var activeLabel = ResolveLocalized("BadgeActive", "ACTIVE");
         var liveLabel = ResolveLocalized("BadgeLive", "LIVE");
 
         if (accounts.Count == 0)
         {
-            _menu.Items.Add(new WinForms.ToolStripMenuItem(_localization.GetString("TrayNoAccounts"))
+            _contextMenu.Items.Add(new MenuItem
             {
-                Enabled = false
+                Header = _localization.GetString("TrayNoAccounts"),
+                IsEnabled = false,
+                Style = itemStyle
             });
         }
         else
@@ -142,33 +245,97 @@ public sealed class TrayIconService : IDisposable
                 var rankSuffix = acc.HasSoloRank ? $" — {acc.SoloRankText}" : string.Empty;
                 var label = $"{acc.Alias} [{acc.RegionCode}]{rankSuffix}{statusSuffix}";
                 var id = acc.Id;
-                var item = new WinForms.ToolStripMenuItem(label)
+
+                var menuItem = new MenuItem
                 {
-                    Checked = isLive || isActive || isLastUsed,
-                    Tag = new TrayAccountTag(isLive, isActive, isLastUsed)
+                    Header = label,
+                    Icon = BuildStatusDotIcon(isLive, isActive, isLastUsed),
+                    Style = itemStyle
                 };
-                item.Click += (_, _) => SwitchAccountRequested?.Invoke(this, id);
-                _menu.Items.Add(item);
+
+                if (isLive)
+                {
+                    menuItem.Background = LiveRowBgBrush;
+                    menuItem.BorderBrush = LiveRowBorderBrush;
+                    menuItem.Foreground = LiveBrightBrush;
+                }
+                else if (isActive)
+                {
+                    menuItem.Background = ActiveRowBgBrush;
+                    menuItem.BorderBrush = ActiveRowBorderBrush;
+                    menuItem.Foreground = GoldBrush;
+                }
+
+                menuItem.Click += (_, _) => SwitchAccountRequested?.Invoke(this, id);
+                _contextMenu.Items.Add(menuItem);
             }
         }
 
         UpdateNotifyIconTooltip(highlighted, liveLabel, activeLabel);
 
-        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        _contextMenu.Items.Add(new Separator { Style = sepStyle });
 
-        var openItem = new WinForms.ToolStripMenuItem(_localization.GetString("TrayOpen"));
+        var openItem = new MenuItem
+        {
+            Header = _localization.GetString("TrayOpen"),
+            Style = itemStyle
+        };
         openItem.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
-        _menu.Items.Add(openItem);
+        _contextMenu.Items.Add(openItem);
 
-        var refreshItem = new WinForms.ToolStripMenuItem(_localization.GetString("TrayRefresh"));
+        var refreshItem = new MenuItem
+        {
+            Header = _localization.GetString("TrayRefresh"),
+            Style = itemStyle
+        };
         refreshItem.Click += (_, _) => RefreshRequested?.Invoke(this, EventArgs.Empty);
-        _menu.Items.Add(refreshItem);
+        _contextMenu.Items.Add(refreshItem);
 
-        _menu.Items.Add(new WinForms.ToolStripSeparator());
+        _contextMenu.Items.Add(new Separator { Style = sepStyle });
 
-        var quitItem = new WinForms.ToolStripMenuItem(_localization.GetString("TrayQuit"));
+        var quitItem = new MenuItem
+        {
+            Header = _localization.GetString("TrayQuit"),
+            Style = itemStyle
+        };
         quitItem.Click += (_, _) => QuitRequested?.Invoke(this, EventArgs.Empty);
-        _menu.Items.Add(quitItem);
+        _contextMenu.Items.Add(quitItem);
+    }
+
+    private static FrameworkElement? BuildStatusDotIcon(bool isLive, bool isActive, bool isLastUsed)
+    {
+        if (isLive)
+        {
+            var grid = new Grid { Width = 12, Height = 12 };
+            grid.Children.Add(new Ellipse { Width = 11, Height = 11, Fill = LiveHaloBrush });
+            grid.Children.Add(new Ellipse
+            {
+                Width = 6.5,
+                Height = 6.5,
+                Fill = LiveBrightBrush,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            });
+            return grid;
+        }
+
+        if (isActive)
+        {
+            return new Ellipse { Width = 7.5, Height = 7.5, Fill = GoldBrush };
+        }
+
+        if (isLastUsed)
+        {
+            return new Ellipse
+            {
+                Width = 7,
+                Height = 7,
+                Stroke = SecondaryDotBrush,
+                StrokeThickness = 1.4
+            };
+        }
+
+        return null;
     }
 
     private string ResolveLocalized(string key, string fallback)
@@ -192,231 +359,236 @@ public sealed class TrayIconService : IDisposable
             tooltip = $"RiftSwitch — {activeAccount.Alias} [{activeAccount.RegionCode}] ({badge})";
         }
 
-        // WinForms NotifyIcon.Text enforces a hard 63-character limit.
-        if (tooltip.Length > 63)
+        // NOTIFYICONDATAW supports up to 127 characters (+ null terminator).
+        tooltip = Truncate(tooltip, 127);
+        if (string.Equals(_currentTooltip, tooltip, StringComparison.Ordinal))
         {
-            tooltip = tooltip[..60] + "...";
+            return;
         }
 
-        _notifyIcon.Text = tooltip;
+        _currentTooltip = tooltip;
+        if (_iconAdded)
+        {
+            AddOrUpdateNotifyIcon(isAdd: false);
+        }
     }
 
-    private static Drawing.Icon LoadAppIcon()
+    private void AddOrUpdateNotifyIcon(bool isAdd)
+    {
+        var data = CreateBaseIconData();
+        data.uFlags = NifMessage | NifIcon | NifTip;
+        data.uCallbackMessage = WmTrayCallback;
+        data.hIcon = _hIcon;
+        data.szTip = _currentTooltip;
+
+        if (isAdd)
+        {
+            _iconAdded = Shell_NotifyIconW(NimAdd, ref data);
+        }
+        else if (_iconAdded)
+        {
+            _ = Shell_NotifyIconW(NimModify, ref data);
+        }
+    }
+
+    private NOTIFYICONDATAW CreateBaseIconData() => new()
+    {
+        cbSize = (uint)Marshal.SizeOf<NOTIFYICONDATAW>(),
+        hWnd = _messageSink.Handle,
+        uID = 1,
+        szTip = string.Empty,
+        szInfo = string.Empty,
+        szInfoTitle = string.Empty
+    };
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (_taskbarCreatedMsg != 0 && (uint)msg == _taskbarCreatedMsg)
+        {
+            // Windows Explorer restarted; re-register the tray icon automatically.
+            AddOrUpdateNotifyIcon(isAdd: true);
+            handled = true;
+            return IntPtr.Zero;
+        }
+
+        if ((uint)msg == WmTrayCallback)
+        {
+            var mouseMsg = (int)(lParam.ToInt64() & 0xFFFF);
+            switch (mouseMsg)
+            {
+                case WmLButtonUp:
+                    _contextMenu.IsOpen = false;
+                    if (QuickSwitchRequested is not null)
+                    {
+                        QuickSwitchRequested.Invoke(this, EventArgs.Empty);
+                    }
+                    else
+                    {
+                        OpenRequested?.Invoke(this, EventArgs.Empty);
+                    }
+                    handled = true;
+                    break;
+
+                case WmLButtonDblClk:
+                    _contextMenu.IsOpen = false;
+                    OpenRequested?.Invoke(this, EventArgs.Empty);
+                    handled = true;
+                    break;
+
+                case WmRButtonUp:
+                case WmContextMenu:
+                    ShowContextMenu();
+                    handled = true;
+                    break;
+            }
+        }
+
+        return IntPtr.Zero;
+    }
+
+    private void ShowContextMenu()
+    {
+        // Per Win32 Shell_NotifyIcon contract, activate the owner HWND before opening the menu
+        // so clicking outside dismisses it cleanly.
+        _ = SetForegroundWindow(_messageSink.Handle);
+        _contextMenu.Placement = PlacementMode.MousePoint;
+        _contextMenu.IsOpen = true;
+    }
+
+    private static (IntPtr Handle, bool OwnsHandle) LoadNativeAppIcon()
     {
         try
         {
-            var streamInfo = WpfApplication.GetResourceStream(
+            var streamInfo = Application.GetResourceStream(
                 new Uri("pack://application:,,,/RiftSwitch;component/Assets/app.ico", UriKind.Absolute));
             if (streamInfo is not null)
             {
-                using var s = streamInfo.Stream;
-                return new Drawing.Icon(s);
+                using var ms = new MemoryStream();
+                streamInfo.Stream.CopyTo(ms);
+                streamInfo.Stream.Dispose();
+
+                var icoBytes = ms.ToArray();
+                var hIcon = CreateHIconFromIcoBytes(icoBytes, desiredPixels: 32);
+                if (hIcon != IntPtr.Zero)
+                {
+                    return (hIcon, true);
+                }
             }
         }
         catch
         {
-            // Fall back to default system icon if resource lookup fails.
+            // Fall back to default application icon.
         }
 
-        return Drawing.SystemIcons.Application;
+        return (LoadIconW(IntPtr.Zero, IdiApplication), false);
+    }
+
+    /// <summary>
+    /// Creates a native Win32 HICON directly from raw .ico file bytes without System.Drawing.
+    /// </summary>
+    private static IntPtr CreateHIconFromIcoBytes(byte[] icoBytes, int desiredPixels)
+    {
+        // Standard ICO header: [0..1]=0, [2..3]=1 (icon), [4..5]=count, followed by count * 16-byte ICONDIRENTRY records.
+        if (icoBytes.Length < 22 || icoBytes[0] != 0 || icoBytes[1] != 0 || icoBytes[2] != 1 || icoBytes[3] != 0)
+        {
+            return IntPtr.Zero;
+        }
+
+        int count = BitConverter.ToUInt16(icoBytes, 4);
+        if (count <= 0 || icoBytes.Length < 6 + count * 16)
+        {
+            return IntPtr.Zero;
+        }
+
+        // Synthesize a RT_GROUP_ICON directory (14-byte GRPICONDIRENTRY instead of 16-byte file ICONDIRENTRY)
+        // or pick the closest frame directly.
+        var bestOffset = 0;
+        var bestSize = 0;
+        var bestScore = int.MaxValue;
+
+        for (var i = 0; i < count; i++)
+        {
+            var entryPos = 6 + i * 16;
+            var w = icoBytes[entryPos] == 0 ? 256 : icoBytes[entryPos];
+            var h = icoBytes[entryPos + 1] == 0 ? 256 : icoBytes[entryPos + 1];
+            var bytesInRes = BitConverter.ToInt32(icoBytes, entryPos + 8);
+            var imageOffset = BitConverter.ToInt32(icoBytes, entryPos + 12);
+
+            if (bytesInRes <= 0 || imageOffset < 0 || imageOffset + bytesInRes > icoBytes.Length)
+            {
+                continue;
+            }
+
+            var diff = Math.Abs(w - desiredPixels) + Math.Abs(h - desiredPixels);
+            // Prefer frames >= desiredPixels over upscaling tiny frames.
+            var penalty = w < desiredPixels ? 500 : 0;
+            var score = diff + penalty;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                bestOffset = imageOffset;
+                bestSize = bytesInRes;
+            }
+        }
+
+        if (bestSize <= 0)
+        {
+            return IntPtr.Zero;
+        }
+
+        var pinned = GCHandle.Alloc(icoBytes, GCHandleType.Pinned);
+        try
+        {
+            var framePtr = IntPtr.Add(pinned.AddrOfPinnedObject(), bestOffset);
+            return CreateIconFromResourceEx(
+                framePtr,
+                (uint)bestSize,
+                fIcon: true,
+                dwVer: 0x00030000,
+                cxDesired: desiredPixels,
+                cyDesired: desiredPixels,
+                flags: LrDefaultColor);
+        }
+        finally
+        {
+            pinned.Free();
+        }
+    }
+
+    private static string Truncate(string value, int maxLength)
+    {
+        if (string.IsNullOrEmpty(value) || value.Length <= maxLength)
+        {
+            return value ?? string.Empty;
+        }
+
+        return maxLength > 3 ? value[..(maxLength - 3)] + "..." : value[..maxLength];
     }
 
     public void Dispose()
     {
-        _notifyIcon.Visible = false;
-        _notifyIcon.Dispose();
-        _menu.Dispose();
-        _menuFont.Dispose();
-        _headerFont.Dispose();
-    }
-
-    private enum TrayItemTag
-    {
-        Header
-    }
-
-    private sealed record TrayAccountTag(bool IsLive, bool IsActive, bool IsLastUsed);
-
-    private static class HextechPalette
-    {
-        public static readonly Drawing.Color BgPopup = Drawing.Color.FromArgb(17, 23, 34);
-        public static readonly Drawing.Color BgHover = Drawing.Color.FromArgb(31, 41, 59);
-        public static readonly Drawing.Color BgActiveRow = Drawing.Color.FromArgb(29, 25, 17);
-        public static readonly Drawing.Color BgLiveRow = Drawing.Color.FromArgb(16, 36, 26);
-        public static readonly Drawing.Color BorderMenu = Drawing.Color.FromArgb(51, 65, 90);
-        public static readonly Drawing.Color BorderGold = Drawing.Color.FromArgb(145, 118, 66);
-        public static readonly Drawing.Color Separator = Drawing.Color.FromArgb(35, 44, 61);
-        public static readonly Drawing.Color Gold = Drawing.Color.FromArgb(200, 170, 110);
-        public static readonly Drawing.Color GoldHover = Drawing.Color.FromArgb(219, 192, 134);
-        public static readonly Drawing.Color LiveGreen = Drawing.Color.FromArgb(46, 160, 67);
-        public static readonly Drawing.Color LiveBright = Drawing.Color.FromArgb(74, 222, 128);
-        public static readonly Drawing.Color TextPrimary = Drawing.Color.FromArgb(240, 230, 210);
-        public static readonly Drawing.Color TextSecondary = Drawing.Color.FromArgb(160, 155, 140);
-        public static readonly Drawing.Color TextMuted = Drawing.Color.FromArgb(105, 115, 134);
-    }
-
-    private sealed class HextechColorTable : WinForms.ProfessionalColorTable
-    {
-        public override Drawing.Color ToolStripDropDownBackground => HextechPalette.BgPopup;
-        public override Drawing.Color MenuBorder => HextechPalette.BorderMenu;
-        public override Drawing.Color MenuItemBorder => HextechPalette.BorderGold;
-        public override Drawing.Color MenuItemSelected => HextechPalette.BgHover;
-        public override Drawing.Color MenuItemSelectedGradientBegin => HextechPalette.BgHover;
-        public override Drawing.Color MenuItemSelectedGradientEnd => HextechPalette.BgHover;
-        public override Drawing.Color MenuStripGradientBegin => HextechPalette.BgPopup;
-        public override Drawing.Color MenuStripGradientEnd => HextechPalette.BgPopup;
-        public override Drawing.Color ImageMarginGradientBegin => HextechPalette.BgPopup;
-        public override Drawing.Color ImageMarginGradientMiddle => HextechPalette.BgPopup;
-        public override Drawing.Color ImageMarginGradientEnd => HextechPalette.BgPopup;
-        public override Drawing.Color SeparatorDark => HextechPalette.Separator;
-        public override Drawing.Color SeparatorLight => HextechPalette.Separator;
-        public override Drawing.Color CheckBackground => HextechPalette.BgActiveRow;
-        public override Drawing.Color CheckSelectedBackground => HextechPalette.BgActiveRow;
-        public override Drawing.Color CheckPressedBackground => HextechPalette.BgActiveRow;
-    }
-
-    private sealed class HextechMenuRenderer : WinForms.ToolStripProfessionalRenderer
-    {
-        public HextechMenuRenderer()
-            : base(new HextechColorTable())
+        if (_disposed)
         {
-            RoundedEdges = true;
+            return;
         }
 
-        protected override void OnRenderToolStripBackground(WinForms.ToolStripRenderEventArgs e)
+        _disposed = true;
+        _localization.LanguageChanged -= OnLanguageChanged;
+        _contextMenu.IsOpen = false;
+
+        if (_iconAdded)
         {
-            using var brush = new Drawing.SolidBrush(HextechPalette.BgPopup);
-            e.Graphics.FillRectangle(brush, e.AffectedBounds);
+            var data = CreateBaseIconData();
+            _ = Shell_NotifyIconW(NimDelete, ref data);
+            _iconAdded = false;
         }
 
-        protected override void OnRenderToolStripBorder(WinForms.ToolStripRenderEventArgs e)
+        _messageSink.RemoveHook(WndProc);
+        _messageSink.Dispose();
+
+        if (_ownsIcon && _hIcon != IntPtr.Zero)
         {
-            var rect = new Drawing.Rectangle(0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
-            using var pen = new Drawing.Pen(HextechPalette.BorderMenu, 1f);
-            e.Graphics.DrawRectangle(pen, rect);
-        }
-
-        protected override void OnRenderImageMargin(WinForms.ToolStripRenderEventArgs e)
-        {
-            using var brush = new Drawing.SolidBrush(HextechPalette.BgPopup);
-            e.Graphics.FillRectangle(brush, e.AffectedBounds);
-        }
-
-        protected override void OnRenderSeparator(WinForms.ToolStripSeparatorRenderEventArgs e)
-        {
-            var y = e.Item.Height / 2;
-            using var pen = new Drawing.Pen(HextechPalette.Separator, 1f);
-            e.Graphics.DrawLine(pen, 10, y, e.Item.Width - 10, y);
-        }
-
-        protected override void OnRenderMenuItemBackground(WinForms.ToolStripItemRenderEventArgs e)
-        {
-            var rect = new Drawing.Rectangle(4, 1, Math.Max(1, e.Item.Width - 8), Math.Max(1, e.Item.Height - 2));
-
-            if (e.Item.Enabled && e.Item.Selected)
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var fill = new Drawing.SolidBrush(HextechPalette.BgHover);
-                using var border = new Drawing.Pen(HextechPalette.BorderGold, 1f);
-                FillRoundedRect(e.Graphics, fill, border, rect, 4);
-                return;
-            }
-
-            if (e.Item.Tag is TrayAccountTag { IsLive: true })
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var fill = new Drawing.SolidBrush(HextechPalette.BgLiveRow);
-                using var border = new Drawing.Pen(Drawing.Color.FromArgb(42, 92, 62), 1f);
-                FillRoundedRect(e.Graphics, fill, border, rect, 4);
-                return;
-            }
-
-            if (e.Item.Tag is TrayAccountTag { IsActive: true })
-            {
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using var fill = new Drawing.SolidBrush(HextechPalette.BgActiveRow);
-                using var border = new Drawing.Pen(Drawing.Color.FromArgb(74, 62, 37), 1f);
-                FillRoundedRect(e.Graphics, fill, border, rect, 4);
-                return;
-            }
-
-            using var bg = new Drawing.SolidBrush(HextechPalette.BgPopup);
-            e.Graphics.FillRectangle(bg, e.Item.Bounds with { X = 0, Y = 0 });
-        }
-
-        protected override void OnRenderItemCheck(WinForms.ToolStripItemImageRenderEventArgs e)
-        {
-            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            var cx = e.ImageRectangle.Left + e.ImageRectangle.Width / 2f;
-            var cy = e.ImageRectangle.Top + e.ImageRectangle.Height / 2f;
-
-            if (e.Item.Tag is TrayAccountTag { IsLive: true })
-            {
-                using var halo = new Drawing.SolidBrush(Drawing.Color.FromArgb(65, HextechPalette.LiveBright));
-                using var dot = new Drawing.SolidBrush(HextechPalette.LiveBright);
-                e.Graphics.FillEllipse(halo, cx - 6f, cy - 6f, 12f, 12f);
-                e.Graphics.FillEllipse(dot, cx - 3.5f, cy - 3.5f, 7f, 7f);
-                return;
-            }
-
-            if (e.Item.Tag is TrayAccountTag { IsActive: true })
-            {
-                using var dot = new Drawing.SolidBrush(HextechPalette.Gold);
-                e.Graphics.FillEllipse(dot, cx - 4f, cy - 4f, 8f, 8f);
-                return;
-            }
-
-            using var lastDot = new Drawing.Pen(HextechPalette.TextSecondary, 1.5f);
-            e.Graphics.DrawEllipse(lastDot, cx - 3.5f, cy - 3.5f, 7f, 7f);
-        }
-
-        protected override void OnRenderItemText(WinForms.ToolStripItemTextRenderEventArgs e)
-        {
-            if (e.Item.Tag is TrayItemTag.Header)
-            {
-                e.TextColor = HextechPalette.Gold;
-            }
-            else if (!e.Item.Enabled)
-            {
-                e.TextColor = HextechPalette.TextMuted;
-            }
-            else if (e.Item.Selected)
-            {
-                e.TextColor = HextechPalette.GoldHover;
-            }
-            else if (e.Item.Tag is TrayAccountTag { IsLive: true })
-            {
-                e.TextColor = HextechPalette.LiveBright;
-            }
-            else if (e.Item.Tag is TrayAccountTag { IsActive: true })
-            {
-                e.TextColor = HextechPalette.GoldHover;
-            }
-            else
-            {
-                e.TextColor = HextechPalette.TextPrimary;
-            }
-
-            base.OnRenderItemText(e);
-        }
-
-        private static void FillRoundedRect(
-            Drawing.Graphics g,
-            Drawing.Brush fill,
-            Drawing.Pen border,
-            Drawing.Rectangle rect,
-            int radius)
-        {
-            using var path = new GraphicsPath();
-            var d = radius * 2;
-            path.AddArc(rect.X, rect.Y, d, d, 180, 90);
-            path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
-            path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
-            path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
-            path.CloseFigure();
-
-            g.FillPath(fill, path);
-            g.DrawPath(border, path);
+            _ = DestroyIcon(_hIcon);
         }
     }
 }

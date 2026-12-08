@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Threading;
 using RiftSwitch.Localization;
+using RiftSwitch.Services;
 using RiftSwitch.ViewModels;
 using WpfButton = System.Windows.Controls.Button;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
@@ -127,12 +128,7 @@ public partial class TrayQuickSwitchWindow : Window
 
     private void PositionBottomRight()
     {
-        var workArea = SystemParameters.WorkArea;
-        var width = ActualWidth > 0 ? ActualWidth : Width;
-        var height = ActualHeight > 0 ? ActualHeight : Height;
-
-        Left = Math.Max(workArea.Left + 4, workArea.Right - width - 4);
-        Top = Math.Max(workArea.Top + 4, workArea.Bottom - height - 4);
+        Win32InputHelper.PositionPopoverNearTrayMonitor(this);
     }
 
     protected override void OnDeactivated(EventArgs e)

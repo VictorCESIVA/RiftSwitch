@@ -67,8 +67,47 @@ public sealed class AccountStoreTests : IDisposable
         Assert.Equal(0, remaining[0].SortOrder);
     }
 
+    [Fact]
+    public async Task LoadAsync_CorruptAccountsJson_RecoversFromBackupAndArchivesCorruptFile()
+    {
+        var paths = new AppPaths(_tempDir);
+        var acc1 = new AccountRecord { Alias = "Main", Username = "u1", RiotId = "One#EUW" };
+        var acc2 = new AccountRecord { Alias = "Smurf", Username = "u2", RiotId = "Two#EUW" };
+
+        // First save writes accounts.json; second save creates accounts.json.bak from the valid previous file.
+        await _store.SaveAllAsync([acc1, acc2]);
+        acc2.Note = "Updated note";
+        await _store.SaveAllAsync([acc1, acc2]);
+        Assert.True(File.Exists(paths.AccountsBackupFilePath));
+
+        await File.WriteAllTextAsync(paths.AccountsFilePath, "{ truncated corrupt json");
+
+        var recovered = await _store.LoadAsync();
+        Assert.Equal(AccountLoadStatus.RecoveredFromBackup, _store.LastLoadStatus);
+        Assert.NotNull(_store.LastCorruptArchivePath);
+        Assert.True(File.Exists(_store.LastCorruptArchivePath));
+        Assert.Equal(2, recovered.Count);
+        Assert.Equal("Main", recovered[0].Alias);
+        Assert.Equal("Smurf", recovered[1].Alias);
+    }
+
+    [Fact]
+    public async Task LoadAsync_CorruptAccountsJsonWithoutBackup_ResetsCleanlyWithoutThrowing()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath, "{ broken json without backup");
+
+        var loaded = await _store.LoadAsync();
+        Assert.Empty(loaded);
+        Assert.Equal(AccountLoadStatus.ResetCorruptFile, _store.LastLoadStatus);
+        Assert.NotNull(_store.LastCorruptArchivePath);
+        Assert.True(File.Exists(_store.LastCorruptArchivePath));
+    }
+
     public void Dispose()
     {
+        _store.Dispose();
         if (Directory.Exists(_tempDir))
         {
             Directory.Delete(_tempDir, recursive: true);

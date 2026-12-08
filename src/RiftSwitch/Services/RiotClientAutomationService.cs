@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation;
+using RiftSwitch.Storage;
 
 namespace RiftSwitch.Services;
 
@@ -16,6 +17,7 @@ public enum LoginOutcome
     InvalidCredentials,
     RiotPathMissing,
     ElevatedPermissionError,
+    FocusLost,
     Timeout,
     Cancelled,
     Error
@@ -52,6 +54,15 @@ internal sealed record EditFieldCandidate(
 /// </summary>
 public sealed class RiotClientAutomationService
 {
+    private sealed class FocusLostDuringInputException : Exception;
+
+    private readonly AppPaths _paths;
+
+    public RiotClientAutomationService(AppPaths? paths = null)
+    {
+        _paths = paths ?? new AppPaths();
+    }
+
     internal static readonly string[] RiotClientUiProcesses =
     [
         "Riot Client",
@@ -115,7 +126,7 @@ public sealed class RiotClientAutomationService
     ];
 
     public bool IsGameMatchRunning() =>
-        IsAnyProcessRunning("League of Legends");
+        Win32InputHelper.IsAnyProcessRunning("League of Legends");
 
     public async Task<LoginResult> SwitchAndLaunchLeagueAsync(
         string riotClientServicesPath,
@@ -187,6 +198,11 @@ public sealed class RiotClientAutomationService
             var outcome = await MonitorPostSubmitAsync(hwnd, TimeSpan.FromSeconds(25), cancellationToken);
             WriteDiagLog($"Post-submit outcome: {outcome.Outcome} ({outcome.Detail ?? "ok"}).");
             return outcome;
+        }
+        catch (FocusLostDuringInputException)
+        {
+            WriteDiagLog("Aborted credential typing: Riot Client window lost foreground focus.");
+            return new LoginResult(LoginOutcome.FocusLost);
         }
         catch (OperationCanceledException)
         {
@@ -327,8 +343,8 @@ public sealed class RiotClientAutomationService
 
             using var handler = new HttpClientHandler
             {
-                ServerCertificateCustomValidationCallback = (req, _, _, _) =>
-                    req.RequestUri is { IsLoopback: true }
+                ServerCertificateCustomValidationCallback = (req, cert, _, _) =>
+                    Win32InputHelper.IsTrustedRiotLoopbackCertificate(req.RequestUri, cert)
             };
             using var client = new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(3) };
             var auth = Convert.ToBase64String(Encoding.ASCII.GetBytes($"riot:{password}"));
@@ -368,7 +384,7 @@ public sealed class RiotClientAutomationService
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (!IsAnyProcessRunning(ProcessesToClose))
+            if (!Win32InputHelper.IsAnyProcessRunning(ProcessesToClose))
             {
                 break;
             }
@@ -457,7 +473,7 @@ public sealed class RiotClientAutomationService
         bool ElevationBlocked,
         bool LeagueAlreadyStarted);
 
-    private static async Task<LoginFieldsResult> WaitForLoginFieldsAsync(
+    private async Task<LoginFieldsResult> WaitForLoginFieldsAsync(
         IntPtr hwnd,
         TimeSpan timeout,
         CancellationToken cancellationToken)
@@ -639,11 +655,7 @@ public sealed class RiotClientAutomationService
             }
         }
 
-        Win32InputHelper.SendKeyComboCtrlA();
-        await Task.Delay(50, cancellationToken);
-        Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
-        await Task.Delay(50, cancellationToken);
-        Win32InputHelper.SendUnicodeText(username);
+        await EnsureForegroundAndTypeFieldAsync(hwnd, usernameBox, username, cancellationToken);
         await Task.Delay(140, cancellationToken);
 
         // Re-resolve password input in case React re-rendered the DOM after typing username.
@@ -653,17 +665,47 @@ public sealed class RiotClientAutomationService
             passwordBox = freshPassBox;
         }
 
-        await FocusElementWithRetryAsync(hwnd, passwordBox, cancellationToken);
-        Win32InputHelper.SendKeyComboCtrlA();
-        await Task.Delay(50, cancellationToken);
-        Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
-        await Task.Delay(50, cancellationToken);
-        Win32InputHelper.SendUnicodeText(password);
+        await EnsureForegroundAndTypeFieldAsync(hwnd, passwordBox, password, cancellationToken);
         await Task.Delay(200, cancellationToken);
 
         if (!TryClickSubmitButton(hwnd))
         {
+            EnsureTargetStillForegroundOrThrow(hwnd, Win32InputHelper.IsWindowOrChildForeground);
             Win32InputHelper.SendVirtualKey(Win32InputHelper.VkReturn);
+        }
+    }
+
+    private static async Task EnsureForegroundAndTypeFieldAsync(
+        IntPtr hwnd,
+        AutomationElement fieldElement,
+        string secretOrText,
+        CancellationToken cancellationToken)
+    {
+        await FocusElementWithRetryAsync(hwnd, fieldElement, cancellationToken);
+
+        if (!Win32InputHelper.IsWindowOrChildForeground(hwnd))
+        {
+            await FocusElementWithRetryAsync(hwnd, fieldElement, cancellationToken);
+        }
+
+        EnsureTargetStillForegroundOrThrow(hwnd, Win32InputHelper.IsWindowOrChildForeground);
+        Win32InputHelper.SendKeyComboCtrlA();
+        await Task.Delay(50, cancellationToken);
+
+        EnsureTargetStillForegroundOrThrow(hwnd, Win32InputHelper.IsWindowOrChildForeground);
+        Win32InputHelper.SendVirtualKey(Win32InputHelper.VkBack);
+        await Task.Delay(50, cancellationToken);
+
+        // Synchronous check on the exact line before SendUnicodeText: zero async gap where focus can be stolen.
+        EnsureTargetStillForegroundOrThrow(hwnd, Win32InputHelper.IsWindowOrChildForeground);
+        Win32InputHelper.SendUnicodeText(secretOrText);
+    }
+
+    internal static void EnsureTargetStillForegroundOrThrow(IntPtr hwnd, Func<IntPtr, bool> isForegroundPredicate)
+    {
+        if (!isForegroundPredicate(hwnd))
+        {
+            throw new FocusLostDuringInputException();
         }
     }
 
@@ -824,7 +866,7 @@ public sealed class RiotClientAutomationService
                 return new LoginResult(LoginOutcome.Success);
             }
 
-            if (!IsAnyProcessRunning(RiotClientUiProcesses))
+            if (!Win32InputHelper.IsAnyProcessRunning(RiotClientUiProcesses))
             {
                 riotUiClosedSince ??= DateTime.UtcNow;
                 if (DateTime.UtcNow - riotUiClosedSince.Value >= TimeSpan.FromSeconds(3))
@@ -942,34 +984,11 @@ public sealed class RiotClientAutomationService
         needles.Any(n => haystack.Contains(n, StringComparison.Ordinal));
 
     private static bool IsLeagueClientRunning() =>
-        IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
+        Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
 
-    private static bool IsAnyProcessRunning(params string[] names)
-    {
-        foreach (var name in names)
-        {
-            var procs = Process.GetProcessesByName(name);
-            var any = procs.Length > 0;
-            foreach (var p in procs)
-            {
-                p.Dispose();
-            }
+    private string GetDiagLogPath() => _paths.DiagnosticLogPath;
 
-            if (any)
-            {
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static string GetDiagLogPath() => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "RiftSwitch",
-        "last-login.log");
-
-    private static void InitDiagLog()
+    private void InitDiagLog()
     {
         try
         {
@@ -983,7 +1002,7 @@ public sealed class RiotClientAutomationService
         }
     }
 
-    private static void WriteDiagLog(string message)
+    private void WriteDiagLog(string message)
     {
         try
         {

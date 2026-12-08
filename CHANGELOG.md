@@ -2,6 +2,24 @@
 
 Toutes les modifications notables de **RiftSwitch** sont documentées dans ce fichier.
 
+## [v1.3.1] - 2026-12-08
+
+### Sécurité & Fiabilité
+- **Protection anti-vol de focus (`SendInput`)** : vérification synchrone de la fenêtre active juste avant chaque saisie d'identifiant et de mot de passe, avec interruption immédiate (`FocusLost`) si une autre application prend le focus.
+- **Sauvegarde automatique & restauration sur corruption** : création automatique de `accounts.json.bak`, archivage sécurisé en cas de JSON endommagé, restauration transparente et journalisation globale des erreurs critiques (`crash.log`).
+- **Validation TLS locale & verrou de mise à jour** : vérification du certificat Riot (`rclient` / `riotgames`) sur les appels loopback LCU/Riot Client et verrou de concurrence sur le téléchargement des mises à jour.
+
+### Performances & Allègement (-62,5 %)
+- **Exécutable autonome réduit de 165 Mo à 62 Mo** : suppression complète de la dépendance `Windows Forms` / `System.Drawing` au profit d'un service barre système Win32 (`Shell_NotifyIconW`) + menu contextuel WPF natif, et activation de la compression single-file.
+- **Zéro écriture disque inutile en session League** : détection de delta sur le polling LCU (15s), réutilisation d'un `HttpClient` unique, mise en cache mémoire des icônes décodées et des pinceaux de rang, sauvegarde groupée lors du rafraîchissement global et virtualisation UI (`VirtualizingStackPanel`) des listes de comptes.
+
+### Intégration Windows & Améliorations UI/UX
+- **Support multi-écrans & haut DPI (`PerMonitorV2`)** : ajout d'un `app.manifest` PerMonitorV2, positionnement du Quick-Switch Popover sur le moniteur actif du curseur, fenêtres *Paramètres* et *Éditeur* scrollables à pied-de-page fixe sur petits écrans / 150 % DPI, reprise automatique de l'icône tray si `explorer.exe` redémarre et auto-réparation du chemin de démarrage Windows (`HKCU\Run`) si l'exécutable portable est déplacé.
+- **Quick-Switch disponible dans le lobby LoL & finitions visuelles** : ouverture autorisée tant qu'aucune partie (`League of Legends.exe`) n'est en cours, bouton `Reconnecter` distinct sur le compte `EN LIGNE` (sans doublon de badge `ACTIF`), sélecteur de dossier natif Windows 11, indicateurs de focus clavier dorés et séparation `%APPDATA%` (comptes/config) / `%LOCALAPPDATA%` (cache/updates/logs).
+
+### Corrections
+- Correction de la détection des pages anti-bot Cloudflare (`_cf_chl_opt` / `cf-turnstile`) sur le parseur public OP.GG et extension de la suite à 60 tests automatisés.
+
 ## [v1.3.0] - 2026-12-08
 
 ### Nouveautés

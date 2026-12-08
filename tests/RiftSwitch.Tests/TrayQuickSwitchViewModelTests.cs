@@ -23,14 +23,14 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
     }
 
     [Fact]
-    public void PopoverPolicy_BlocksOpenWhenLeagueRunning_AndAutoClosesWhenOpen()
+    public void PopoverPolicy_BlocksOpenOnlyWhenGameMatchRunning_AndAutoClosesWhenMatchStarts()
     {
-        Assert.True(TrayQuickSwitchViewModel.ShouldAllowOpen(isLeagueRunning: false));
-        Assert.False(TrayQuickSwitchViewModel.ShouldAllowOpen(isLeagueRunning: true));
+        Assert.True(TrayQuickSwitchViewModel.ShouldAllowOpen(isGameMatchRunning: false));
+        Assert.False(TrayQuickSwitchViewModel.ShouldAllowOpen(isGameMatchRunning: true));
 
-        Assert.True(TrayQuickSwitchViewModel.ShouldAutoClose(isPopoverOpen: true, isLeagueRunning: true));
-        Assert.False(TrayQuickSwitchViewModel.ShouldAutoClose(isPopoverOpen: false, isLeagueRunning: true));
-        Assert.False(TrayQuickSwitchViewModel.ShouldAutoClose(isPopoverOpen: true, isLeagueRunning: false));
+        Assert.True(TrayQuickSwitchViewModel.ShouldAutoClose(isPopoverOpen: true, isGameMatchRunning: true));
+        Assert.False(TrayQuickSwitchViewModel.ShouldAutoClose(isPopoverOpen: false, isGameMatchRunning: true));
+        Assert.False(TrayQuickSwitchViewModel.ShouldAutoClose(isPopoverOpen: true, isGameMatchRunning: false));
     }
 
     [Fact]
@@ -46,9 +46,9 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         using var riotApi = new RiotApiRankProvider();
         using var iconCache = new IconCacheService(_paths);
         var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-        var automation = new RiotClientAutomationService();
-        var lcu = new LcuClientService();
-        using var tray = new TrayIconService(localization);
+        var automation = new RiotClientAutomationService(_paths);
+        using var lcu = new LcuClientService();
+        var tray = NullTrayIconService.Instance;
 
         var now = DateTimeOffset.UtcNow;
         var activeAcc = new AccountRecord

@@ -70,8 +70,9 @@ public static partial class OpGgRankParser
     }
 
     private static bool IsBotChallenge(string html) =>
-        html.Contains("__cf_chl_opt", StringComparison.OrdinalIgnoreCase) ||
-        html.Contains("/cdn-cgi/challenge-platform/", StringComparison.OrdinalIgnoreCase);
+        html.Contains("_cf_chl_opt", StringComparison.OrdinalIgnoreCase) ||
+        html.Contains("/cdn-cgi/challenge-platform/", StringComparison.OrdinalIgnoreCase) ||
+        html.Contains("cf-turnstile", StringComparison.OrdinalIgnoreCase);
 
     private static void ExtractJsonLdData(string html, RankSnapshot snapshot, out string? description)
     {

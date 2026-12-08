@@ -6,9 +6,9 @@ using RiftSwitch.Models;
 namespace RiftSwitch.Storage;
 
 /// <summary>
-/// Persists user settings and manages Windows startup registration under HKCU.
+/// Persists user settings and manages self-healing Windows startup registration under HKCU.
 /// </summary>
-public sealed class SettingsStore
+public sealed class SettingsStore : IDisposable
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -66,6 +66,7 @@ public sealed class SettingsStore
             await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
             {
                 await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
+                await stream.FlushAsync(cancellationToken);
             }
 
             File.Move(tempPath, _paths.SettingsFilePath, overwrite: true);
@@ -76,17 +77,67 @@ public sealed class SettingsStore
         }
     }
 
-    public static void SetStartWithWindows(bool enabled)
+    public static string BuildStartupCommand(string executablePath) =>
+        $"\"{executablePath.Trim().Trim('"')}\" --minimized";
+
+    public static string? ExtractExecutablePathFromStartupCommand(string? commandLine)
+    {
+        if (string.IsNullOrWhiteSpace(commandLine))
+        {
+            return null;
+        }
+
+        var trimmed = commandLine.Trim();
+        if (trimmed.StartsWith('"'))
+        {
+            var closingQuote = trimmed.IndexOf('"', 1);
+            if (closingQuote > 1)
+            {
+                return trimmed[1..closingQuote].Trim();
+            }
+        }
+
+        var exeIndex = trimmed.IndexOf(".exe", StringComparison.OrdinalIgnoreCase);
+        return exeIndex > 0 ? trimmed[..(exeIndex + 4)].Trim() : trimmed;
+    }
+
+    public static bool IsStartupCommandMatchingExecutable(string? registeredCommand, string? expectedExecutablePath)
+    {
+        var registeredExe = ExtractExecutablePathFromStartupCommand(registeredCommand);
+        if (string.IsNullOrWhiteSpace(registeredExe))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedExecutablePath))
+        {
+            try
+            {
+                return string.Equals(
+                    Path.GetFullPath(registeredExe),
+                    Path.GetFullPath(expectedExecutablePath),
+                    StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        return File.Exists(registeredExe);
+    }
+
+    public static void SetStartWithWindows(bool enabled, string? executablePath = null)
     {
         using var key = Registry.CurrentUser.OpenSubKey(RunRegistryKeyPath, writable: true)
             ?? Registry.CurrentUser.CreateSubKey(RunRegistryKeyPath, writable: true);
 
         if (enabled)
         {
-            var exePath = Environment.ProcessPath;
+            var exePath = string.IsNullOrWhiteSpace(executablePath) ? Environment.ProcessPath : executablePath;
             if (!string.IsNullOrWhiteSpace(exePath))
             {
-                key.SetValue(RunValueName, $"\"{exePath}\" --minimized");
+                key.SetValue(RunValueName, BuildStartupCommand(exePath));
             }
         }
         else
@@ -95,9 +146,50 @@ public sealed class SettingsStore
         }
     }
 
-    public static bool IsStartWithWindowsEnabled()
+    /// <summary>
+    /// Repairs the HKCU\Run entry if the user moved the portable executable since enabling Start with Windows.
+    /// </summary>
+    public static void SelfHealStartWithWindowsIfEnabled(bool enabledInSettings, string? currentExecutablePath = null)
     {
-        using var key = Registry.CurrentUser.OpenSubKey(RunRegistryKeyPath, writable: false);
-        return key?.GetValue(RunValueName) is string value && !string.IsNullOrWhiteSpace(value);
+        if (!enabledInSettings)
+        {
+            return;
+        }
+
+        var exePath = string.IsNullOrWhiteSpace(currentExecutablePath) ? Environment.ProcessPath : currentExecutablePath;
+        if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
+        {
+            return;
+        }
+
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunRegistryKeyPath, writable: false);
+            var existing = key?.GetValue(RunValueName) as string;
+            if (!IsStartupCommandMatchingExecutable(existing, exePath))
+            {
+                SetStartWithWindows(true, exePath);
+            }
+        }
+        catch
+        {
+            // Ignore registry access errors in restricted environments.
+        }
     }
+
+    public static bool IsStartWithWindowsEnabled(string? expectedExecutablePath = null)
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(RunRegistryKeyPath, writable: false);
+            var raw = key?.GetValue(RunValueName) as string;
+            return IsStartupCommandMatchingExecutable(raw, expectedExecutablePath);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public void Dispose() => _gate.Dispose();
 }

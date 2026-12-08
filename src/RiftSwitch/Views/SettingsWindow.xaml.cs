@@ -1,34 +1,31 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Media;
+using Microsoft.Win32;
+using RiftSwitch.Converters;
 using RiftSwitch.Models;
 using RiftSwitch.Services;
 using RiftSwitch.ViewModels;
-using WinForms = System.Windows.Forms;
-using WpfApplication = System.Windows.Application;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfBorder = System.Windows.Controls.Border;
-using WpfColor = System.Windows.Media.Color;
-using WpfColorConverter = System.Windows.Media.ColorConverter;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
-using WpfOpenFileDialog = Microsoft.Win32.OpenFileDialog;
 using WpfTextBlock = System.Windows.Controls.TextBlock;
 
 namespace RiftSwitch.Views;
 
 public partial class SettingsWindow : Window
 {
-    private static readonly WpfBrush ValidBgBrush = FreezeBrush("#122B1E");
-    private static readonly WpfBrush ValidBorderBrush = FreezeBrush("#2EA043");
-    private static readonly WpfBrush ValidDotBrush = FreezeBrush("#3FB950");
-    private static readonly WpfBrush ValidTextBrush = FreezeBrush("#6EE787");
+    private static readonly WpfBrush ValidBgBrush = FrozenBrushPalette.Freeze("#122B1E");
+    private static readonly WpfBrush ValidBorderBrush = FrozenBrushPalette.Freeze("#2EA043");
+    private static readonly WpfBrush ValidDotBrush = FrozenBrushPalette.Freeze("#3FB950");
+    private static readonly WpfBrush ValidTextBrush = FrozenBrushPalette.Freeze("#6EE787");
 
-    private static readonly WpfBrush InvalidBgBrush = FreezeBrush("#36161B");
-    private static readonly WpfBrush InvalidBorderBrush = FreezeBrush("#991B1B");
-    private static readonly WpfBrush InvalidDotBrush = FreezeBrush("#F87171");
-    private static readonly WpfBrush InvalidTextBrush = FreezeBrush("#FCA5A5");
+    private static readonly WpfBrush InvalidBgBrush = FrozenBrushPalette.Freeze("#36161B");
+    private static readonly WpfBrush InvalidBorderBrush = FrozenBrushPalette.Freeze("#991B1B");
+    private static readonly WpfBrush InvalidDotBrush = FrozenBrushPalette.Freeze("#F87171");
+    private static readonly WpfBrush InvalidTextBrush = FrozenBrushPalette.Freeze("#FCA5A5");
 
     private readonly SettingsViewModel _viewModel;
     private bool _initializing;
@@ -50,8 +47,18 @@ public partial class SettingsWindow : Window
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         UpdatePathStatusIndicators();
 
-        SourceInitialized += (_, _) => Win32InputHelper.EnableDarkTitleBar(this);
+        SourceInitialized += (_, _) =>
+        {
+            Win32InputHelper.EnableDarkTitleBar(this);
+            ClampMaxHeightToMonitor();
+        };
         Closed += (_, _) => _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+    }
+
+    private void ClampMaxHeightToMonitor()
+    {
+        var availableDipHeight = Win32InputHelper.GetMonitorWorkAreaHeightInDips(this);
+        MaxHeight = Math.Max(420, availableDipHeight - 32);
     }
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -70,28 +77,19 @@ public partial class SettingsWindow : Window
         var leaguePath = _viewModel.LeagueInstallPath?.Trim() ?? string.Empty;
         var leagueExists = !string.IsNullOrWhiteSpace(leaguePath) && Directory.Exists(leaguePath);
 
-        var isFrench = IsFrenchActive();
         ApplyPathIndicator(
             RiotPathStatusBadge,
             RiotPathStatusDot,
             RiotPathStatusText,
             riotExists,
-            isFrench ? "Trouvé" : "Found",
-            isFrench ? "Introuvable" : "Not found",
-            isFrench
-                ? (riotExists ? "RiotClientServices.exe trouvé à cet emplacement" : "RiotClientServices.exe introuvable à cet emplacement")
-                : (riotExists ? "RiotClientServices.exe found at this path" : "RiotClientServices.exe not found at this path"));
+            riotExists ? "TooltipRiotPathFound" : "TooltipRiotPathNotFound");
 
         ApplyPathIndicator(
             LeaguePathStatusBadge,
             LeaguePathStatusDot,
             LeaguePathStatusText,
             leagueExists,
-            isFrench ? "Trouvé" : "Found",
-            isFrench ? "Introuvable" : "Not found",
-            isFrench
-                ? (leagueExists ? "Dossier League of Legends existant" : "Dossier League of Legends introuvable")
-                : (leagueExists ? "League of Legends directory exists" : "League of Legends directory not found"));
+            leagueExists ? "TooltipLeaguePathFound" : "TooltipLeaguePathNotFound");
     }
 
     private static void ApplyPathIndicator(
@@ -99,34 +97,14 @@ public partial class SettingsWindow : Window
         WpfEllipse dot,
         WpfTextBlock label,
         bool isValid,
-        string validText,
-        string invalidText,
-        string tooltip)
+        string tooltipResourceKey)
     {
         badge.Background = isValid ? ValidBgBrush : InvalidBgBrush;
         badge.BorderBrush = isValid ? ValidBorderBrush : InvalidBorderBrush;
         dot.Fill = isValid ? ValidDotBrush : InvalidDotBrush;
         label.Foreground = isValid ? ValidTextBrush : InvalidTextBrush;
-        label.Text = isValid ? validText : invalidText;
-        badge.ToolTip = tooltip;
-    }
-
-    private static bool IsFrenchActive()
-    {
-        if (WpfApplication.Current?.TryFindResource("BtnCancel") is string cancel)
-        {
-            return string.Equals(cancel, "Annuler", StringComparison.OrdinalIgnoreCase);
-        }
-
-        return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName
-            .Equals("fr", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static WpfBrush FreezeBrush(string hex)
-    {
-        var brush = new SolidColorBrush((WpfColor)WpfColorConverter.ConvertFromString(hex));
-        brush.Freeze();
-        return brush;
+        label.SetResourceReference(WpfTextBlock.TextProperty, isValid ? "BadgePathFound" : "BadgePathNotFound");
+        badge.SetResourceReference(ToolTipProperty, tooltipResourceKey);
     }
 
     private void ApiKeyBox_OnPasswordChanged(object sender, RoutedEventArgs e)
@@ -142,6 +120,8 @@ public partial class SettingsWindow : Window
     private void ToggleApiKeyVisibility_Click(object sender, RoutedEventArgs e)
     {
         _showApiKey = !_showApiKey;
+        var tooltipKey = _showApiKey ? "BtnHidePassword" : "BtnShowPassword";
+
         if (_showApiKey)
         {
             ApiKeyBox.Visibility = Visibility.Collapsed;
@@ -150,7 +130,8 @@ public partial class SettingsWindow : Window
             {
                 ToggleApiKeyIcon.Data = eyeOff;
             }
-            ToggleApiKeyButton.SetResourceReference(ToolTipProperty, "BtnHidePassword");
+            ToggleApiKeyButton.SetResourceReference(ToolTipProperty, tooltipKey);
+            ToggleApiKeyButton.SetResourceReference(AutomationProperties.NameProperty, tooltipKey);
             ApiKeyPlainBox.Focus();
             ApiKeyPlainBox.CaretIndex = ApiKeyPlainBox.Text.Length;
         }
@@ -166,14 +147,15 @@ public partial class SettingsWindow : Window
             {
                 ToggleApiKeyIcon.Data = eye;
             }
-            ToggleApiKeyButton.SetResourceReference(ToolTipProperty, "BtnShowPassword");
+            ToggleApiKeyButton.SetResourceReference(ToolTipProperty, tooltipKey);
+            ToggleApiKeyButton.SetResourceReference(AutomationProperties.NameProperty, tooltipKey);
             ApiKeyBox.Focus();
         }
     }
 
     private void BrowseRiotClient_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new WpfOpenFileDialog
+        var dlg = new OpenFileDialog
         {
             Filter = "RiotClientServices.exe|RiotClientServices.exe|Executable (*.exe)|*.exe",
             FileName = "RiotClientServices.exe"
@@ -187,15 +169,20 @@ public partial class SettingsWindow : Window
 
     private void BrowseLeagueDir_Click(object sender, RoutedEventArgs e)
     {
-        using var dlg = new WinForms.FolderBrowserDialog
+        var dlg = new OpenFolderDialog
         {
-            ShowNewFolderButton = false,
-            SelectedPath = _viewModel.LeagueInstallPath
+            Multiselect = false
         };
 
-        if (dlg.ShowDialog() == WinForms.DialogResult.OK)
+        if (!string.IsNullOrWhiteSpace(_viewModel.LeagueInstallPath) &&
+            Directory.Exists(_viewModel.LeagueInstallPath))
         {
-            _viewModel.LeagueInstallPath = dlg.SelectedPath;
+            dlg.InitialDirectory = _viewModel.LeagueInstallPath;
+        }
+
+        if (dlg.ShowDialog(this) == true)
+        {
+            _viewModel.LeagueInstallPath = dlg.FolderName;
         }
     }
 

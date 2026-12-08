@@ -1,3 +1,4 @@
+using System.IO;
 using RiftSwitch.Models;
 using RiftSwitch.Security;
 
@@ -67,6 +68,7 @@ public sealed class RankSyncService
         RankSnapshot? existing,
         CancellationToken cancellationToken = default)
     {
+        var previousIconId = existing?.ProfileIconId;
         var snapshot = existing?.Clone() ?? new RankSnapshot();
         snapshot.SoloQueue = lcu.SoloQueue ?? snapshot.SoloQueue ?? new QueueRank { Tier = "UNRANKED" };
         snapshot.FlexQueue = lcu.FlexQueue ?? snapshot.FlexQueue ?? new QueueRank { Tier = "UNRANKED" };
@@ -75,7 +77,12 @@ public sealed class RankSyncService
         snapshot.LastUpdatedUtc = DateTimeOffset.UtcNow;
         snapshot.Source = RankSource.Lcu;
 
-        if (snapshot.ProfileIconId.HasValue)
+        var needsIconFetch = snapshot.ProfileIconId.HasValue &&
+                             (previousIconId != snapshot.ProfileIconId ||
+                              string.IsNullOrWhiteSpace(snapshot.CachedIconPath) ||
+                              !File.Exists(snapshot.CachedIconPath));
+
+        if (needsIconFetch && snapshot.ProfileIconId.HasValue)
         {
             var iconUrl = await _riotApiProvider.BuildProfileIconUrlAsync(snapshot.ProfileIconId.Value, cancellationToken);
             if (!string.IsNullOrWhiteSpace(iconUrl))

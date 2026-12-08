@@ -18,7 +18,11 @@ public partial class AccountEditorWindow : Window
         _viewModel = viewModel;
         DataContext = viewModel;
 
-        SourceInitialized += (_, _) => Win32InputHelper.EnableDarkTitleBar(this);
+        SourceInitialized += (_, _) =>
+        {
+            Win32InputHelper.EnableDarkTitleBar(this);
+            MaxHeight = Math.Max(400, Win32InputHelper.GetMonitorWorkAreaHeightInDips(this) - 32);
+        };
         Loaded += (_, _) => AliasBox.Focus();
     }
 

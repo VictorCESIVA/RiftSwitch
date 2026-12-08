@@ -74,6 +74,7 @@ public sealed class AppUpdateService : IDisposable
     private readonly AppPaths _paths;
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
+    private readonly SemaphoreSlim _checkGate = new(1, 1);
 
     public AppUpdateService(AppPaths paths, HttpClient? httpClient = null)
     {
@@ -637,6 +638,21 @@ public sealed class AppUpdateService : IDisposable
         bool allowDownload = true,
         CancellationToken cancellationToken = default)
     {
+        await _checkGate.WaitAsync(cancellationToken);
+        try
+        {
+            return await CheckAndStageUpdateCoreAsync(allowDownload, cancellationToken);
+        }
+        finally
+        {
+            _checkGate.Release();
+        }
+    }
+
+    private async Task<UpdateCheckResult> CheckAndStageUpdateCoreAsync(
+        bool allowDownload,
+        CancellationToken cancellationToken)
+    {
         var current = GetCurrentVersion();
 
         ReleaseInfo? release;
@@ -909,5 +925,7 @@ public sealed class AppUpdateService : IDisposable
         {
             _httpClient.Dispose();
         }
+
+        _checkGate.Dispose();
     }
 }
