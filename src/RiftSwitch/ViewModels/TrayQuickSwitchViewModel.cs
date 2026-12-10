@@ -31,6 +31,8 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     public ObservableCollection<AccountItemViewModel> OtherAccounts { get; } = [];
 
     public bool HasAnyAccounts => _mainViewModel.AllAccounts.Count > 0;
+    public bool HasLeagueAccounts => _mainViewModel.HasLeagueAccounts;
+    public bool HasRankRefreshAccounts => _mainViewModel.HasRankRefreshAccounts;
     public bool HasSpotlightAccount => SpotlightAccount is not null;
     public bool HasOtherAccounts => OtherAccounts.Count > 0;
     public bool IsEmptyNoAccounts => !HasAnyAccounts;
@@ -66,8 +68,7 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     }
 
     /// <summary>
-    /// Allows opening the quick-switch popover whenever an active game match (League of Legends.exe) is not running,
-    /// including while the League lobby client (LeagueClientUx) is online.
+    /// Blocks the quick-switch popover while a game process is open. The League lobby can stay open.
     /// </summary>
     public static bool ShouldAllowOpen(bool isGameMatchRunning) => !isGameMatchRunning;
 
@@ -142,6 +143,8 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         }
 
         OnPropertyChanged(nameof(HasAnyAccounts));
+        OnPropertyChanged(nameof(HasLeagueAccounts));
+        OnPropertyChanged(nameof(HasRankRefreshAccounts));
         OnPropertyChanged(nameof(HasSpotlightAccount));
         OnPropertyChanged(nameof(HasOtherAccounts));
         OnPropertyChanged(nameof(IsEmptyNoAccounts));
@@ -240,6 +243,7 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
 
         return item.Alias.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.RiotId.Contains(query, StringComparison.OrdinalIgnoreCase)
+            || item.GameDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.RegionCode.Contains(query, StringComparison.OrdinalIgnoreCase)
             || item.Note.Contains(query, StringComparison.OrdinalIgnoreCase);
     }

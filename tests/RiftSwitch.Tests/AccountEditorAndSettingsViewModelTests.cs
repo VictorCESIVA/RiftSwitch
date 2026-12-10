@@ -158,6 +158,11 @@ public sealed class AccountEditorAndSettingsViewModelTests : IDisposable
         Assert.False(updated.AutoUpdateEnabled);
         Assert.True(protector.TryUnprotect(updated.ProtectedRiotApiKeyBase64, out var decryptedKey, out _));
         Assert.Equal("RGAPI-updated-key", decryptedKey);
+        using var store = new SettingsStore(_paths);
+        await store.SaveAsync(updated);
+        var saved = await store.LoadAsync();
+        Assert.True(protector.TryUnprotect(saved.ProtectedRiotApiKeyBase64, out var savedKey, out _));
+        Assert.Equal("RGAPI-updated-key", savedKey);
 
         // Clearing API key yields empty ciphertext
         vm.RiotApiKey = "   ";

@@ -100,6 +100,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool HasStatusBanner => StatusKind != StatusBannerKind.None && !string.IsNullOrWhiteSpace(StatusMessage);
     public bool HasUpdateBanner => !string.IsNullOrWhiteSpace(UpdateBannerMessage);
     public bool HasAnyAccounts => _allAccounts.Count > 0;
+    public bool HasLeagueAccounts => _allAccounts.Any(a => a.IsLeague);
+    public bool HasRankRefreshAccounts => _allAccounts.Any(a => a.CanRefreshRank);
     public bool IsEmptyNoAccounts => !HasAnyAccounts;
     public bool IsEmptyFiltered => HasAnyAccounts && FilteredAccounts.Count == 0;
     public bool HasSearchQuery => !string.IsNullOrEmpty(SearchQuery);
@@ -253,6 +255,11 @@ public sealed partial class MainViewModel : ObservableObject
             .Select(r => (Guid?)r.Id)
             .FirstOrDefault();
 
+        if (!records.Any(r => r.Id == _liveConnectedAccountId && r.Game == RiotGame.LeagueOfLegends))
+        {
+            _liveConnectedAccountId = null;
+        }
+
         _allAccounts.Clear();
         foreach (var rec in records)
         {
@@ -265,7 +272,10 @@ public sealed partial class MainViewModel : ObservableObject
         ApplyFilter();
         NotifyAccountsUpdated();
         OnPropertyChanged(nameof(HasAnyAccounts));
+        OnPropertyChanged(nameof(HasLeagueAccounts));
+        OnPropertyChanged(nameof(HasRankRefreshAccounts));
         OnPropertyChanged(nameof(IsEmptyNoAccounts));
+        RefreshAllCommand.NotifyCanExecuteChanged();
     }
 
     public async Task SaveAccountAsync(AccountRecord record)
@@ -274,7 +284,7 @@ public sealed partial class MainViewModel : ObservableObject
         await ReloadAccountsAsync();
 
         var item = _allAccounts.FirstOrDefault(a => a.Id == record.Id);
-        if (item is not null && LoLRegionMetadata.TrySplitRiotId(record.RiotId, out _, out _))
+        if (item is { CanRefreshRank: true } && LoLRegionMetadata.TrySplitRiotId(record.RiotId, out _, out _))
         {
             _ = RefreshOneAsync(item);
         }
@@ -345,7 +355,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             var proceed = ConfirmDialogAsync?.Invoke(
                 _localization.GetString("ConfirmInGameTitle"),
-                _localization.GetString("ConfirmInGameMessage")) ?? true;
+                _localization.GetString("ConfirmInGameMessage")) ?? false;
             if (!proceed)
             {
                 return;
@@ -361,6 +371,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsSwitching = true;
         _switchCts?.Dispose();
         _switchCts = new CancellationTokenSource();
+        var gameName = account.GameDisplayName;
 
         var progress = new Progress<SwitchStage>(stage =>
         {
@@ -370,15 +381,16 @@ public sealed partial class MainViewModel : ObservableObject
                 SwitchStage.LaunchingRiot => "StatusLaunchingRiot",
                 SwitchStage.WaitingForLoginFields => "StatusWaitingLoginFields",
                 SwitchStage.TypingCredentials => "StatusTypingCredentials",
-                SwitchStage.WaitingForLeague => "StatusWaitingLoL",
+                SwitchStage.WaitingForGame => "StatusWaitingGame",
                 _ => "StatusLaunchingRiot"
             };
-            SetStatus(StatusBannerKind.Info, _localization.GetString(msgKey));
+            SetStatus(StatusBannerKind.Info, _localization.GetString(msgKey, gameName));
         });
 
         try
         {
-            var result = await _automation.SwitchAndLaunchLeagueAsync(
+            var result = await _automation.SwitchAndLaunchGameAsync(
+                account.Record.Game,
                 Settings.RiotClientPath,
                 account.Record.Username,
                 password,
@@ -391,11 +403,20 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 case LoginOutcome.Success:
                     await MarkAccountUsedAsync(account.Id);
-                    SetStatus(StatusBannerKind.Success, _localization.GetString("StatusSuccess", account.Alias));
+                    SetStatus(StatusBannerKind.Success, _localization.GetString("StatusSuccess", account.Alias, gameName));
                     break;
                 case LoginOutcome.ManualVerificationRequired:
-                    await MarkAccountUsedAsync(account.Id);
+                    if (account.IsLeague)
+                    {
+                        await MarkAccountUsedAsync(account.Id);
+                    }
                     SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusManualVerification"));
+                    break;
+                case LoginOutcome.RiotClientActionRequired:
+                    SetStatus(StatusBannerKind.Info, _localization.GetString("StatusRiotClientActionRequired", gameName));
+                    break;
+                case LoginOutcome.GameStillRunning:
+                    SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusGameStillRunning"));
                     break;
                 case LoginOutcome.InvalidCredentials:
                     SetStatus(StatusBannerKind.Error, _localization.GetString("StatusInvalidCredentials"));
@@ -408,6 +429,9 @@ public sealed partial class MainViewModel : ObservableObject
                     break;
                 case LoginOutcome.FocusLost:
                     SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusFocusLost"));
+                    break;
+                case LoginOutcome.Timeout when !account.IsLeague:
+                    SetStatus(StatusBannerKind.Error, _localization.GetString("StatusGameLaunchTimeout", gameName));
                     break;
                 case LoginOutcome.Cancelled:
                     SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusCancelled"));
@@ -438,7 +462,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task RefreshOneAsync(AccountItemViewModel? account)
     {
-        if (account is null || account.IsRefreshing)
+        if (account is null || !account.CanRefreshRank || account.IsRefreshing)
         {
             return;
         }
@@ -453,6 +477,11 @@ public sealed partial class MainViewModel : ObservableObject
         try
         {
             var res = await _rankSync.SyncOnlineAsync(account.Record, Settings);
+            if (!_allAccounts.Contains(account))
+            {
+                return;
+            }
+
             if (res.Success && res.Snapshot is not null)
             {
                 account.Record.RankSnapshot = res.Snapshot;
@@ -467,7 +496,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
             else
             {
-                SetStatus(StatusBannerKind.Warning, res.ErrorMessage ?? "Rank sync failed.");
+                SetStatus(StatusBannerKind.Warning, GetRankError(res));
             }
         }
         finally
@@ -476,16 +505,16 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    [RelayCommand(CanExecute = nameof(HasRankRefreshAccounts))]
     private async Task RefreshAllAsync()
     {
-        if (IsRefreshingAll)
+        if (IsRefreshingAll || !HasRankRefreshAccounts)
         {
             return;
         }
 
         var targets = _allAccounts
-            .Where(a => LoLRegionMetadata.TrySplitRiotId(a.Record.RiotId, out _, out _))
+            .Where(a => a.CanRefreshRank && !a.IsRefreshing && LoLRegionMetadata.TrySplitRiotId(a.Record.RiotId, out _, out _))
             .ToList();
 
         if (targets.Count == 0)
@@ -503,19 +532,29 @@ public sealed partial class MainViewModel : ObservableObject
         {
             foreach (var item in targets)
             {
+                if (item.IsRefreshing || !_allAccounts.Contains(item))
+                {
+                    continue;
+                }
+
                 item.IsRefreshing = true;
                 try
                 {
                     var res = await _rankSync.SyncOnlineAsync(item.Record, Settings);
+                    if (!_allAccounts.Contains(item))
+                    {
+                        continue;
+                    }
+
                     if (res.Success && res.Snapshot is not null)
                     {
                         item.Record.RankSnapshot = res.Snapshot;
                         item.RefreshBindings();
                         updatedCount++;
                     }
-                    else if (!string.IsNullOrWhiteSpace(res.ErrorMessage))
+                    else
                     {
-                        warnings.Add($"{item.Alias}: {res.ErrorMessage}");
+                        warnings.Add($"{item.Alias} · {GetRankError(res)}");
                     }
                 }
                 finally
@@ -550,6 +589,10 @@ public sealed partial class MainViewModel : ObservableObject
             IsRefreshingAll = false;
         }
     }
+
+    private string GetRankError(RankFetchResult result) => result.ErrorResourceKey is { } key
+        ? _localization.GetString(key)
+        : result.ErrorMessage ?? _localization.GetString("StatusRankSyncFailed");
 
     [RelayCommand]
     private async Task MoveUpAsync(AccountItemViewModel? account)
@@ -663,7 +706,7 @@ public sealed partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void OpenOpGg(AccountItemViewModel? account)
     {
-        if (account is null)
+        if (account is null || !account.HasOpGgProfile || string.IsNullOrWhiteSpace(account.OpGgUrl))
         {
             return;
         }
@@ -771,7 +814,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var lcu = poll.Summoner;
-        if (lcu is null)
+        if (lcu is null || IsSwitching)
         {
             return;
         }
@@ -780,13 +823,13 @@ public sealed partial class MainViewModel : ObservableObject
         if (!string.IsNullOrWhiteSpace(lcu.RiotId))
         {
             target = _allAccounts.FirstOrDefault(a =>
-                string.Equals(a.Record.RiotId, lcu.RiotId, StringComparison.OrdinalIgnoreCase));
+                a.IsLeague && string.Equals(a.Record.RiotId, lcu.RiotId, StringComparison.OrdinalIgnoreCase));
         }
 
         if (target is null && Settings.ActiveAccountId.HasValue)
         {
             var active = _allAccounts.FirstOrDefault(a => a.Id == Settings.ActiveAccountId.Value);
-            if (active is not null && string.IsNullOrWhiteSpace(active.Record.RiotId))
+            if (active is { IsLeague: true } && string.IsNullOrWhiteSpace(active.Record.RiotId))
             {
                 target = active;
             }
@@ -816,14 +859,20 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        if (snapshotChanged || target.Record.RankSnapshot is null)
+        {
+            var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
+            if (IsSwitching || !_allAccounts.Contains(target))
+            {
+                return;
+            }
+
+            target.Record.RankSnapshot = snapshot;
+        }
+
         if (riotIdChanged)
         {
             target.Record.RiotId = lcu.RiotId!;
-        }
-
-        if (snapshotChanged || target.Record.RankSnapshot is null)
-        {
-            target.Record.RankSnapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
         }
 
         if (activeChanged || liveChanged || !target.Record.LastUsedUtc.HasValue)
@@ -918,6 +967,11 @@ public sealed partial class MainViewModel : ObservableObject
         var target = _allAccounts.FirstOrDefault(a => a.Id == accountId);
         if (target is not null)
         {
+            if (!target.IsLeague)
+            {
+                _liveConnectedAccountId = null;
+                UpdateLiveFlags(null);
+            }
             target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
             await _accountStore.UpsertAsync(target.Record);
         }
@@ -993,13 +1047,16 @@ public sealed partial class MainViewModel : ObservableObject
             item.Alias.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             item.RiotId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             item.Note.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+            item.GameDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
             item.RegionCode.Contains(query, StringComparison.OrdinalIgnoreCase));
 
         var sortMode = GetActiveSortMode();
         IEnumerable<AccountItemViewModel> sorted = sortMode switch
         {
             SortModeRank => matching
-                .OrderByDescending(a => a.SoloQueue?.RankScore ?? 0)
+                .OrderBy(a => a.Record.Game)
+                .ThenByDescending(a => a.ValorantRank?.TierId ?? a.SoloQueue?.RankScore ?? 0)
+                .ThenByDescending(a => a.ValorantRank?.Rating ?? 0)
                 .ThenByDescending(a => a.FlexQueue?.RankScore ?? 0)
                 .ThenBy(a => a.Alias, StringComparer.OrdinalIgnoreCase)
                 .ThenBy(a => a.Record.SortOrder),

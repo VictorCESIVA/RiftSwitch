@@ -2,6 +2,13 @@
 
 Toutes les modifications notables de **RiftSwitch** sont documentées dans ce fichier.
 
+## [v1.4.0] - 2026-12-10
+
+- Ajout de VALORANT au gestionnaire de comptes, à la recherche et au changement de compte depuis la fenêtre principale et la barre système. La connexion ouvre la page de VALORANT dans Riot Client.
+- Demande de confirmation avant de fermer VALORANT lors d’un changement de compte. Les comptes existants restent associés à League of Legends.
+- Synchronisation du rang compétitif, du niveau et de la carte joueur de VALORANT directement via la page publique OP.GG (sans clé API), avec lien direct vers le profil OP.GG. Les profils privés sur OP.GG affichent un message invitant à les rendre publics via Riot Sign On.
+- Interface WPF repensée pour les deux jeux, avec une palette neutre, des commandes plus simples et une présentation cohérente des comptes.
+
 ## [v1.3.1] - 2026-12-08
 
 ### Sécurité & Fiabilité

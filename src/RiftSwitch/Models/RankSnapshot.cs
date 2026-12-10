@@ -5,7 +5,9 @@ public enum RankSource
     None,
     OpGg,
     Lcu,
-    RiotApi
+    RiotApi,
+    // Kept so existing accounts.json snapshots with "HenrikDev" still deserialize under JsonStringEnumConverter.
+    HenrikDev
 }
 
 /// <summary>
@@ -15,6 +17,7 @@ public sealed class RankSnapshot
 {
     public QueueRank? SoloQueue { get; set; }
     public QueueRank? FlexQueue { get; set; }
+    public ValorantRank? ValorantRank { get; set; }
     public int? SummonerLevel { get; set; }
     public int? ProfileIconId { get; set; }
     public string? ProfileIconUrl { get; set; }
@@ -26,6 +29,7 @@ public sealed class RankSnapshot
     {
         SoloQueue = SoloQueue?.Clone(),
         FlexQueue = FlexQueue?.Clone(),
+        ValorantRank = ValorantRank,
         SummonerLevel = SummonerLevel,
         ProfileIconId = ProfileIconId,
         ProfileIconUrl = ProfileIconUrl,

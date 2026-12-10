@@ -19,16 +19,16 @@
             <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="8" />
-            <Setter Property="Padding" Value="13,10" />
-            <Setter Property="Margin" Value="0,0,0,9" />
+            <Setter Property="CornerRadius" Value="5" />
+            <Setter Property="Padding" Value="14,12" />
+            <Setter Property="Margin" Value="0,0,0,10" />
             <Setter Property="SnapsToDevicePixels" Value="True" />
         </Style>
 
         <Style x:Key="SettingsSectionHeaderStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="FontSize" Value="13" />
             <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{StaticResource GoldAccentBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
             <Setter Property="Margin" Value="0,0,0,8" />
         </Style>
     </Window.Resources>
@@ -41,26 +41,17 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- Header + Hextech Gold Accent Hairline -->
             <StackPanel Grid.Row="0">
                 <TextBlock Text="{DynamicResource SettingsTitle}"
-                           FontSize="18"
-                           FontWeight="Bold"
+                           FontSize="20"
+                           FontWeight="SemiBold"
                            Foreground="{StaticResource TextPrimaryBrush}" />
                 <TextBlock Text="{Binding AppVersion}"
                            Margin="0,2,0,10"
                            FontSize="11.5"
                            Foreground="{StaticResource TextSecondaryBrush}" />
 
-                <Rectangle Height="1.5" Margin="0,0,0,12" SnapsToDevicePixels="True">
-                    <Rectangle.Fill>
-                        <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                            <GradientStop Color="#C8AA6E" Offset="0" />
-                            <GradientStop Color="#59C8AA6E" Offset="0.55" />
-                            <GradientStop Color="#33232C3D" Offset="1" />
-                        </LinearGradientBrush>
-                    </Rectangle.Fill>
-                </Rectangle>
+                <Border Height="1" Margin="0,0,0,12" Background="{StaticResource BorderSubtleBrush}" />
             </StackPanel>
 
             <ScrollViewer Grid.Row="1"
@@ -311,7 +302,7 @@
                     </StackPanel>
 
                     <!-- Feedback Banner -->
-                    <Border Background="#101723"
+                    <Border Background="{StaticResource BgHeaderBrush}"
                             BorderBrush="{StaticResource BorderSubtleBrush}"
                             BorderThickness="1"
                             CornerRadius="6"
@@ -330,11 +321,11 @@
                                   Margin="0,0,8,0"
                                   Stretch="Uniform"
                                   VerticalAlignment="Center"
-                                  Fill="#38BDF8" />
+                                  Fill="{StaticResource AccentBrush}" />
                             <TextBlock Grid.Column="1"
                                        Text="{Binding FeedbackMessage}"
                                        FontSize="12"
-                                       Foreground="#93C5FD"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
                                        TextWrapping="Wrap"
                                        VerticalAlignment="Center" />
                         </Grid>

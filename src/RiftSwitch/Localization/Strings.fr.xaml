@@ -2,9 +2,9 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=mscorlib">
     <sys:String x:Key="AppTitle">RiftSwitch</sys:String>
-    <sys:String x:Key="AppSubtitle">Gestionnaire de comptes League of Legends</sys:String>
+    <sys:String x:Key="AppSubtitle">Comptes League of Legends et VALORANT</sys:String>
 
-    <sys:String x:Key="SearchPlaceholder">Rechercher par alias, Riot ID, tag ou région...</sys:String>
+    <sys:String x:Key="SearchPlaceholder">Rechercher par alias, Riot ID, jeu, tag ou région...</sys:String>
     <sys:String x:Key="BtnRefreshAll">Rafraîchir</sys:String>
     <sys:String x:Key="BtnSettings">Paramètres</sys:String>
     <sys:String x:Key="BtnAddAccount">Ajouter</sys:String>
@@ -24,8 +24,10 @@
     <sys:String x:Key="BadgeActive">ACTIF</sys:String>
     <sys:String x:Key="BadgeLastUsed">DERNIER</sys:String>
     <sys:String x:Key="LabelFlex">Flex</sys:String>
+    <sys:String x:Key="LabelCompetitive">Compétitif</sys:String>
     <sys:String x:Key="LabelUnranked">Non classé</sys:String>
     <sys:String x:Key="LabelNoRiotId">Riot ID non renseigné (rempli auto au lancement)</sys:String>
+    <sys:String x:Key="LabelNoRiotIdValorant">Riot ID non renseigné</sys:String>
     <sys:String x:Key="LabelLevelPrefix">Niv.</sys:String>
     <sys:String x:Key="LabelUpdatedNever">Non synchronisé</sys:String>
     <sys:String x:Key="LabelUpdatedJustNow">Mis à jour à l'instant</sys:String>
@@ -34,14 +36,17 @@
     <sys:String x:Key="LabelUpdatedDays">Mis à jour il y a {0} j</sys:String>
 
     <sys:String x:Key="EmptyTitle">Aucun compte enregistré</sys:String>
-    <sys:String x:Key="EmptySubtitle">Ajoutez vos comptes League of Legends pour vous connecter et switcher en un clic. Vos mots de passe restent chiffrés localement via Windows DPAPI.</sys:String>
+    <sys:String x:Key="EmptySubtitle">Ajoutez vos comptes League of Legends et VALORANT pour passer de l’un à l’autre. Vos mots de passe sont chiffrés localement avec Windows DPAPI.</sys:String>
     <sys:String x:Key="EmptyFilteredTitle">Aucun compte correspondant</sys:String>
     <sys:String x:Key="EmptyFilteredSubtitle">Essayez un autre mot-clé ou videz la barre de recherche.</sys:String>
 
     <sys:String x:Key="EditorAddTitle">Ajouter un compte</sys:String>
     <sys:String x:Key="EditorEditTitle">Modifier le compte</sys:String>
+    <sys:String x:Key="FieldGame">Jeu</sys:String>
+    <sys:String x:Key="GameLeagueOfLegends">League of Legends</sys:String>
+    <sys:String x:Key="GameValorant">VALORANT</sys:String>
     <sys:String x:Key="FieldAlias">Nom / étiquette du compte *</sys:String>
-    <sys:String x:Key="FieldAliasHint">ex. Main, Smurf Top, Compte Détente</sys:String>
+    <sys:String x:Key="FieldAliasHint">ex. Compte principal, Entraînement</sys:String>
     <sys:String x:Key="FieldUsername">Identifiant Riot *</sys:String>
     <sys:String x:Key="FieldUsernameHint">Identifiant utilisé pour vous connecter au Riot Client</sys:String>
     <sys:String x:Key="FieldPassword">Mot de passe *</sys:String>
@@ -49,10 +54,10 @@
     <sys:String x:Key="BtnShowPassword">Afficher</sys:String>
     <sys:String x:Key="BtnHidePassword">Masquer</sys:String>
     <sys:String x:Key="FieldRiotId">Riot ID (optionnel)</sys:String>
-    <sys:String x:Key="FieldRiotIdHint">Pseudo#TAG (nécessaire pour récupérer le rang en ligne)</sys:String>
+    <sys:String x:Key="FieldRiotIdHint">Pseudo#TAG</sys:String>
     <sys:String x:Key="FieldRegion">Région du serveur</sys:String>
     <sys:String x:Key="FieldNote">Note / tags (optionnel)</sys:String>
-    <sys:String x:Key="FieldNoteHint">ex. Jungle / Grind Émeraude</sys:String>
+    <sys:String x:Key="FieldNoteHint">ex. Rôle ou notes de session</sys:String>
     <sys:String x:Key="SecurityNoteDpapi">Les mots de passe sont chiffrés avec Windows DPAPI (utilisateur courant) dans %&#x2060;APPDATA&#x2060;%&#x2060;\&#x2060;RiftSwitch.</sys:String>
 
     <sys:String x:Key="ErrAliasRequired">Veuillez saisir un nom / alias pour ce compte.</sys:String>
@@ -72,7 +77,7 @@
     <sys:String x:Key="BtnBrowse">Parcourir...</sys:String>
     <sys:String x:Key="BtnAutoDetect">Auto-détecter</sys:String>
     <sys:String x:Key="SettingsRiotApiKey">Clé API Riot Games (optionnelle)</sys:String>
-    <sys:String x:Key="SettingsRiotApiKeyHint">Optionnel : si renseignée, l'API officielle Riot est utilisée avant OP.GG. Chiffrée via DPAPI.</sys:String>
+    <sys:String x:Key="SettingsRiotApiKeyHint">Pour les rangs de League of Legends, RiftSwitch interroge l’API Riot avant OP.GG si une clé est renseignée. La clé est chiffrée localement avec DPAPI.</sys:String>
     <sys:String x:Key="BtnClearCache">Vider le cache des icônes</sys:String>
     <sys:String x:Key="BtnCheckUpdates">Vérifier les mises à jour</sys:String>
     <sys:String x:Key="SettingsCacheCleared">Cache des icônes vidé.</sys:String>
@@ -99,15 +104,25 @@
 
     <sys:String x:Key="ConfirmDeleteTitle">Supprimer le compte</sys:String>
     <sys:String x:Key="ConfirmDeleteMessage">Supprimer « {0} » de RiftSwitch ? Cela le retire uniquement de l'outil local.</sys:String>
-    <sys:String x:Key="ConfirmInGameTitle">Partie League of Legends en cours</sys:String>
-    <sys:String x:Key="ConfirmInGameMessage">Une partie de League of Legends est actuellement en cours. Changer de compte va fermer le jeu et vous déconnecter. Continuer quand même ?</sys:String>
+    <sys:String x:Key="ConfirmInGameTitle">Jeu Riot ouvert</sys:String>
+    <sys:String x:Key="ConfirmInGameMessage">Changer de compte va fermer le jeu ouvert et vous déconnecter. Continuer ?</sys:String>
 
-    <sys:String x:Key="StatusClosingRiot">Fermeture de la session Riot / League en cours...</sys:String>
-    <sys:String x:Key="StatusLaunchingRiot">Lancement du Riot Client pour League of Legends...</sys:String>
+    <sys:String x:Key="StatusClosingRiot">Fermeture de la session Riot Client en cours...</sys:String>
+    <sys:String x:Key="StatusLaunchingRiot">Ouverture du Riot Client pour {0}...</sys:String>
     <sys:String x:Key="StatusWaitingLoginFields">En attente de l'écran de connexion Riot Client...</sys:String>
     <sys:String x:Key="StatusTypingCredentials">Saisie des identifiants dans le Riot Client...</sys:String>
-    <sys:String x:Key="StatusWaitingLoL">En attente du lancement de League of Legends...</sys:String>
-    <sys:String x:Key="StatusSuccess">Connecté à {0}. League of Legends démarre.</sys:String>
+    <sys:String x:Key="StatusWaitingGame">En attente du lancement de {0}...</sys:String>
+    <sys:String x:Key="StatusSuccess">{1} a démarré avec le compte {0}.</sys:String>
+    <sys:String x:Key="StatusRiotClientActionRequired">Ouvrez le Riot Client pour terminer la connexion et lancer {0}. Installez ou mettez à jour le jeu si le client le demande.</sys:String>
+    <sys:String x:Key="StatusGameLaunchTimeout">{0} n’a pas démarré dans le délai prévu. Vérifiez le Riot Client et réessayez.</sys:String>
+    <sys:String x:Key="StatusGameStillRunning">RiftSwitch n’a pas pu fermer le jeu. Fermez-le, puis réessayez de changer de compte.</sys:String>
+    <sys:String x:Key="StatusRankSyncFailed">La synchronisation du rang a échoué.</sys:String>
+    <sys:String x:Key="StatusValorantRankInvalidRiotId">Saisissez votre Riot ID au format Pseudo#TAG pour synchroniser ce rang.</sys:String>
+    <sys:String x:Key="StatusValorantRankPrivate">Ce profil VALORANT est privé sur OP.GG. Connectez-vous avec Riot sur OP.GG pour le rendre public.</sys:String>
+    <sys:String x:Key="StatusValorantRankNotFound">OP.GG n’a pas trouvé ce compte VALORANT. Vérifiez le Riot ID.</sys:String>
+    <sys:String x:Key="StatusValorantRankRateLimited">Limite de requêtes OP.GG atteinte. Réessayez plus tard.</sys:String>
+    <sys:String x:Key="StatusValorantRankUnavailable">OP.GG est temporairement indisponible. Réessayez plus tard.</sys:String>
+    <sys:String x:Key="StatusValorantRankInvalidResponse">OP.GG n’a renvoyé aucune donnée de rang VALORANT exploitable.</sys:String>
     <sys:String x:Key="StatusManualVerification">2FA ou CAPTCHA détecté dans le Riot Client. Veuillez valider la vérification manuellement dans la fenêtre Riot.</sys:String>
     <sys:String x:Key="StatusInvalidCredentials">Le Riot Client a refusé les identifiants ou la connexion n'a pas abouti. Vérifiez votre pseudo/mot de passe.</sys:String>
     <sys:String x:Key="StatusCancelled">Connexion annulée.</sys:String>
@@ -132,15 +147,15 @@
     <sys:String x:Key="TrayQuickSwitchReady">Prêt</sys:String>
     <sys:String x:Key="TrayQuickSwitchLastSession">Dernière session</sys:String>
     <sys:String x:Key="TrayQuickSwitchInSession">En session</sys:String>
-    <sys:String x:Key="TrayQuickSwitchSearchPlaceholder">Filtrer par alias, Riot ID ou région...</sys:String>
+    <sys:String x:Key="TrayQuickSwitchSearchPlaceholder">Filtrer par alias, Riot ID, jeu ou région...</sys:String>
     <sys:String x:Key="TrayQuickSwitchTooltipFilter">Filtrer les comptes</sys:String>
     <sys:String x:Key="TrayQuickSwitchEmptyCta">Ouvrez RiftSwitch pour ajouter votre premier compte.</sys:String>
-    <sys:String x:Key="TrayClientOnlineShort">Client : En ligne</sys:String>
-    <sys:String x:Key="TrayClientOfflineShort">Client : Hors ligne</sys:String>
+    <sys:String x:Key="TrayClientOnlineShort">League : En ligne</sys:String>
+    <sys:String x:Key="TrayClientOfflineShort">League : Hors ligne</sys:String>
 
     <sys:String x:Key="LabelSortBy">Trier :</sys:String>
     <sys:String x:Key="SortCustom">Ordre personnalisé</sys:String>
-    <sys:String x:Key="SortRank">Rang (plus élevé)</sys:String>
+    <sys:String x:Key="SortRank">Rang par jeu</sys:String>
     <sys:String x:Key="SortRecent">Récemment utilisé</sys:String>
     <sys:String x:Key="SortAlias">Alias (A–Z)</sys:String>
 
@@ -158,7 +173,7 @@
     <sys:String x:Key="BtnClearSearch">Effacer la recherche</sys:String>
     <sys:String x:Key="TooltipClearSearch">Effacer la recherche (Échap)</sys:String>
     <sys:String x:Key="TooltipSearchShortcut">Rechercher un compte (Ctrl+F)</sys:String>
-    <sys:String x:Key="TooltipRefreshAllShortcut">Rafraîchir tous les rangs (F5)</sys:String>
+    <sys:String x:Key="TooltipRefreshAllShortcut">Rafraîchir les rangs (F5)</sys:String>
     <sys:String x:Key="TooltipAddAccountShortcut">Ajouter un compte (Ctrl+N)</sys:String>
     <sys:String x:Key="TooltipSettingsShortcut">Paramètres (Ctrl+,)</sys:String>
     <sys:String x:Key="TooltipMoveDisabledSort">Passez le tri sur Ordre personnalisé pour réorganiser</sys:String>

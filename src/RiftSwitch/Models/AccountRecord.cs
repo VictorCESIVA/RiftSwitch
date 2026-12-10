@@ -10,6 +10,7 @@ public sealed class AccountRecord
     public string Username { get; set; } = string.Empty;
     public string ProtectedPasswordBase64 { get; set; } = string.Empty;
     public string RiotId { get; set; } = string.Empty;
+    public RiotGame Game { get; set; } = RiotGame.LeagueOfLegends;
     public LoLRegion Region { get; set; } = LoLRegion.EUW;
     public string Note { get; set; } = string.Empty;
     public int SortOrder { get; set; }
@@ -23,6 +24,7 @@ public sealed class AccountRecord
         Username = Username,
         ProtectedPasswordBase64 = ProtectedPasswordBase64,
         RiotId = RiotId,
+        Game = Game,
         Region = Region,
         Note = Note,
         SortOrder = SortOrder,

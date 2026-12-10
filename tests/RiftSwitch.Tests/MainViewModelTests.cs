@@ -229,15 +229,25 @@ public sealed class MainViewModelTests : IDisposable
                 CachedIconPath = cachedIcon
             }
         };
-        await accountStore.SaveAllAsync([mainAcc]);
-        await settingsStore.SaveAsync(new AppSettings { LeagueInstallPath = leagueDir });
+        var valorant = new AccountRecord
+        {
+            Alias = "Agent",
+            Username = "u1",
+            RiotId = mainAcc.RiotId,
+            Game = RiotGame.Valorant
+        };
+        await accountStore.SaveAllAsync([valorant, mainAcc]);
+        await settingsStore.SaveAsync(new AppSettings { LeagueInstallPath = leagueDir, ActiveAccountId = valorant.Id });
 
         var vm = new MainViewModel(accountStore, settingsStore, protector, automation, rankSync, lcu, localization, NullTrayIconService.Instance);
         await vm.InitializeAsync();
 
         Assert.True(vm.IsLeagueClientLive);
-        Assert.True(vm.AllAccounts[0].IsLiveConnected);
-        Assert.Equal(412, vm.AllAccounts[0].Record.RankSnapshot!.SummonerLevel);
+        Assert.False(vm.AllAccounts[0].IsLiveConnected);
+        Assert.Null(vm.AllAccounts[0].Record.RankSnapshot);
+        Assert.True(vm.AllAccounts[1].IsLiveConnected);
+        Assert.Equal(412, vm.AllAccounts[1].Record.RankSnapshot!.SummonerLevel);
+        Assert.Equal(mainAcc.Id, vm.Settings.ActiveAccountId);
 
         // Stamp accounts.json into the past, then poll again with identical LCU state: file must not be rewritten.
         var sentinelUtc = DateTime.UtcNow.AddMinutes(-10);
@@ -246,6 +256,88 @@ public sealed class MainViewModelTests : IDisposable
         await vm.SyncFromLcuSilentAsync();
 
         Assert.Equal(sentinelUtc, File.GetLastWriteTimeUtc(_paths.AccountsFilePath));
+
+        valorant.RiotId = string.Empty;
+        await accountStore.SaveAllAsync([valorant]);
+        vm.Settings.ActiveAccountId = valorant.Id;
+        await vm.ReloadAccountsAsync();
+        await vm.SyncFromLcuSilentAsync();
+
+        var valorantItem = Assert.Single(vm.AllAccounts);
+        Assert.Empty(valorantItem.Record.RiotId);
+        Assert.Null(valorantItem.Record.RankSnapshot);
+        Assert.False(valorantItem.IsLiveConnected);
+        Assert.False(vm.RefreshAllCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task RefreshAll_SyncsAndPersistsValorantAccountsWithRiotIdViaOpGg()
+    {
+        var protector = new DpapiSecretProtector();
+        using var accountStore = new AccountStore(_paths);
+        using var settingsStore = new SettingsStore(_paths);
+        using var handler = new ValorantOpGgHandler();
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider();
+        using var iconCache = new IconCacheService(_paths);
+        using var lcu = new LcuClientService();
+        var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
+        var vm = new MainViewModel(accountStore, settingsStore, protector, new RiotClientAutomationService(_paths),
+            rankSync, lcu, new LocalizationService(), NullTrayIconService.Instance)
+        {
+            Settings = new AppSettings
+            {
+                ProtectedRiotApiKeyBase64 = protector.Protect("riot-only-key")
+            }
+        };
+        var account = new AccountRecord
+        {
+            Alias = "Agent",
+            Game = RiotGame.Valorant,
+            RiotId = "Agent#TAG"
+        };
+        var withoutRiotId = new AccountRecord
+        {
+            Alias = "NoTag",
+            Game = RiotGame.Valorant,
+            RiotId = string.Empty
+        };
+
+        await accountStore.SaveAllAsync([account, withoutRiotId]);
+        await vm.ReloadAccountsAsync();
+        Assert.True(vm.RefreshAllCommand.CanExecute(null));
+        await vm.RefreshAllCommand.ExecuteAsync(null);
+
+        var accounts = await accountStore.LoadAsync();
+        Assert.Equal(1, handler.RequestCount);
+        Assert.Equal(new ValorantRank(18, "Diamond 1", null), accounts[0].RankSnapshot?.ValorantRank);
+        Assert.Equal(184, accounts[0].RankSnapshot?.SummonerLevel);
+        Assert.Equal(RankSource.OpGg, accounts[0].RankSnapshot?.Source);
+        Assert.Null(accounts[1].RankSnapshot);
+        Assert.Equal("Diamond 1", vm.AllAccounts[0].PrimaryRankText);
+        Assert.True(vm.AllAccounts[0].HasOpGgProfile);
+        Assert.Equal("https://op.gg/valorant/profile/Agent-TAG", vm.AllAccounts[0].OpGgUrl);
+        Assert.False(vm.AllAccounts[1].CanRefreshRank);
+    }
+
+    private sealed class ValorantOpGgHandler : HttpMessageHandler
+    {
+        public int RequestCount { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            RequestCount++;
+            Assert.Equal("https://op.gg/valorant/profile/Agent-TAG", request.RequestUri?.AbsoluteUri);
+            const string html = """
+                <html><body>
+                <script>self.__next_f.push([1,"{\"profile\":{\"gameName\":\"Agent\",\"tagLine\":\"TAG\",\"level\":184,\"playerCardId\":null,\"policy\":\"PUBLIC\",\"competitiveTier\":18}}"])</script>
+                </body></html>
+                """;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(html, Encoding.UTF8, "text/html")
+            });
+        }
     }
 
     private sealed class ConstantLcuHandler : HttpMessageHandler

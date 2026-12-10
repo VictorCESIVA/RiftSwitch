@@ -16,7 +16,7 @@ namespace RiftSwitch.Tests.Visual;
 public sealed class VisualCaptureTests
 {
     [VisualFact]
-    public void CaptureMainPopulatedFr_RendersFiveAccountsWithLiveActiveLastUsedAndWinRateBars()
+    public void CaptureMainPopulatedFr_RendersLeagueAndValorantAccounts()
     {
         var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "main-populated-fr.png");
         CaptureMainWindowScenario(
@@ -26,7 +26,7 @@ public sealed class VisualCaptureTests
             isClientLive: true,
             markFirstAccountLive: true,
             searchQuery: string.Empty,
-            sortMode: MainViewModel.SortModeRank,
+            sortMode: MainViewModel.SortModeCustom,
             statusKind: StatusBannerKind.None,
             statusMessage: string.Empty);
     }
@@ -74,7 +74,7 @@ public sealed class VisualCaptureTests
     public void CaptureAccountEditorEn_RendersCleanlyWithoutClipping()
     {
         var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "editor-en.png");
-        CaptureEditorScenario(outputPath, "en");
+        CaptureEditorScenario(outputPath, "en", RiotGame.Valorant);
     }
 
     [VisualFact]
@@ -119,7 +119,7 @@ public sealed class VisualCaptureTests
     public void CaptureTrayQuickSwitchFr_RendersSpotlightAndQuickSwitchAccounts()
     {
         var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "tray-quickswitch-fr.png");
-        CaptureTrayQuickSwitchScenario(outputPath, language: "fr", openSearch: false, searchQuery: string.Empty);
+        CaptureTrayQuickSwitchScenario(outputPath, language: "fr", openSearch: false, searchQuery: string.Empty, spotlightGame: RiotGame.Valorant);
     }
 
     [VisualFact]
@@ -253,7 +253,8 @@ public sealed class VisualCaptureTests
         string outputPath,
         string language,
         bool openSearch,
-        string searchQuery)
+        string searchQuery,
+        RiotGame spotlightGame = RiotGame.LeagueOfLegends)
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchTrayVisual_" + Guid.NewGuid().ToString("N"));
 
@@ -291,7 +292,7 @@ public sealed class VisualCaptureTests
                 await settingsStore.SaveAsync(new AppSettings
                 {
                     Language = language,
-                    ActiveAccountId = accounts[0].Id,
+                    ActiveAccountId = accounts.First(account => account.Game == spotlightGame).Id,
                     SortMode = MainViewModel.SortModeRank
                 });
 
@@ -317,7 +318,7 @@ public sealed class VisualCaptureTests
                 vm.SelectedSortOption = vm.SortOptions.FirstOrDefault(o => o.Key == MainViewModel.SortModeRank) ?? vm.SortOptions[0];
                 await vm.ReloadAccountsAsync();
 
-                var window = new TrayQuickSwitchWindow(vm, localization, isLeagueRunning: () => false, enableAutoHide: false);
+                var window = new TrayQuickSwitchWindow(vm, localization, isGameRunning: () => false, enableAutoHide: false);
                 if (openSearch)
                 {
                     window.ViewModel.IsSearchOpen = true;
@@ -335,7 +336,7 @@ public sealed class VisualCaptureTests
         }
     }
 
-    private static void CaptureEditorScenario(string outputPath, string language)
+    private static void CaptureEditorScenario(string outputPath, string language, RiotGame game = RiotGame.LeagueOfLegends)
     {
         CapturedImageInfo? captured = null;
 
@@ -347,9 +348,10 @@ public sealed class VisualCaptureTests
 
             var editorVm = new AccountEditorViewModel(localization, protector)
             {
-                Alias = "Main Challenger",
-                Username = "rift_main_euw",
-                RiotId = "Hextech Prodigy#EUW",
+                Alias = game == RiotGame.Valorant ? "Evening scrims" : "Main Challenger",
+                Username = game == RiotGame.Valorant ? "evening_scrims" : "rift_main_euw",
+                RiotId = game == RiotGame.Valorant ? "Late Shift#VLR" : "Hextech Prodigy#EUW",
+                SelectedGame = game,
                 SelectedRegion = LoLRegionMetadata.Get(LoLRegion.EUW)
             };
 
@@ -538,13 +540,31 @@ public sealed class VisualCaptureTests
             },
             new AccountRecord
             {
+                Game = RiotGame.Valorant,
+                Alias = "Evening scrims with the squad",
+                Username = "evening_scrims",
+                ProtectedPasswordBase64 = encrypted,
+                RiotId = "Late Shift#VLR",
+                Note = "Controller",
+                SortOrder = 3,
+                LastUsedUtc = now.AddDays(-2),
+                RankSnapshot = new RankSnapshot
+                {
+                    SummonerLevel = 184,
+                    ValorantRank = new ValorantRank(22, "Ascendant 2", null),
+                    LastUpdatedUtc = now.AddMinutes(-42),
+                    Source = RankSource.OpGg
+                }
+            },
+            new AccountRecord
+            {
                 Alias = "EUNE Decay",
                 Username = "eune_gold_smurf",
                 ProtectedPasswordBase64 = encrypted,
                 RiotId = "Arcane Jayce#EUNE",
                 Region = LoLRegion.EUNE,
                 Note = string.Empty,
-                SortOrder = 3,
+                SortOrder = 4,
                 LastUsedUtc = now.AddDays(-5),
                 RankSnapshot = new RankSnapshot
                 {
@@ -577,7 +597,7 @@ public sealed class VisualCaptureTests
                 RiotId = "Poro Snack#EUW",
                 Region = LoLRegion.EUW,
                 Note = "Placements 0/5 — Top lane",
-                SortOrder = 4,
+                SortOrder = 5,
                 RankSnapshot = new RankSnapshot
                 {
                     SummonerLevel = 31,

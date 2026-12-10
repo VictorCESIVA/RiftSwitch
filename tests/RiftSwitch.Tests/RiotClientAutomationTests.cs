@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using RiftSwitch.Models;
 using RiftSwitch.Services;
 using Xunit;
 
@@ -15,6 +16,21 @@ public sealed class RiotClientAutomationTests
         Assert.Contains("Riot Client", RiotClientAutomationService.ProcessesToClose);
         Assert.Contains("RiotClientUx", RiotClientAutomationService.ProcessesToClose);
         Assert.Contains("RiotClientServices", RiotClientAutomationService.ProcessesToClose);
+        Assert.Contains("League of Legends", RiotClientAutomationService.ProcessesToClose);
+        Assert.Contains("VALORANT-Win64-Shipping", RiotClientAutomationService.ProcessesToClose);
+    }
+
+    [Theory]
+    [InlineData(RiotGame.LeagueOfLegends, "league_of_legends")]
+    [InlineData(RiotGame.Valorant, "valorant")]
+    public void CreateRiotClientStartInfo_TargetsSelectedGame(RiotGame game, string productId)
+    {
+        const string launcherPath = @"D:\Riot Games\Riot Client\RiotClientServices.exe";
+
+        var startInfo = RiotClientAutomationService.CreateRiotClientStartInfo(game, launcherPath);
+
+        Assert.Equal(launcherPath, startInfo.FileName);
+        Assert.Equal($"--launch-product={productId} --launch-patchline=live", startInfo.Arguments);
     }
 
     [Fact]

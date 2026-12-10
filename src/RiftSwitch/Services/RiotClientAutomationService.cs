@@ -6,6 +6,7 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Windows;
 using System.Windows.Automation;
+using RiftSwitch.Models;
 using RiftSwitch.Storage;
 
 namespace RiftSwitch.Services;
@@ -20,7 +21,9 @@ public enum LoginOutcome
     FocusLost,
     Timeout,
     Cancelled,
-    Error
+    Error,
+    RiotClientActionRequired,
+    GameStillRunning
 }
 
 public sealed record LoginResult(LoginOutcome Outcome, string? Detail = null);
@@ -31,7 +34,7 @@ public enum SwitchStage
     LaunchingRiot,
     WaitingForLoginFields,
     TypingCredentials,
-    WaitingForLeague
+    WaitingForGame
 }
 
 internal sealed record EditFieldCandidate(
@@ -48,12 +51,16 @@ internal sealed record EditFieldCandidate(
     double Height);
 
 /// <summary>
-/// Handles clean Riot Client sign-out, launching League of Legends, and UIA-driven credential input
+/// Handles clean Riot Client sign-out, launching the selected game, and UIA-driven credential input
 /// across both modern Electron ("Riot Client") and legacy CEF ("RiotClientUx") clients.
 /// Never attempts to solve or bypass 2FA or CAPTCHAs; pauses and hands control to the user when detected.
 /// </summary>
 public sealed class RiotClientAutomationService
 {
+    private const string LeagueMatchProcessName = "League of Legends";
+    private const string ValorantBootstrapProcessName = "VALORANT";
+    private const string ValorantProcessName = "VALORANT-Win64-Shipping";
+
     private sealed class FocusLostDuringInputException : Exception;
 
     private readonly AppPaths _paths;
@@ -71,6 +78,9 @@ public sealed class RiotClientAutomationService
 
     internal static readonly string[] ProcessesToClose =
     [
+        LeagueMatchProcessName,
+        ValorantProcessName,
+        ValorantBootstrapProcessName,
         "LeagueClient",
         "LeagueClientUx",
         "LeagueClientUxRender",
@@ -126,9 +136,10 @@ public sealed class RiotClientAutomationService
     ];
 
     public bool IsGameMatchRunning() =>
-        Win32InputHelper.IsAnyProcessRunning("League of Legends");
+        Win32InputHelper.IsAnyProcessRunning(LeagueMatchProcessName, ValorantProcessName, ValorantBootstrapProcessName);
 
-    public async Task<LoginResult> SwitchAndLaunchLeagueAsync(
+    public async Task<LoginResult> SwitchAndLaunchGameAsync(
+        RiotGame game,
         string riotClientServicesPath,
         string username,
         string password,
@@ -141,23 +152,31 @@ public sealed class RiotClientAutomationService
         }
 
         InitDiagLog();
-        WriteDiagLog($"Starting switch flow via '{riotClientServicesPath}'.");
+        WriteDiagLog($"Starting {game} switch flow via '{riotClientServicesPath}'.");
 
         try
         {
+            var startInfo = CreateRiotClientStartInfo(game, riotClientServicesPath);
             progress?.Report(SwitchStage.ClosingSession);
-            await SignOutAndCloseExistingAsync(cancellationToken);
+            await TryDeleteRiotClientSessionAsync(cancellationToken);
+            await TerminateRiotProcessesAsync(cancellationToken);
+            if (IsGameMatchRunning())
+            {
+                WriteDiagLog("Game process still running after close attempt.");
+                return new LoginResult(LoginOutcome.GameStillRunning);
+            }
+            await TryClearPersistentSessionFileAsync(cancellationToken);
 
             progress?.Report(SwitchStage.LaunchingRiot);
-            StartRiotClientForLeague(riotClientServicesPath);
+            Process.Start(startInfo)?.Dispose();
 
             progress?.Report(SwitchStage.WaitingForLoginFields);
-            var hwnd = await WaitForRiotClientWindowAsync(TimeSpan.FromSeconds(30), cancellationToken);
+            var hwnd = await WaitForRiotClientWindowAsync(game, TimeSpan.FromSeconds(30), cancellationToken);
             if (hwnd == IntPtr.Zero)
             {
-                if (IsLeagueClientRunning())
+                if (IsGameStarted(game))
                 {
-                    WriteDiagLog("LeagueClient started before Riot Client login window appeared.");
+                    WriteDiagLog($"{game} started before Riot Client login window appeared.");
                     return new LoginResult(LoginOutcome.Success);
                 }
 
@@ -167,16 +186,16 @@ public sealed class RiotClientAutomationService
 
             WriteDiagLog($"Detected Riot Client window HWND=0x{hwnd.ToInt64():X} Class='{Win32InputHelper.GetWindowClass(hwnd)}' Title='{Win32InputHelper.GetWindowTitle(hwnd)}'.");
 
-            var fields = await WaitForLoginFieldsAsync(hwnd, TimeSpan.FromSeconds(25), cancellationToken);
+            var fields = await WaitForLoginFieldsAsync(game, hwnd, TimeSpan.FromSeconds(25), cancellationToken);
             if (fields.ElevationBlocked)
             {
                 WriteDiagLog("Blocked by UIA elevation mismatch (Run as Administrator).");
                 return new LoginResult(LoginOutcome.ElevatedPermissionError);
             }
 
-            if (fields.LeagueAlreadyStarted)
+            if (fields.GameAlreadyStarted)
             {
-                WriteDiagLog("LeagueClient already started during UIA wait.");
+                WriteDiagLog($"{game} already started during UIA wait.");
                 return new LoginResult(LoginOutcome.Success);
             }
 
@@ -194,8 +213,8 @@ public sealed class RiotClientAutomationService
             progress?.Report(SwitchStage.TypingCredentials);
             await FillAndSubmitAsync(hwnd, fields.UsernameBox, fields.PasswordBox, username, password, cancellationToken);
 
-            progress?.Report(SwitchStage.WaitingForLeague);
-            var outcome = await MonitorPostSubmitAsync(hwnd, TimeSpan.FromSeconds(25), cancellationToken);
+            progress?.Report(SwitchStage.WaitingForGame);
+            var outcome = await MonitorPostSubmitAsync(game, hwnd, TimeSpan.FromSeconds(25), cancellationToken);
             WriteDiagLog($"Post-submit outcome: {outcome.Outcome} ({outcome.Detail ?? "ok"}).");
             return outcome;
         }
@@ -300,13 +319,6 @@ public sealed class RiotClientAutomationService
         }
 
         return (usernameCandidate?.Index, passwordCandidate?.Index);
-    }
-
-    private static async Task SignOutAndCloseExistingAsync(CancellationToken cancellationToken)
-    {
-        await TryDeleteRiotClientSessionAsync(cancellationToken);
-        await TerminateRiotProcessesAsync(cancellationToken);
-        await TryClearPersistentSessionFileAsync(cancellationToken);
     }
 
     private static async Task TryDeleteRiotClientSessionAsync(CancellationToken cancellationToken)
@@ -431,25 +443,34 @@ public sealed class RiotClientAutomationService
         }
     }
 
-    private static void StartRiotClientForLeague(string riotClientServicesPath)
+    internal static ProcessStartInfo CreateRiotClientStartInfo(RiotGame game, string riotClientServicesPath)
     {
-        var startInfo = new ProcessStartInfo
+        var product = game switch
+        {
+            RiotGame.LeagueOfLegends => "league_of_legends",
+            RiotGame.Valorant => "valorant",
+            _ => throw new ArgumentOutOfRangeException(nameof(game))
+        };
+
+        return new ProcessStartInfo
         {
             FileName = riotClientServicesPath,
-            Arguments = "--launch-product=league_of_legends --launch-patchline=live",
+            Arguments = $"--launch-product={product} --launch-patchline=live",
             UseShellExecute = true
         };
-        using var _ = Process.Start(startInfo);
     }
 
-    private static async Task<IntPtr> WaitForRiotClientWindowAsync(TimeSpan timeout, CancellationToken cancellationToken)
+    private static async Task<IntPtr> WaitForRiotClientWindowAsync(
+        RiotGame game,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
     {
         var deadline = DateTime.UtcNow + timeout;
         while (DateTime.UtcNow < deadline)
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (IsLeagueClientRunning())
+            if (IsGameStarted(game))
             {
                 return IntPtr.Zero;
             }
@@ -471,9 +492,10 @@ public sealed class RiotClientAutomationService
         AutomationElement? UsernameBox,
         AutomationElement? PasswordBox,
         bool ElevationBlocked,
-        bool LeagueAlreadyStarted);
+        bool GameAlreadyStarted);
 
     private async Task<LoginFieldsResult> WaitForLoginFieldsAsync(
+        RiotGame game,
         IntPtr hwnd,
         TimeSpan timeout,
         CancellationToken cancellationToken)
@@ -487,7 +509,7 @@ public sealed class RiotClientAutomationService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (IsLeagueClientRunning())
+            if (IsGameStarted(game))
             {
                 return new LoginFieldsResult(hwnd, null, null, false, true);
             }
@@ -849,6 +871,7 @@ public sealed class RiotClientAutomationService
     }
 
     private static async Task<LoginResult> MonitorPostSubmitAsync(
+        RiotGame game,
         IntPtr hwnd,
         TimeSpan timeout,
         CancellationToken cancellationToken)
@@ -861,7 +884,7 @@ public sealed class RiotClientAutomationService
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            if (IsLeagueClientRunning())
+            if (IsGameStarted(game))
             {
                 return new LoginResult(LoginOutcome.Success);
             }
@@ -871,9 +894,9 @@ public sealed class RiotClientAutomationService
                 riotUiClosedSince ??= DateTime.UtcNow;
                 if (DateTime.UtcNow - riotUiClosedSince.Value >= TimeSpan.FromSeconds(3))
                 {
-                    return IsLeagueClientRunning()
+                    return IsGameStarted(game)
                         ? new LoginResult(LoginOutcome.Success)
-                        : new LoginResult(LoginOutcome.Timeout, "Riot Client closed before League of Legends launched.");
+                        : new LoginResult(LoginOutcome.Timeout, "Riot Client closed before the selected game launched.");
                 }
             }
             else
@@ -903,7 +926,7 @@ public sealed class RiotClientAutomationService
                     if (ContainsAny(visibleText, ManualChallengeHints))
                     {
                         await Task.Delay(900, cancellationToken);
-                        if (IsLeagueClientRunning())
+                        if (IsGameStarted(game))
                         {
                             return new LoginResult(LoginOutcome.Success);
                         }
@@ -917,7 +940,7 @@ public sealed class RiotClientAutomationService
                         missingPasswordSince ??= DateTime.UtcNow;
                         if (DateTime.UtcNow - missingPasswordSince.Value >= TimeSpan.FromSeconds(4.5))
                         {
-                            if (IsLeagueClientRunning())
+                            if (IsGameStarted(game))
                             {
                                 return new LoginResult(LoginOutcome.Success);
                             }
@@ -929,7 +952,9 @@ public sealed class RiotClientAutomationService
                             }
 
                             Win32InputHelper.BringWindowToFront(hwnd);
-                            return new LoginResult(LoginOutcome.ManualVerificationRequired);
+                            return new LoginResult(game == RiotGame.Valorant
+                                ? LoginOutcome.RiotClientActionRequired
+                                : LoginOutcome.ManualVerificationRequired);
                         }
                     }
                     else
@@ -940,13 +965,13 @@ public sealed class RiotClientAutomationService
             }
             catch
             {
-                // Window might be closing while handing off to LeagueClient.
+                // Window might be closing while handing off to the game.
             }
 
             await Task.Delay(450, cancellationToken);
         }
 
-        return IsLeagueClientRunning()
+        return IsGameStarted(game)
             ? new LoginResult(LoginOutcome.Success)
             : new LoginResult(LoginOutcome.Timeout);
     }
@@ -983,8 +1008,12 @@ public sealed class RiotClientAutomationService
     private static bool ContainsAny(string haystack, IEnumerable<string> needles) =>
         needles.Any(n => haystack.Contains(n, StringComparison.Ordinal));
 
-    private static bool IsLeagueClientRunning() =>
-        Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
+    private static bool IsGameStarted(RiotGame game) => game switch
+    {
+        RiotGame.LeagueOfLegends => Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx"),
+        RiotGame.Valorant => Win32InputHelper.IsAnyProcessRunning(ValorantProcessName),
+        _ => false
+    };
 
     private string GetDiagLogPath() => _paths.DiagnosticLogPath;
 

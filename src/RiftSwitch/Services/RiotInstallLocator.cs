@@ -23,7 +23,7 @@ public static class RiotInstallLocator
             try
             {
                 var json = File.ReadAllText(jsonPath);
-                (riotClientPath, leagueDir) = ParseInstallsJson(json);
+                (riotClientPath, leagueDir) = ParseInstallsJson(json, File.Exists);
             }
             catch
             {
@@ -54,7 +54,9 @@ public static class RiotInstallLocator
         return new RiotInstallPaths(riotClientPath, leagueDir);
     }
 
-    public static RiotInstallPaths ParseInstallsJson(string json)
+    public static RiotInstallPaths ParseInstallsJson(string json) => ParseInstallsJson(json, _ => true);
+
+    private static RiotInstallPaths ParseInstallsJson(string json, Func<string, bool> isClientPathValid)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
@@ -64,37 +66,36 @@ public static class RiotInstallLocator
         using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
 
-        string? riotClient = null;
-        if (root.TryGetProperty("rc_live", out var rcLive) && rcLive.ValueKind == JsonValueKind.String)
+        string? GetClientPath(JsonElement value)
         {
-            riotClient = NormalizePath(rcLive.GetString());
+            var path = value.ValueKind == JsonValueKind.String ? NormalizePath(value.GetString()) : null;
+            return path is not null && isClientPathValid(path) ? path : null;
         }
 
-        if (string.IsNullOrWhiteSpace(riotClient) &&
-            root.TryGetProperty("rc_default", out var rcDefault) &&
-            rcDefault.ValueKind == JsonValueKind.String)
-        {
-            riotClient = NormalizePath(rcDefault.GetString());
-        }
+        root.TryGetProperty("rc_live", out var rcLive);
+        root.TryGetProperty("rc_default", out var rcDefault);
+        var riotClient = GetClientPath(rcLive) ?? GetClientPath(rcDefault);
 
         string? leagueDir = null;
+        string? associatedLeagueClient = null;
+        string? associatedValorantClient = null;
         if (root.TryGetProperty("associated_client", out var assoc) && assoc.ValueKind == JsonValueKind.Object)
         {
             foreach (var prop in assoc.EnumerateObject())
             {
                 if (prop.Name.Contains("League of Legends", StringComparison.OrdinalIgnoreCase))
                 {
-                    leagueDir = NormalizeDirectory(prop.Name);
-                    if (string.IsNullOrWhiteSpace(riotClient) && prop.Value.ValueKind == JsonValueKind.String)
-                    {
-                        riotClient = NormalizePath(prop.Value.GetString());
-                    }
-                    break;
+                    leagueDir ??= NormalizeDirectory(prop.Name);
+                    associatedLeagueClient ??= GetClientPath(prop.Value);
+                }
+                else if (prop.Name.Contains("VALORANT", StringComparison.OrdinalIgnoreCase))
+                {
+                    associatedValorantClient ??= GetClientPath(prop.Value);
                 }
             }
         }
 
-        return new RiotInstallPaths(riotClient, leagueDir);
+        return new RiotInstallPaths(riotClient ?? associatedLeagueClient ?? associatedValorantClient, leagueDir);
     }
 
     private static string? NormalizePath(string? raw)

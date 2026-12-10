@@ -77,20 +77,16 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
                 SoloQueue = new QueueRank { Tier = "DIAMOND", Division = "II", LeaguePoints = 64 }
             }
         };
-        var naAcc = new AccountRecord
+        var valorant = new AccountRecord
         {
-            Alias = "NA Chill Duo",
-            Username = "na_u",
-            RiotId = "Thresh Lantern#NA1",
-            Region = LoLRegion.NA,
-            SortOrder = 2,
-            RankSnapshot = new RankSnapshot
-            {
-                SoloQueue = new QueueRank { Tier = "EMERALD", Division = "III", LeaguePoints = 81 }
-            }
+            Alias = "Chill Duo",
+            Username = "agent_u",
+            RiotId = "SagePlayer#NA1",
+            Game = RiotGame.Valorant,
+            SortOrder = 2
         };
 
-        await accountStore.SaveAllAsync([activeAcc, krAcc, naAcc]);
+        await accountStore.SaveAllAsync([activeAcc, krAcc, valorant]);
         await settingsStore.SaveAsync(new AppSettings
         {
             Language = "en",
@@ -107,7 +103,7 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         // Active account becomes spotlight and does not duplicate in OtherAccounts
         Assert.NotNull(quickVm.SpotlightAccount);
         Assert.Equal("Main Challenger", quickVm.SpotlightAccount!.Alias);
-        Assert.Equal(["KR Bootcamp", "NA Chill Duo"], quickVm.OtherAccounts.Select(a => a.Alias));
+        Assert.Equal(["KR Bootcamp", "Chill Duo"], quickVm.OtherAccounts.Select(a => a.Alias));
         Assert.Equal(localization.GetString("LabelAccountCountMany", 2), quickVm.OtherAccountsCountText);
 
         // Live-connected account takes priority over Active when present
@@ -115,7 +111,7 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         quickVm.RefreshFromMain();
         Assert.Equal("KR Bootcamp", quickVm.SpotlightAccount!.Alias);
         Assert.Equal(localization.GetString("TrayQuickSwitchInSession"), quickVm.SpotlightStatusSubtitle);
-        Assert.Equal(["Main Challenger", "NA Chill Duo"], quickVm.OtherAccounts.Select(a => a.Alias));
+        Assert.Equal(["Main Challenger", "Chill Duo"], quickVm.OtherAccounts.Select(a => a.Alias));
 
         // Filtering hides non-matching spotlight and lists matching rows cleanly
         quickVm.IsSearchOpen = true;
@@ -123,6 +119,11 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         Assert.Null(quickVm.SpotlightAccount);
         Assert.Single(quickVm.OtherAccounts);
         Assert.Equal("Main Challenger", quickVm.OtherAccounts[0].Alias);
+
+        quickVm.SearchQuery = "valorant";
+        mainVm.SearchQuery = "valorant";
+        Assert.Equal(valorant.Id, Assert.Single(quickVm.OtherAccounts).Id);
+        Assert.Equal(valorant.Id, Assert.Single(mainVm.FilteredAccounts).Id);
 
         // Closing search clears query and restores spotlight + full list
         quickVm.ToggleSearchCommand.Execute(null);

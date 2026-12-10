@@ -173,7 +173,7 @@ public partial class App : System.Windows.Application
             var openedOrToggled = _quickSwitchPopover?.ShowOrToggle() ?? false;
             if (!openedOrToggled)
             {
-                // Keep the quick-switch popover closed only while an active League of Legends match is running.
+                // Restore the dashboard so any switch goes through the game-close confirmation.
                 _mainWindow?.RestoreFromTray();
             }
         });

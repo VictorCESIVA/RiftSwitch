@@ -1,5 +1,7 @@
 using System.IO;
 using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
 using RiftSwitch.Storage;
 
 namespace RiftSwitch.Services.Ranks;
@@ -32,7 +34,9 @@ public sealed class IconCacheService : IDisposable
 
         _paths.EnsureDirectoriesExist();
         var ext = iconUrl.Contains(".png", StringComparison.OrdinalIgnoreCase) ? ".png" : ".jpg";
-        var fileName = iconId.HasValue ? $"{iconId.Value}{ext}" : $"{Math.Abs(iconUrl.GetHashCode()):X8}{ext}";
+        var fileName = iconId.HasValue
+            ? $"{iconId.Value}{ext}"
+            : $"{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(iconUrl)))[..16]}{ext}";
         var targetPath = Path.Combine(_paths.IconCacheDirectory, fileName);
 
         if (File.Exists(targetPath) && new FileInfo(targetPath).Length > 0)

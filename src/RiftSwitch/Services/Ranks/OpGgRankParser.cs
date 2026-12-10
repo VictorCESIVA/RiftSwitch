@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using RiftSwitch.Models;
@@ -68,6 +69,314 @@ public static partial class OpGgRankParser
 
         return new RankFetchResult(true, snapshot);
     }
+
+    public static RankFetchResult ParseValorant(string html)
+    {
+        if (string.IsNullOrWhiteSpace(html))
+        {
+            return new RankFetchResult(false, null, "Empty response from OP.GG.", "StatusValorantRankInvalidResponse");
+        }
+
+        if (IsBotChallenge(html))
+        {
+            return new RankFetchResult(false, null, "OP.GG returned a bot/rate-limit challenge.");
+        }
+
+        if (!TryExtractValorantProfileJson(html, out var profileJson))
+        {
+            if (IsPrivateValorantProfile(html))
+            {
+                return new RankFetchResult(
+                    false,
+                    null,
+                    "This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.",
+                    "StatusValorantRankPrivate");
+            }
+
+            if (IsValorantNotFound(html))
+            {
+                return new RankFetchResult(
+                    false,
+                    null,
+                    "OP.GG could not find this VALORANT account. Check the Riot ID.",
+                    "StatusValorantRankNotFound");
+            }
+
+            return new RankFetchResult(
+                false,
+                null,
+                "VALORANT profile data was not found on OP.GG.",
+                "StatusValorantRankInvalidResponse");
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(profileJson);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return new RankFetchResult(false, null, "VALORANT profile data was not found on OP.GG.", "StatusValorantRankInvalidResponse");
+            }
+
+            if (root.TryGetProperty("policy", out var policyProp) &&
+                policyProp.ValueKind == JsonValueKind.String &&
+                !string.Equals(policyProp.GetString(), "PUBLIC", StringComparison.OrdinalIgnoreCase))
+            {
+                return new RankFetchResult(
+                    false,
+                    null,
+                    "This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.",
+                    "StatusValorantRankPrivate");
+            }
+
+            int tierId;
+            string tierName;
+            if (root.TryGetProperty("competitiveTier", out var tierProp) && tierProp.ValueKind != JsonValueKind.Null)
+            {
+                if (tierProp.ValueKind != JsonValueKind.Number ||
+                    !tierProp.TryGetInt32(out var rawTier) ||
+                    !TryResolveValorantTier(rawTier, out tierId, out tierName))
+                {
+                    return new RankFetchResult(
+                        false,
+                        null,
+                        "OP.GG returned invalid VALORANT rank data.",
+                        "StatusValorantRankInvalidResponse");
+                }
+            }
+            else if (root.TryGetProperty("gameName", out _) || root.TryGetProperty("puuid", out _))
+            {
+                tierId = 0;
+                tierName = "Unranked";
+            }
+            else
+            {
+                return new RankFetchResult(
+                    false,
+                    null,
+                    "OP.GG returned invalid VALORANT rank data.",
+                    "StatusValorantRankInvalidResponse");
+            }
+
+            var snapshot = new RankSnapshot
+            {
+                ValorantRank = new ValorantRank(tierId, tierName, null),
+                Source = RankSource.OpGg,
+                LastUpdatedUtc = DateTimeOffset.UtcNow
+            };
+
+            if (root.TryGetProperty("level", out var levelProp) &&
+                levelProp.ValueKind == JsonValueKind.Number &&
+                levelProp.TryGetInt32(out var level) &&
+                level > 0)
+            {
+                snapshot.SummonerLevel = level;
+            }
+
+            if (root.TryGetProperty("playerCardId", out var cardProp) &&
+                cardProp.ValueKind == JsonValueKind.String)
+            {
+                var cardId = cardProp.GetString()?.Trim();
+                if (!string.IsNullOrEmpty(cardId) && Guid.TryParse(cardId, out _))
+                {
+                    snapshot.ProfileIconUrl = $"https://c-valorant-api.op.gg/Assets/PlayerCards/{cardId}_small.png";
+                }
+            }
+
+            return new RankFetchResult(true, snapshot);
+        }
+        catch (JsonException)
+        {
+            return new RankFetchResult(
+                false,
+                null,
+                "OP.GG returned invalid VALORANT rank data.",
+                "StatusValorantRankInvalidResponse");
+        }
+    }
+
+    private static bool TryExtractValorantProfileJson(string html, out string profileJson)
+    {
+        if (TryExtractValorantProfileByMarker(html, "\\\"profile\\\":{", isJsEscaped: true, out profileJson))
+        {
+            return true;
+        }
+
+        return TryExtractValorantProfileByMarker(html, "\"profile\":{", isJsEscaped: false, out profileJson);
+    }
+
+    private static bool TryExtractValorantProfileByMarker(
+        string html,
+        string marker,
+        bool isJsEscaped,
+        out string profileJson)
+    {
+        var searchFrom = 0;
+        while (searchFrom < html.Length)
+        {
+            var markerIdx = html.IndexOf(marker, searchFrom, StringComparison.Ordinal);
+            if (markerIdx < 0)
+            {
+                break;
+            }
+
+            var braceStart = markerIdx + marker.Length - 1;
+            if (TryExtractJsonObject(html, braceStart, isJsEscaped, out var candidate))
+            {
+                try
+                {
+                    using var doc = JsonDocument.Parse(candidate);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                        (doc.RootElement.TryGetProperty("competitiveTier", out _) ||
+                         doc.RootElement.TryGetProperty("policy", out _)))
+                    {
+                        profileJson = candidate;
+                        return true;
+                    }
+                }
+                catch (JsonException)
+                {
+                    // Ignore malformed candidate and keep scanning.
+                }
+            }
+
+            searchFrom = markerIdx + marker.Length;
+        }
+
+        profileJson = string.Empty;
+        return false;
+    }
+
+    private static bool TryExtractJsonObject(string html, int braceStartIndex, bool isJsEscaped, out string json)
+    {
+        const int maxObjectChars = 65_536;
+        json = string.Empty;
+
+        if (braceStartIndex < 0 || braceStartIndex >= html.Length || html[braceStartIndex] != '{')
+        {
+            return false;
+        }
+
+        var sb = new StringBuilder(512);
+        var depth = 0;
+        var inString = false;
+        var jsonEscaped = false;
+
+        for (var i = braceStartIndex; i < html.Length && sb.Length < maxObjectChars; i++)
+        {
+            var ch = html[i];
+            if (isJsEscaped && ch == '\\' && i + 1 < html.Length)
+            {
+                switch (html[i + 1])
+                {
+                    case '\\':
+                        ch = '\\';
+                        i++;
+                        break;
+                    case '"':
+                        ch = '"';
+                        i++;
+                        break;
+                    case 'n':
+                        ch = '\n';
+                        i++;
+                        break;
+                    case 'r':
+                        ch = '\r';
+                        i++;
+                        break;
+                    case 't':
+                        ch = '\t';
+                        i++;
+                        break;
+                    case '/':
+                        ch = '/';
+                        i++;
+                        break;
+                }
+            }
+
+            sb.Append(ch);
+
+            if (inString)
+            {
+                if (jsonEscaped)
+                {
+                    jsonEscaped = false;
+                }
+                else if (ch == '\\')
+                {
+                    jsonEscaped = true;
+                }
+                else if (ch == '"')
+                {
+                    inString = false;
+                }
+
+                continue;
+            }
+
+            if (ch == '"')
+            {
+                inString = true;
+            }
+            else if (ch == '{')
+            {
+                depth++;
+            }
+            else if (ch == '}')
+            {
+                depth--;
+                if (depth == 0)
+                {
+                    json = sb.ToString();
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool TryResolveValorantTier(int rawTier, out int tierId, out string tierName)
+    {
+        if (rawTier is < 0 or > 27)
+        {
+            tierId = 0;
+            tierName = string.Empty;
+            return false;
+        }
+
+        if (rawTier <= 2)
+        {
+            tierId = 0;
+            tierName = "Unranked";
+            return true;
+        }
+
+        tierId = rawTier;
+        tierName = rawTier switch
+        {
+            <= 5 => $"Iron {rawTier - 2}",
+            <= 8 => $"Bronze {rawTier - 5}",
+            <= 11 => $"Silver {rawTier - 8}",
+            <= 14 => $"Gold {rawTier - 11}",
+            <= 17 => $"Platinum {rawTier - 14}",
+            <= 20 => $"Diamond {rawTier - 17}",
+            <= 23 => $"Ascendant {rawTier - 20}",
+            <= 26 => $"Immortal {rawTier - 23}",
+            _ => "Radiant"
+        };
+        return true;
+    }
+
+    private static bool IsPrivateValorantProfile(string html) =>
+        ValorantPrivatePolicyRegex().IsMatch(html) ||
+        ValorantPrivateHeadingRegex().IsMatch(html);
+
+    private static bool IsValorantNotFound(string html) =>
+        html.Contains("NEXT_HTTP_ERROR_FALLBACK;404", StringComparison.Ordinal) ||
+        ValorantNotFoundTitleRegex().IsMatch(html);
 
     private static bool IsBotChallenge(string html) =>
         html.Contains("_cf_chl_opt", StringComparison.OrdinalIgnoreCase) ||
@@ -367,4 +676,13 @@ public static partial class OpGgRankParser
 
     [GeneratedRegex(@"SOLORANKED rank is ([a-z]+)(?:\s+Division\s+([1-4]|I{1,3}|IV))?\s+([\d,]+)\s*LP with (\d+) wins,\s*(\d+) losses", RegexOptions.IgnoreCase)]
     private static partial Regex JsonLdSoloRankRegex();
+
+    [GeneratedRegex(@"\\?""currentPolicy\\?""\s*:\s*\\?""(?:PRIVATE|ONLY_ME)\\?""", RegexOptions.IgnoreCase)]
+    private static partial Regex ValorantPrivatePolicyRegex();
+
+    [GeneratedRegex(@"<h1[^>]*>\s*THIS PROFILE IS (?:PRIVATE\.?|ONLY ME)\s*</h1>", RegexOptions.IgnoreCase)]
+    private static partial Regex ValorantPrivateHeadingRegex();
+
+    [GeneratedRegex(@"<title[^>]*>\s*Page not found!\s*</title>", RegexOptions.IgnoreCase)]
+    private static partial Regex ValorantNotFoundTitleRegex();
 }

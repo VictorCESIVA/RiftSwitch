@@ -140,4 +140,108 @@ public sealed class OpGgRankParserTests
         Assert.NotNull(result.ErrorMessage);
         Assert.Contains("bot/rate-limit challenge", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
     }
+
+    [Fact]
+    public void ParseValorant_PublicRankedRscHtmlWithEscapedQuoteAndErrorBundle_ExtractsRankLevelAndCard()
+    {
+        const string html = """
+        <html>
+        <body>
+        <script>self.__next_f.push([1,"a:{\"messages\":{\"ProfileErrorPage\":{\"private_player\":\"THIS PROFILE IS PRIVATE.\"}}}\nb:[\"$\",\"$L44\",null,{\"profile\":{\"puuid\":\"p1\",\"gameName\":\"Demon\\\"1\",\"tagLine\":\"0501\",\"level\":465,\"playerCardId\":\"47B06F7B-4D29-49EF-30D5-C1A601A7AF5C\",\"region\":\"kr\",\"policy\":\"PUBLIC\",\"competitiveTier\":27,\"queueId\":\"competitive\",\"platform\":\"pc\",\"rank\":1105,\"tierHistories\":[{\"id\":1344,\"tierId\":27}]}}]\n"])</script>
+        </body>
+        </html>
+        """;
+
+        var result = OpGgRankParser.ParseValorant(html);
+
+        Assert.True(result.Success);
+        Assert.NotNull(result.Snapshot);
+        Assert.Equal(RankSource.OpGg, result.Snapshot!.Source);
+        Assert.Equal(new ValorantRank(27, "Radiant", null), result.Snapshot.ValorantRank);
+        Assert.Equal(465, result.Snapshot.SummonerLevel);
+        Assert.Equal(
+            "https://c-valorant-api.op.gg/Assets/PlayerCards/47B06F7B-4D29-49EF-30D5-C1A601A7AF5C_small.png",
+            result.Snapshot.ProfileIconUrl);
+        Assert.NotNull(result.Snapshot.LastUpdatedUtc);
+    }
+
+    [Fact]
+    public void ParseValorant_UnrankedCurrentTier_IgnoresPastTierHistories()
+    {
+        const string html = """
+        <script>self.__next_f.push([1,"[\"$\",\"$L44\",null,{\"profile\":{\"puuid\":\"p2\",\"gameName\":\"TenZ\",\"tagLine\":\"0505\",\"level\":null,\"playerCardId\":null,\"policy\":\"PUBLIC\",\"competitiveTier\":0,\"tierHistories\":[{\"id\":5,\"tierId\":24}]}}]\n"])</script>
+        """;
+
+        var result = OpGgRankParser.ParseValorant(html);
+
+        Assert.True(result.Success);
+        Assert.NotNull(result.Snapshot);
+        Assert.Equal(new ValorantRank(0, "Unranked", null), result.Snapshot!.ValorantRank);
+        Assert.Null(result.Snapshot.SummonerLevel);
+        Assert.Null(result.Snapshot.ProfileIconUrl);
+    }
+
+    [Theory]
+    [InlineData(18, "Diamond 1")]
+    [InlineData(22, "Ascendant 2")]
+    [InlineData(25, "Immortal 2")]
+    public void ParseValorant_MapsCompetitiveTiersAccurately(int tierId, string expectedName)
+    {
+        var html = """
+        <script>self.__next_f.push([1,"{\"profile\":{\"policy\":\"PUBLIC\",\"competitiveTier\":__TIER__}}"])</script>
+        """.Replace("__TIER__", tierId.ToString(), StringComparison.Ordinal);
+
+        var result = OpGgRankParser.ParseValorant(html);
+
+        Assert.True(result.Success);
+        Assert.Equal(new ValorantRank(tierId, expectedName, null), result.Snapshot!.ValorantRank);
+    }
+
+    [Fact]
+    public void ParseValorant_PrivateProfile_ReturnsPrivateError()
+    {
+        const string html = """
+        <html><body>
+        <h1 class="text-[15px] font-bold">THIS PROFILE IS PRIVATE.</h1>
+        <script>self.__next_f.push([1,"{\"currentPolicy\":\"PRIVATE\"}"])</script>
+        </body></html>
+        """;
+
+        var result = OpGgRankParser.ParseValorant(html);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Snapshot);
+        Assert.Equal("StatusValorantRankPrivate", result.ErrorResourceKey);
+    }
+
+    [Fact]
+    public void ParseValorant_CloudflareChallenge_ReturnsChallengeError()
+    {
+        const string html = """
+        <html><body><script>window._cf_chl_opt = { cvId: '3' };</script></body></html>
+        """;
+
+        var result = OpGgRankParser.ParseValorant(html);
+
+        Assert.False(result.Success);
+        Assert.Null(result.Snapshot);
+        Assert.Contains("bot/rate-limit challenge", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ParseValorant_MissingProfileData_ReturnsInvalidResponse()
+    {
+        var result = OpGgRankParser.ParseValorant("<html><body><p>Unexpected page</p></body></html>");
+
+        Assert.False(result.Success);
+        Assert.Null(result.Snapshot);
+        Assert.Equal("StatusValorantRankInvalidResponse", result.ErrorResourceKey);
+    }
+
+    [Fact]
+    public void ValorantOpGgGetProfileUrl_EncodesSpacesAndUnicode()
+    {
+        var url = ValorantOpGg.GetProfileUrl("Sage Élite#TAG");
+        Assert.Equal("https://op.gg/valorant/profile/Sage%20%C3%89lite-TAG", url);
+    }
 }

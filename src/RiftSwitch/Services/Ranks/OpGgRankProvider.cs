@@ -21,7 +21,7 @@ public sealed class OpGgRankProvider : IDisposable
             AllowAutoRedirect = true
         };
 
-        _http = new HttpClient(messageHandler)
+        _http = new HttpClient(messageHandler, disposeHandler: handler is null)
         {
             Timeout = TimeSpan.FromSeconds(12)
         };
@@ -44,18 +44,9 @@ public sealed class OpGgRankProvider : IDisposable
 
         var url = LoLRegionMetadata.GetOpGgUrl(region, riotId);
 
-        await _throttleGate.WaitAsync(cancellationToken);
         try
         {
-            var elapsed = DateTimeOffset.UtcNow - _lastRequestUtc;
-            if (elapsed < TimeSpan.FromMilliseconds(800))
-            {
-                await Task.Delay(TimeSpan.FromMilliseconds(800) - elapsed, cancellationToken);
-            }
-
-            _lastRequestUtc = DateTimeOffset.UtcNow;
-
-            using var response = await _http.GetAsync(url, cancellationToken);
+            using var response = await SendThrottledGetAsync(url, cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
                 return new RankFetchResult(false, null, $"OP.GG HTTP {(int)response.StatusCode}");
@@ -71,6 +62,84 @@ public sealed class OpGgRankProvider : IDisposable
         catch (Exception ex)
         {
             return new RankFetchResult(false, null, ex.Message);
+        }
+    }
+
+    public async Task<RankFetchResult> FetchValorantRankAsync(
+        string riotId,
+        CancellationToken cancellationToken = default)
+    {
+        if (!LoLRegionMetadata.TrySplitRiotId(riotId, out var name, out var tag) ||
+            name is "." or ".." || tag is "." or "..")
+        {
+            return new RankFetchResult(
+                false,
+                null,
+                "Invalid Riot ID format (expected Name#TAG).",
+                "StatusValorantRankInvalidRiotId");
+        }
+
+        var url = ValorantOpGg.GetProfileUrl(riotId);
+
+        try
+        {
+            using var response = await SendThrottledGetAsync(url, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                return response.StatusCode switch
+                {
+                    HttpStatusCode.NotFound => new RankFetchResult(
+                        false,
+                        null,
+                        "OP.GG could not find this VALORANT account. Check the Riot ID.",
+                        "StatusValorantRankNotFound"),
+                    HttpStatusCode.TooManyRequests => new RankFetchResult(
+                        false,
+                        null,
+                        "OP.GG rate limit reached. Try again later.",
+                        "StatusValorantRankRateLimited"),
+                    _ => new RankFetchResult(false, null, $"OP.GG HTTP {(int)response.StatusCode}")
+                };
+            }
+
+            var html = await response.Content.ReadAsStringAsync(cancellationToken);
+            return OpGgRankParser.ParseValorant(html);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            return new RankFetchResult(
+                false,
+                null,
+                "OP.GG is temporarily unavailable. Try again later.",
+                "StatusValorantRankUnavailable");
+        }
+        catch (HttpRequestException)
+        {
+            return new RankFetchResult(
+                false,
+                null,
+                "OP.GG is temporarily unavailable. Try again later.",
+                "StatusValorantRankUnavailable");
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendThrottledGetAsync(string url, CancellationToken cancellationToken)
+    {
+        await _throttleGate.WaitAsync(cancellationToken);
+        try
+        {
+            var elapsed = DateTimeOffset.UtcNow - _lastRequestUtc;
+            if (elapsed < TimeSpan.FromMilliseconds(800))
+            {
+                await Task.Delay(TimeSpan.FromMilliseconds(800) - elapsed, cancellationToken);
+            }
+
+            _lastRequestUtc = DateTimeOffset.UtcNow;
+            return await _http.GetAsync(url, cancellationToken);
         }
         finally
         {

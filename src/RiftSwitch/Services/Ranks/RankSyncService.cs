@@ -5,7 +5,7 @@ using RiftSwitch.Security;
 namespace RiftSwitch.Services.Ranks;
 
 /// <summary>
-/// Orchestrates hybrid rank updates: optional Riot API -> OP.GG public fallback -> LCU live merge + icon caching.
+/// Orchestrates rank updates: optional Riot API -> OP.GG public fallback (LoL &amp; VALORANT) -> LCU live merge + icon caching.
 /// </summary>
 public sealed class RankSyncService
 {
@@ -31,25 +31,41 @@ public sealed class RankSyncService
         AppSettings settings,
         CancellationToken cancellationToken = default)
     {
-        if (!LoLRegionMetadata.TrySplitRiotId(account.RiotId, out _, out _))
-        {
-            return new RankFetchResult(false, null, "Riot ID not configured.");
-        }
-
         RankFetchResult result;
-        if (!string.IsNullOrWhiteSpace(settings.ProtectedRiotApiKeyBase64) &&
-            _protector.TryUnprotect(settings.ProtectedRiotApiKeyBase64, out var apiKey, out _) &&
-            !string.IsNullOrWhiteSpace(apiKey))
+        if (account.Game == RiotGame.Valorant)
         {
-            result = await _riotApiProvider.FetchRankAsync(account.Region, account.RiotId, apiKey, cancellationToken);
-            if (!result.Success)
+            if (!LoLRegionMetadata.TrySplitRiotId(account.RiotId, out _, out _))
+            {
+                return new RankFetchResult(false, null, "Riot ID not configured.", "StatusValorantRankInvalidRiotId");
+            }
+
+            result = await _opGgProvider.FetchValorantRankAsync(account.RiotId, cancellationToken);
+        }
+        else if (account.Game == RiotGame.LeagueOfLegends)
+        {
+            if (!LoLRegionMetadata.TrySplitRiotId(account.RiotId, out _, out _))
+            {
+                return new RankFetchResult(false, null, "Riot ID not configured.");
+            }
+
+            if (!string.IsNullOrWhiteSpace(settings.ProtectedRiotApiKeyBase64) &&
+                _protector.TryUnprotect(settings.ProtectedRiotApiKeyBase64, out var apiKey, out _) &&
+                !string.IsNullOrWhiteSpace(apiKey))
+            {
+                result = await _riotApiProvider.FetchRankAsync(account.Region, account.RiotId, apiKey, cancellationToken);
+                if (!result.Success)
+                {
+                    result = await _opGgProvider.FetchRankAsync(account.Region, account.RiotId, cancellationToken);
+                }
+            }
+            else
             {
                 result = await _opGgProvider.FetchRankAsync(account.Region, account.RiotId, cancellationToken);
             }
         }
         else
         {
-            result = await _opGgProvider.FetchRankAsync(account.Region, account.RiotId, cancellationToken);
+            return new RankFetchResult(false, null, "This game does not support rank sync.");
         }
 
         if (result.Success && result.Snapshot is not null)

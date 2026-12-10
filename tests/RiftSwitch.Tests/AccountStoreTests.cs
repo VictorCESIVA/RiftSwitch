@@ -34,6 +34,7 @@ public sealed class AccountStoreTests : IDisposable
             Username = "user2",
             ProtectedPasswordBase64 = "enc2",
             RiotId = "PlayerTwo#NA1",
+            Game = RiotGame.Valorant,
             Region = LoLRegion.NA
         };
 
@@ -44,6 +45,7 @@ public sealed class AccountStoreTests : IDisposable
         Assert.Equal(2, loaded.Count);
         Assert.Equal("Main", loaded[0].Alias);
         Assert.Equal("Smurf", loaded[1].Alias);
+        Assert.Equal(RiotGame.Valorant, loaded[1].Game);
 
         // Update existing
         acc1.Note = "Jungle";
@@ -55,6 +57,7 @@ public sealed class AccountStoreTests : IDisposable
         await _store.SaveAllAsync([updated[1], updated[0]]);
         var reordered = await _store.LoadAsync();
         Assert.Equal("Smurf", reordered[0].Alias);
+        Assert.Equal(RiotGame.Valorant, reordered[0].Game);
         Assert.Equal(0, reordered[0].SortOrder);
         Assert.Equal("Main", reordered[1].Alias);
         Assert.Equal(1, reordered[1].SortOrder);
@@ -65,6 +68,19 @@ public sealed class AccountStoreTests : IDisposable
         Assert.Single(remaining);
         Assert.Equal("Main", remaining[0].Alias);
         Assert.Equal(0, remaining[0].SortOrder);
+    }
+
+    [Fact]
+    public async Task LoadAsync_WithoutGame_DefaultsToLeagueOfLegends()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath, """[{"alias":"Main","region":"NA"}]""");
+
+        var account = Assert.Single(await _store.LoadAsync());
+
+        Assert.Equal(RiotGame.LeagueOfLegends, account.Game);
+        Assert.Equal(LoLRegion.NA, account.Region);
     }
 
     [Fact]

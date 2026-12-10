@@ -27,6 +27,10 @@ public sealed partial class AccountEditorViewModel : ObservableObject
     private string _riotId = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowLeagueRegion))]
+    private RiotGame _selectedGame;
+
+    [ObservableProperty]
     private RegionInfo _selectedRegion;
 
     [ObservableProperty]
@@ -44,6 +48,7 @@ public sealed partial class AccountEditorViewModel : ObservableObject
         _protector = protector;
         _existing = existing;
 
+        _selectedGame = existing?.Game ?? RiotGame.LeagueOfLegends;
         Regions = LoLRegionMetadata.All;
         _selectedRegion = LoLRegionMetadata.Get(existing?.Region ?? LoLRegion.EUW);
 
@@ -59,6 +64,7 @@ public sealed partial class AccountEditorViewModel : ObservableObject
     public bool IsEditMode => _existing is not null;
     public string WindowTitle => _localization.GetString(IsEditMode ? "EditorEditTitle" : "EditorAddTitle");
     public IReadOnlyList<RegionInfo> Regions { get; }
+    public bool ShowLeagueRegion => SelectedGame == RiotGame.LeagueOfLegends;
     public bool HasValidationError => !string.IsNullOrWhiteSpace(ValidationError);
 
     partial void OnValidationErrorChanged(string value) =>
@@ -89,7 +95,8 @@ public sealed partial class AccountEditorViewModel : ObservableObject
             return null;
         }
 
-        if (!string.IsNullOrWhiteSpace(riotId) && !LoLRegionMetadata.TrySplitRiotId(riotId, out _, out _))
+        if (!string.IsNullOrWhiteSpace(riotId) &&
+            !LoLRegionMetadata.TrySplitRiotId(riotId, out _, out _))
         {
             ValidationError = _localization.GetString("ErrRiotIdInvalid");
             return null;
@@ -105,7 +112,14 @@ public sealed partial class AccountEditorViewModel : ObservableObject
         record.Alias = alias;
         record.Username = username;
         record.ProtectedPasswordBase64 = protectedPassword;
+        if (record.Game != SelectedGame ||
+            !string.Equals(record.RiotId, riotId, StringComparison.OrdinalIgnoreCase) ||
+            (ShowLeagueRegion && record.Region != SelectedRegion.Region))
+        {
+            record.RankSnapshot = null;
+        }
         record.RiotId = riotId;
+        record.Game = SelectedGame;
         record.Region = SelectedRegion.Region;
         record.Note = note;
 

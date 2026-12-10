@@ -13,7 +13,7 @@ using RiftSwitch.ViewModels;
 namespace RiftSwitch.Services;
 
 /// <summary>
-/// Pure Win32 Shell_NotifyIconW + native WPF Hextech Dark ContextMenu implementation.
+/// Win32 notification icon with a WPF context menu.
 /// Eliminates the entire System.Windows.Forms / System.Drawing dependency, avoids GDI menu handle leaks,
 /// supports PerMonitorV2 DPI scaling, and automatically recovers when Windows Explorer restarts.
 /// </summary>
@@ -42,14 +42,13 @@ public sealed class TrayIconService : ITrayIconService
 
     private static readonly IntPtr IdiApplication = new(32512);
 
-    private static readonly Brush GoldBrush = FrozenBrushPalette.Freeze("#C8AA6E");
-    private static readonly Brush LiveBrightBrush = FrozenBrushPalette.Freeze("#4ADE80");
-    private static readonly Brush LiveHaloBrush = FrozenBrushPalette.Freeze("#3A4ADE80");
-    private static readonly Brush LiveRowBgBrush = FrozenBrushPalette.Freeze("#10241A");
-    private static readonly Brush LiveRowBorderBrush = FrozenBrushPalette.Freeze("#2A5C3E");
-    private static readonly Brush ActiveRowBgBrush = FrozenBrushPalette.Freeze("#1D1911");
-    private static readonly Brush ActiveRowBorderBrush = FrozenBrushPalette.Freeze("#4A3E25");
-    private static readonly Brush SecondaryDotBrush = FrozenBrushPalette.Freeze("#A09B8C");
+    private static readonly Brush AccentBrush = FrozenBrushPalette.Freeze("#8CB5FE");
+    private static readonly Brush LiveDotBrush = FrozenBrushPalette.Freeze("#67C89F");
+    private static readonly Brush LiveRowBgBrush = FrozenBrushPalette.Freeze("#1D322B");
+    private static readonly Brush LiveRowBorderBrush = FrozenBrushPalette.Freeze("#395C50");
+    private static readonly Brush ActiveRowBgBrush = FrozenBrushPalette.Freeze("#243650");
+    private static readonly Brush ActiveRowBorderBrush = FrozenBrushPalette.Freeze("#496994");
+    private static readonly Brush SecondaryDotBrush = FrozenBrushPalette.Freeze("#B3BDCB");
 
     private readonly LocalizationService _localization;
     private readonly HwndSource _messageSink;
@@ -200,7 +199,7 @@ public sealed class TrayIconService : ITrayIconService
             Header = "RiftSwitch",
             IsEnabled = false,
             FontWeight = FontWeights.Bold,
-            Foreground = GoldBrush,
+            Foreground = AccentBrush,
             Style = itemStyle
         };
         _contextMenu.Items.Add(headerItem);
@@ -242,8 +241,8 @@ public sealed class TrayIconService : ITrayIconService
                         ? $"  [{activeLabel}]"
                         : string.Empty;
 
-                var rankSuffix = acc.HasSoloRank ? $" — {acc.SoloRankText}" : string.Empty;
-                var label = $"{acc.Alias} [{acc.RegionCode}]{rankSuffix}{statusSuffix}";
+                var rankSuffix = acc.HasPrimaryRank ? $" · {acc.PrimaryRankText}" : string.Empty;
+                var label = $"{acc.Alias} [{acc.GameBadgeText}]{rankSuffix}{statusSuffix}";
                 var id = acc.Id;
 
                 var menuItem = new MenuItem
@@ -257,13 +256,13 @@ public sealed class TrayIconService : ITrayIconService
                 {
                     menuItem.Background = LiveRowBgBrush;
                     menuItem.BorderBrush = LiveRowBorderBrush;
-                    menuItem.Foreground = LiveBrightBrush;
+                    menuItem.Foreground = LiveDotBrush;
                 }
                 else if (isActive)
                 {
                     menuItem.Background = ActiveRowBgBrush;
                     menuItem.BorderBrush = ActiveRowBorderBrush;
-                    menuItem.Foreground = GoldBrush;
+                    menuItem.Foreground = AccentBrush;
                 }
 
                 menuItem.Click += (_, _) => SwitchAccountRequested?.Invoke(this, id);
@@ -283,13 +282,16 @@ public sealed class TrayIconService : ITrayIconService
         openItem.Click += (_, _) => OpenRequested?.Invoke(this, EventArgs.Empty);
         _contextMenu.Items.Add(openItem);
 
-        var refreshItem = new MenuItem
+        if (accounts.Any(a => a.CanRefreshRank))
         {
-            Header = _localization.GetString("TrayRefresh"),
-            Style = itemStyle
-        };
-        refreshItem.Click += (_, _) => RefreshRequested?.Invoke(this, EventArgs.Empty);
-        _contextMenu.Items.Add(refreshItem);
+            var refreshItem = new MenuItem
+            {
+                Header = _localization.GetString("TrayRefresh"),
+                Style = itemStyle
+            };
+            refreshItem.Click += (_, _) => RefreshRequested?.Invoke(this, EventArgs.Empty);
+            _contextMenu.Items.Add(refreshItem);
+        }
 
         _contextMenu.Items.Add(new Separator { Style = sepStyle });
 
@@ -306,22 +308,12 @@ public sealed class TrayIconService : ITrayIconService
     {
         if (isLive)
         {
-            var grid = new Grid { Width = 12, Height = 12 };
-            grid.Children.Add(new Ellipse { Width = 11, Height = 11, Fill = LiveHaloBrush });
-            grid.Children.Add(new Ellipse
-            {
-                Width = 6.5,
-                Height = 6.5,
-                Fill = LiveBrightBrush,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center
-            });
-            return grid;
+            return new Ellipse { Width = 7.5, Height = 7.5, Fill = LiveDotBrush };
         }
 
         if (isActive)
         {
-            return new Ellipse { Width = 7.5, Height = 7.5, Fill = GoldBrush };
+            return new Ellipse { Width = 7.5, Height = 7.5, Fill = AccentBrush };
         }
 
         if (isLastUsed)
@@ -356,7 +348,8 @@ public sealed class TrayIconService : ITrayIconService
         else
         {
             var badge = activeAccount.IsLiveConnected ? liveLabel : activeLabel;
-            tooltip = $"RiftSwitch — {activeAccount.Alias} [{activeAccount.RegionCode}] ({badge})";
+            var gameLabel = activeAccount.IsLeague ? activeAccount.RegionCode : activeAccount.GameDisplayName;
+            tooltip = $"RiftSwitch — {activeAccount.Alias} [{gameLabel}] ({badge})";
         }
 
         // NOTIFYICONDATAW supports up to 127 characters (+ null terminator).

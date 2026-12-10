@@ -13,9 +13,9 @@ namespace RiftSwitch.Views;
 public partial class TrayQuickSwitchWindow : Window
 {
     private readonly TrayQuickSwitchViewModel _viewModel;
-    private readonly Func<bool> _isLeagueRunning;
+    private readonly Func<bool> _isGameRunning;
     private readonly bool _enableAutoHide;
-    private readonly DispatcherTimer _leagueWatchTimer;
+    private readonly DispatcherTimer _gameWatchTimer;
 
     private bool _allowRealClose;
     private bool _positionedInteractive;
@@ -32,22 +32,22 @@ public partial class TrayQuickSwitchWindow : Window
     public TrayQuickSwitchWindow(
         MainViewModel mainViewModel,
         LocalizationService localization,
-        Func<bool>? isLeagueRunning = null,
+        Func<bool>? isGameRunning = null,
         bool enableAutoHide = true)
     {
         InitializeComponent();
 
         _viewModel = new TrayQuickSwitchViewModel(mainViewModel, localization);
-        _isLeagueRunning = isLeagueRunning ?? (() => false);
+        _isGameRunning = isGameRunning ?? (() => false);
         _enableAutoHide = enableAutoHide;
 
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
 
-        _leagueWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
-        _leagueWatchTimer.Tick += (_, _) =>
+        _gameWatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1500) };
+        _gameWatchTimer.Tick += (_, _) =>
         {
-            if (TrayQuickSwitchViewModel.ShouldAutoClose(IsVisible, _isLeagueRunning()))
+            if (TrayQuickSwitchViewModel.ShouldAutoClose(IsVisible, _isGameRunning()))
             {
                 HidePopover();
             }
@@ -64,7 +64,7 @@ public partial class TrayQuickSwitchWindow : Window
 
     public bool ShowOrToggle()
     {
-        if (!TrayQuickSwitchViewModel.ShouldAllowOpen(_isLeagueRunning()))
+        if (!TrayQuickSwitchViewModel.ShouldAllowOpen(_isGameRunning()))
         {
             HidePopover();
             return false;
@@ -92,7 +92,7 @@ public partial class TrayQuickSwitchWindow : Window
 
         if (_enableAutoHide)
         {
-            _leagueWatchTimer.Start();
+            _gameWatchTimer.Start();
         }
 
         return true;
@@ -100,7 +100,7 @@ public partial class TrayQuickSwitchWindow : Window
 
     public void HidePopover()
     {
-        _leagueWatchTimer.Stop();
+        _gameWatchTimer.Stop();
         _positionedInteractive = false;
         _viewModel.IsSearchOpen = false;
         if (IsVisible)
@@ -111,7 +111,7 @@ public partial class TrayQuickSwitchWindow : Window
 
     public void ForceCloseForQuit()
     {
-        _leagueWatchTimer.Stop();
+        _gameWatchTimer.Stop();
         _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         _allowRealClose = true;
         _viewModel.Dispose();
@@ -150,7 +150,7 @@ public partial class TrayQuickSwitchWindow : Window
             return;
         }
 
-        _leagueWatchTimer.Stop();
+        _gameWatchTimer.Stop();
         _viewModel.Dispose();
         base.OnClosing(e);
     }

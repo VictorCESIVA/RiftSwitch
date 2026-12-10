@@ -97,10 +97,10 @@ public sealed class TierToBackgroundBrushConverter : IValueConverter
 
 public sealed class WinRateToBrushConverter : IValueConverter
 {
-    private static readonly WpfBrush PositiveBrush = FrozenBrushPalette.Freeze("#3FB950");
-    private static readonly WpfBrush NeutralGoldBrush = FrozenBrushPalette.Freeze("#C8AA6E");
-    private static readonly WpfBrush NegativeCoralBrush = FrozenBrushPalette.Freeze("#F87171");
-    private static readonly WpfBrush FallbackBrush = FrozenBrushPalette.Freeze("#A09B8C");
+    private static readonly WpfBrush PositiveBrush = FrozenBrushPalette.Freeze("#67C89F");
+    private static readonly WpfBrush NeutralBrush = FrozenBrushPalette.Freeze("#8CB5FE");
+    private static readonly WpfBrush NegativeBrush = FrozenBrushPalette.Freeze("#F38080");
+    private static readonly WpfBrush FallbackBrush = FrozenBrushPalette.Freeze("#B3BDCB");
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
@@ -114,7 +114,7 @@ public sealed class WinRateToBrushConverter : IValueConverter
             return PositiveBrush;
         }
 
-        return winRate >= 48.0 ? NeutralGoldBrush : NegativeCoralBrush;
+        return winRate >= 48.0 ? NeutralBrush : NegativeBrush;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
@@ -165,6 +165,7 @@ public sealed class RankSourceToLabelConverter : IValueConverter
             RankSource.OpGg => "OP.GG",
             RankSource.Lcu => "Client",
             RankSource.RiotApi => "Riot API",
+            RankSource.HenrikDev => "HenrikDev",
             _ => string.Empty
         };
     }

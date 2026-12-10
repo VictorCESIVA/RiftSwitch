@@ -14,7 +14,7 @@
     <Version>1.3.1</Version>
     <Company>RiftSwitch</Company>
     <Product>RiftSwitch</Product>
-    <Description>Lightweight open-source League of Legends multi-account manager and switcher.</Description>
+    <Description>Open-source account manager and switcher for League of Legends and VALORANT.</Description>
   </PropertyGroup>
 
   <ItemGroup>

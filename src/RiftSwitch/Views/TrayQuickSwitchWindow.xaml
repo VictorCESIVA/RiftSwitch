@@ -24,7 +24,7 @@
         <conv:PathToImageSourceConverter x:Key="PathToImg" />
 
         <Style x:Key="PopoverHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostIconButtonStyle}">
-            <Setter Property="Background" Value="#182030" />
+            <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
             <Setter Property="MinWidth" Value="28" />
             <Setter Property="MinHeight" Value="28" />
@@ -33,55 +33,26 @@
             <Setter Property="Padding" Value="0" />
         </Style>
 
-        <Style x:Key="QuickRowSwitchButtonStyle" TargetType="Button">
-            <Setter Property="Background" Value="#182030" />
-            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Foreground" Value="{StaticResource GoldAccentBrush}" />
+        <Style x:Key="QuickRowSwitchButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
             <Setter Property="Width" Value="30" />
             <Setter Property="Height" Value="30" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="SnapsToDevicePixels" Value="True" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd"
-                                Background="{TemplateBinding Background}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="7">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#2D2413" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{StaticResource GoldAccentBrush}" />
-                                <Setter Property="Foreground" Value="{StaticResource GoldHoverBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#211A0E" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="MinWidth" Value="30" />
+            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="Padding" Value="0" />
         </Style>
     </Window.Resources>
 
     <Border Margin="8"
-            CornerRadius="12"
+            CornerRadius="8"
             Background="{StaticResource BgPrimaryBrush}"
-            BorderBrush="#2C384E"
+            BorderBrush="{StaticResource BorderSubtleBrush}"
             BorderThickness="1"
             SnapsToDevicePixels="True">
         <Border.Effect>
-            <DropShadowEffect BlurRadius="16"
+            <DropShadowEffect BlurRadius="12"
                               ShadowDepth="3"
                               Direction="270"
-                              Opacity="0.55"
+                              Opacity="0.35"
                               Color="#000000" />
         </Border.Effect>
 
@@ -93,120 +64,88 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <!-- 1. Compact Header -->
             <Border Grid.Row="0"
                     Background="{StaticResource BgHeaderBrush}"
-                    CornerRadius="11,11,0,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
-                    </Grid.RowDefinitions>
+                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                    BorderThickness="0,0,0,1"
+                    CornerRadius="7,7,0,0">
+                <Grid Margin="14,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{DynamicResource AppTitle}"
+                               FontSize="16"
+                               FontWeight="SemiBold"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" />
 
-                    <Grid Grid.Row="0" Margin="14,10,14,10">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border CornerRadius="10"
+                                BorderThickness="1"
+                                Padding="8,3"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding HasLeagueAccounts, Converter={StaticResource BoolToVis}}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+                                    <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsLeagueClientLive}" Value="True">
+                                            <Setter Property="Background" Value="#12291C" />
+                                            <Setter Property="BorderBrush" Value="#2EA043" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center">
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsLeagueClientLive}" Value="True">
+                                                    <Setter Property="Fill" Value="#3FB950" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                                <TextBlock FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Text" Value="{DynamicResource TrayClientOfflineShort}" />
+                                            <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding IsLeagueClientLive}" Value="True">
+                                                    <Setter Property="Text" Value="{DynamicResource TrayClientOnlineShort}" />
+                                                    <Setter Property="Foreground" Value="#56D364" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </StackPanel>
+                        </Border>
 
-                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border Width="28"
-                                    Height="28"
-                                    CornerRadius="7"
-                                    Background="{StaticResource BgSurfaceBrush}"
-                                    BorderBrush="{StaticResource BorderAccentBrush}"
-                                    BorderThickness="1"
-                                    Margin="0,0,9,0">
-                                <Image Source="pack://application:,,,/RiftSwitch;component/Assets/app.ico"
-                                       Width="18"
-                                       Height="18"
-                                       RenderOptions.BitmapScalingMode="HighQuality" />
-                            </Border>
-                            <TextBlock Text="{DynamicResource AppTitle}"
-                                       FontSize="15.5"
-                                       FontWeight="Bold"
-                                       Foreground="{StaticResource TextPrimaryBrush}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Border CornerRadius="10"
-                                    BorderThickness="1"
-                                    Padding="8,3"
-                                    Margin="0,0,8,0"
-                                    VerticalAlignment="Center">
-                                <Border.Style>
-                                    <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#141C2B" />
-                                        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsLeagueClientLive}" Value="True">
-                                                <Setter Property="Background" Value="#12291C" />
-                                                <Setter Property="BorderBrush" Value="#2EA043" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </Border.Style>
-                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Ellipse Width="6" Height="6" Margin="0,0,5,0" VerticalAlignment="Center">
-                                        <Ellipse.Style>
-                                            <Style TargetType="Ellipse">
-                                                <Setter Property="Fill" Value="{StaticResource TextMutedBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsLeagueClientLive}" Value="True">
-                                                        <Setter Property="Fill" Value="#3FB950" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Ellipse.Style>
-                                    </Ellipse>
-                                    <TextBlock FontSize="10.5" FontWeight="SemiBold" VerticalAlignment="Center">
-                                        <TextBlock.Style>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="Text" Value="{DynamicResource TrayClientOfflineShort}" />
-                                                <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsLeagueClientLive}" Value="True">
-                                                        <Setter Property="Text" Value="{DynamicResource TrayClientOnlineShort}" />
-                                                        <Setter Property="Foreground" Value="#56D364" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </TextBlock.Style>
-                                    </TextBlock>
-                                </StackPanel>
-                            </Border>
-
-                            <Button Command="{Binding ToggleSearchCommand}"
-                                    Style="{StaticResource PopoverHeaderButtonStyle}"
-                                    AutomationProperties.Name="{DynamicResource TrayQuickSwitchTooltipFilter}"
-                                    ToolTip="{DynamicResource TrayQuickSwitchTooltipFilter}">
-                                <Path Data="{StaticResource IconSearch}"
-                                      Width="12.5"
-                                      Height="12.5"
-                                      Stretch="Uniform"
-                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-
-                    <!-- Hextech Gold Accent Hairline -->
-                    <Rectangle Grid.Row="1" Height="1.5">
-                        <Rectangle.Fill>
-                            <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
-                                <GradientStop Color="#28C8AA6E" Offset="0" />
-                                <GradientStop Color="#B3C8AA6E" Offset="0.3" />
-                                <GradientStop Color="#4DC8AA6E" Offset="0.7" />
-                                <GradientStop Color="#232C3D" Offset="1" />
-                            </LinearGradientBrush>
-                        </Rectangle.Fill>
-                    </Rectangle>
+                        <Button Command="{Binding ToggleSearchCommand}"
+                                Style="{StaticResource PopoverHeaderButtonStyle}"
+                                AutomationProperties.Name="{DynamicResource TrayQuickSwitchTooltipFilter}"
+                                ToolTip="{DynamicResource TrayQuickSwitchTooltipFilter}">
+                            <Path Data="{StaticResource IconSearch}"
+                                  Width="12.5"
+                                  Height="12.5"
+                                  Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        </Button>
+                    </StackPanel>
                 </Grid>
             </Border>
 
             <!-- 2. Collapsible Quick-Filter Bar -->
             <Border Grid.Row="1"
-                    Background="#10151F"
+                    Background="{StaticResource BgPrimaryBrush}"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="12,8"
@@ -259,7 +198,7 @@
             <StackPanel Grid.Row="2" Margin="12,11,12,11">
                 <!-- Inline Copy Toast -->
                 <Border Background="{StaticResource BgSurfaceBrush}"
-                        BorderBrush="{StaticResource GoldAccentBrush}"
+                        BorderBrush="{StaticResource AccentBrush}"
                         BorderThickness="1"
                         CornerRadius="7"
                         Padding="10,6"
@@ -271,7 +210,7 @@
                               Height="13"
                               Margin="0,0,7,0"
                               Stretch="Uniform"
-                              Fill="{StaticResource GoldAccentBrush}" />
+                              Fill="{StaticResource AccentBrush}" />
                         <TextBlock Text="{Binding ToastMessage}"
                                    FontSize="11.5"
                                    Foreground="{StaticResource TextPrimaryBrush}"
@@ -280,7 +219,7 @@
                 </Border>
 
                 <!-- Spotlight Account Card -->
-                <Border CornerRadius="10"
+                <Border CornerRadius="6"
                         BorderThickness="1"
                         Padding="9,9,10,9"
                         Margin="0,0,0,10"
@@ -288,7 +227,7 @@
                     <Border.Style>
                         <Style TargetType="Border">
                             <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
-                            <Setter Property="BorderBrush" Value="{StaticResource BorderAccentBrush}" />
+                            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding SpotlightAccount.IsLiveConnected}" Value="True">
                                     <Setter Property="Background" Value="#121E1B" />
@@ -301,43 +240,28 @@
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
 
-                        <!-- Left Accent Stripe -->
-                        <Border Grid.Column="0" Width="3.5" CornerRadius="2" Margin="0,2,8,2">
-                            <Border.Style>
-                                <Style TargetType="Border">
-                                    <Setter Property="Background" Value="{StaticResource GoldAccentBrush}" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding SpotlightAccount.IsLiveConnected}" Value="True">
-                                            <Setter Property="Background" Value="#2EA043" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </Border.Style>
-                        </Border>
-
-                        <!-- Avatar + Level Badge (Circular, unified with MainWindow) -->
-                        <Grid Grid.Column="1" Width="46" Height="52" Margin="0,0,9,0" VerticalAlignment="Center">
-                            <Border Width="42"
-                                    Height="42"
-                                    CornerRadius="21"
+                        <!-- Account avatar -->
+                        <Grid Width="43" Height="46" Margin="0,0,9,0" VerticalAlignment="Center">
+                            <Border Width="36"
+                                    Height="36"
+                                    CornerRadius="6"
                                     VerticalAlignment="Top"
-                                    Background="#182233"
-                                    BorderBrush="#66C8AA6E"
-                                    BorderThickness="1.5">
+                                    Background="{StaticResource BgHeaderBrush}"
+                                    BorderBrush="{StaticResource BorderSubtleBrush}"
+                                    BorderThickness="1">
                                 <Grid>
                                     <TextBlock Text="{Binding SpotlightAccount.Initials}"
                                                FontSize="13.5"
                                                FontWeight="Bold"
-                                               Foreground="{StaticResource GoldAccentBrush}"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
                                                HorizontalAlignment="Center"
                                                VerticalAlignment="Center" />
-                                    <Ellipse Width="37"
-                                             Height="37"
+                                    <Ellipse Width="33"
+                                             Height="33"
                                              HorizontalAlignment="Center"
                                              VerticalAlignment="Center"
                                              Visibility="{Binding SpotlightAccount.HasCachedIcon, Converter={StaticResource BoolToVis}}">
@@ -366,28 +290,30 @@
                         </Grid>
 
                         <!-- Spotlight Identity & Rank -->
-                        <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,8,0">
-                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                                <Border DockPanel.Dock="Right"
+                                        Background="{StaticResource BgHeaderBrush}"
+                                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="4"
+                                        Padding="4.5,0.5"
+                                        Margin="6,0,0,0"
+                                        ToolTip="{Binding SpotlightAccount.GameDisplayName}"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding SpotlightAccount.GameBadgeText}"
+                                               FontSize="9.5"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                </Border>
                                 <TextBlock Text="{Binding SpotlightAccount.Alias}"
                                            FontSize="13.5"
                                            FontWeight="Bold"
                                            Foreground="{StaticResource TextPrimaryBrush}"
                                            TextTrimming="CharacterEllipsis"
-                                           MaxWidth="148"
+                                           ToolTip="{Binding SpotlightAccount.Alias}"
                                            VerticalAlignment="Center" />
-                                <Border Background="#1A2436"
-                                        BorderBrush="#2C3E5A"
-                                        BorderThickness="1"
-                                        CornerRadius="4"
-                                        Padding="4.5,0.5"
-                                        Margin="6,0,0,0"
-                                        VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding SpotlightAccount.RegionCode}"
-                                               FontSize="9.5"
-                                               FontWeight="Bold"
-                                               Foreground="{StaticResource CyanAccentBrush}" />
-                                </Border>
-                            </StackPanel>
+                            </DockPanel>
 
                             <Button Click="CopySpotlightRiotId_Click"
                                     Background="Transparent"
@@ -420,6 +346,7 @@
                                     BorderBrush="{StaticResource BorderSubtleBrush}"
                                     BorderThickness="1"
                                     CornerRadius="5"
+                                    Visibility="{Binding SpotlightAccount.IsLeague, Converter={StaticResource BoolToVis}}"
                                     Padding="6,2">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                     <Ellipse Width="6"
@@ -434,10 +361,16 @@
                                                Foreground="{Binding SpotlightAccount.SoloTier, Converter={StaticResource TierBrush}}" />
                                 </StackPanel>
                             </Border>
+                            <TextBlock Text="{Binding SpotlightAccount.ValorantRankText}"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Visibility="{Binding SpotlightAccount.HasValorantRank, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
 
                         <!-- Right Status Pill + 1-Click Connect -->
-                        <StackPanel Grid.Column="3"
+                        <StackPanel Grid.Column="2"
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
                             <Border HorizontalAlignment="Right"
@@ -447,10 +380,15 @@
                                     Margin="0,0,0,3">
                                 <Border.Style>
                                     <Style TargetType="Border">
-                                        <Setter Property="Background" Value="#2D2413" />
-                                        <Setter Property="BorderBrush" Value="{StaticResource GoldAccentBrush}" />
+                                        <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                        <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                                        <Setter Property="Visibility" Value="Collapsed" />
                                         <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SpotlightAccount.ShowActiveBadge}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
                                             <DataTrigger Binding="{Binding SpotlightAccount.IsLiveConnected}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible" />
                                                 <Setter Property="Background" Value="#12291C" />
                                                 <Setter Property="BorderBrush" Value="#2EA043" />
                                             </DataTrigger>
@@ -461,7 +399,7 @@
                                     <TextBlock.Style>
                                         <Style TargetType="TextBlock">
                                             <Setter Property="Text" Value="{DynamicResource BadgeActive}" />
-                                            <Setter Property="Foreground" Value="{StaticResource GoldAccentBrush}" />
+                                            <Setter Property="Foreground" Value="{StaticResource AccentBrush}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding SpotlightAccount.IsLiveConnected}" Value="True">
                                                     <Setter Property="Text" Value="{DynamicResource BadgeLive}" />
@@ -518,18 +456,15 @@
                              Style="{StaticResource VirtualizedCardListBoxStyle}">
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:AccountItemViewModel}">
-                                    <Border Margin="0,0,0,5"
-                                            CornerRadius="8"
-                                            BorderThickness="1"
-                                            Padding="10,7">
+                                    <Border BorderThickness="0,0,0,1"
+                                            Padding="8,6">
                                         <Border.Style>
                                             <Style TargetType="Border">
-                                                <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
+                                                <Setter Property="Background" Value="Transparent" />
                                                 <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
                                                 <Style.Triggers>
                                                     <Trigger Property="IsMouseOver" Value="True">
                                                         <Setter Property="Background" Value="{StaticResource BgSurfaceHoverBrush}" />
-                                                        <Setter Property="BorderBrush" Value="#32405A" />
                                                     </Trigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -542,29 +477,34 @@
                                             </Grid.ColumnDefinitions>
 
                                             <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Alias}"
-                                                               FontSize="12.5"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="{StaticResource TextPrimaryBrush}"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               MaxWidth="200"
-                                                               VerticalAlignment="Center" />
-                                                    <Border Background="#182030"
+                                                <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                    <Border DockPanel.Dock="Right"
+                                                            Background="{StaticResource BgHeaderBrush}"
                                                             BorderBrush="{StaticResource BorderSubtleBrush}"
                                                             BorderThickness="1"
                                                             CornerRadius="4"
                                                             Padding="5,0.5"
                                                             Margin="6,0,0,0"
+                                                            ToolTip="{Binding GameDisplayName}"
                                                             VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding RegionCode}"
+                                                        <TextBlock Text="{Binding GameBadgeText}"
                                                                    FontSize="9.5"
                                                                    FontWeight="Bold"
                                                                    Foreground="{StaticResource TextSecondaryBrush}" />
                                                     </Border>
-                                                </StackPanel>
+                                                    <TextBlock Text="{Binding Alias}"
+                                                               FontSize="12.5"
+                                                               FontWeight="SemiBold"
+                                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               ToolTip="{Binding Alias}"
+                                                               VerticalAlignment="Center" />
+                                                </DockPanel>
 
-                                                <StackPanel Orientation="Horizontal" Margin="0,2.5,0,0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal"
+                                                            Margin="0,2.5,0,0"
+                                                            VerticalAlignment="Center"
+                                                            Visibility="{Binding IsLeague, Converter={StaticResource BoolToVis}}">
                                                     <Ellipse Width="6"
                                                              Height="6"
                                                              Margin="0,0,5,0"
@@ -576,6 +516,23 @@
                                                                Foreground="{StaticResource TextSecondaryBrush}"
                                                                TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
+
+                                                <TextBlock Margin="0,2.5,0,0"
+                                                           FontSize="11"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Visibility="{Binding IsLeague, Converter={StaticResource InvBoolToVis}}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="{Binding RiotIdDisplay}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding HasValorantRank}" Value="True">
+                                                                    <Setter Property="Text" Value="{Binding ValorantRankText}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
                                             </StackPanel>
 
                                             <Button Grid.Column="1"
@@ -644,7 +601,7 @@
                     Background="{StaticResource BgPopupBrush}"
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="0,1,0,0"
-                    CornerRadius="0,0,11,11"
+                    CornerRadius="0,0,7,7"
                     Padding="12,8">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -657,7 +614,7 @@
                             HorizontalAlignment="Left"
                             Padding="8,5"
                             Style="{StaticResource GhostIconButtonStyle}"
-                            Foreground="{StaticResource GoldAccentBrush}">
+                            Foreground="{StaticResource AccentBrush}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <Path Data="{StaticResource IconExternalLink}"
                                   Width="12"
@@ -675,6 +632,7 @@
                         <Button Click="Refresh_Click"
                                 Style="{StaticResource GhostIconButtonStyle}"
                                 AutomationProperties.Name="{DynamicResource TrayRefresh}"
+                                Visibility="{Binding HasRankRefreshAccounts, Converter={StaticResource BoolToVis}}"
                                 MinWidth="28"
                                 MinHeight="28"
                                 Width="28"

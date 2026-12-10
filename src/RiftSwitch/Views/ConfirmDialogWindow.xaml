@@ -21,14 +21,13 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
-                <!-- Hextech Alert Icon Badge (inlined geometry for standalone Wave 1 build) -->
                 <Border x:Name="IconBadge"
                         Grid.Column="0"
                         Width="42"
                         Height="42"
-                        CornerRadius="10"
-                        Background="#2A2111"
-                        BorderBrush="#6D5321"
+                        CornerRadius="6"
+                        Background="{StaticResource AccentSoftBrush}"
+                        BorderBrush="{StaticResource AccentBorderBrush}"
                         BorderThickness="1"
                         VerticalAlignment="Top"
                         Margin="0,0,16,0">
@@ -37,7 +36,7 @@
                           Width="20"
                           Height="20"
                           Stretch="Uniform"
-                          Fill="{StaticResource GoldAccentBrush}"
+                          Fill="{StaticResource AccentBrush}"
                           HorizontalAlignment="Center"
                           VerticalAlignment="Center" />
                 </Border>

@@ -96,6 +96,79 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
         Assert.Equal(ddragonCallsBefore, handler.DdragonVersionCallCount);
     }
 
+    [Fact]
+    public async Task RankSyncService_SyncsValorantViaOpGgAndCachesPlayerCardDeterministically()
+    {
+        using var handler = new RoutingMockHandler(riotApiShouldSucceed: true);
+        var protector = new DpapiSecretProtector();
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider(handler);
+        using var iconCache = new IconCacheService(_paths, handler);
+        var sync = new RankSyncService(opGg, riotApi, iconCache, protector);
+        var account = new AccountRecord
+        {
+            Game = RiotGame.Valorant,
+            RiotId = "Demon1#0501",
+            Region = LoLRegion.KR
+        };
+
+        var result = await sync.SyncOnlineAsync(account, new AppSettings
+        {
+            ProtectedRiotApiKeyBase64 = protector.Protect("RGAPI-ignored-for-valorant")
+        });
+
+        Assert.True(result.Success);
+        Assert.NotNull(result.Snapshot);
+        Assert.Equal(RankSource.OpGg, result.Snapshot!.Source);
+        Assert.Equal(new ValorantRank(27, "Radiant", null), result.Snapshot.ValorantRank);
+        Assert.Equal(465, result.Snapshot.SummonerLevel);
+        Assert.Equal(
+            "https://c-valorant-api.op.gg/Assets/PlayerCards/47B06F7B-4D29-49EF-30D5-C1A601A7AF5C_small.png",
+            result.Snapshot.ProfileIconUrl);
+        Assert.NotNull(result.Snapshot.CachedIconPath);
+        Assert.True(File.Exists(result.Snapshot.CachedIconPath));
+        Assert.Equal(1, handler.ValorantOpGgCallCount);
+        Assert.Equal(0, handler.RiotApiCallCount);
+        Assert.Equal(1, handler.IconDownloadCount);
+
+        // Second EnsureCachedIconAsync call hits deterministic SHA-256 disk cache without downloading again
+        var cachedAgain = await iconCache.EnsureCachedIconAsync(null, result.Snapshot.ProfileIconUrl);
+        Assert.Equal(result.Snapshot.CachedIconPath, cachedAgain);
+        Assert.Equal(1, handler.IconDownloadCount);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, "StatusValorantRankNotFound")]
+    [InlineData(HttpStatusCode.TooManyRequests, "StatusValorantRankRateLimited")]
+    public async Task OpGgRankProvider_FetchValorantRankAsync_TranslatesHttpFailures(
+        HttpStatusCode statusCode,
+        string expectedResourceKey)
+    {
+        using var handler = new StaticStatusHandler(statusCode);
+        using var provider = new OpGgRankProvider(handler);
+
+        var result = await provider.FetchValorantRankAsync("Player#TAG");
+
+        Assert.False(result.Success);
+        Assert.Null(result.Snapshot);
+        Assert.Equal(expectedResourceKey, result.ErrorResourceKey);
+    }
+
+    [Theory]
+    [InlineData("Player")]
+    [InlineData("..#TAG")]
+    [InlineData("Name#..")]
+    public async Task OpGgRankProvider_FetchValorantRankAsync_RejectsInvalidRiotIdBeforeSending(string riotId)
+    {
+        using var handler = new StaticStatusHandler(_ => throw new InvalidOperationException("HTTP request should not be sent."));
+        using var provider = new OpGgRankProvider(handler);
+
+        var result = await provider.FetchValorantRankAsync(riotId);
+
+        Assert.False(result.Success);
+        Assert.Equal("StatusValorantRankInvalidRiotId", result.ErrorResourceKey);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))
@@ -106,11 +179,15 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
 
     private sealed class RoutingMockHandler(bool riotApiShouldSucceed) : HttpMessageHandler
     {
+        public int RequestCount { get; private set; }
         public int IconDownloadCount { get; private set; }
         public int DdragonVersionCallCount { get; private set; }
+        public int RiotApiCallCount { get; private set; }
+        public int ValorantOpGgCallCount { get; private set; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            RequestCount++;
             var uri = request.RequestUri!;
 
             if (uri.Host == "ddragon.leagueoflegends.com" && uri.AbsolutePath == "/api/versions.json")
@@ -120,7 +197,8 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
             }
 
             if (uri.AbsolutePath.Contains("profileicon", StringComparison.OrdinalIgnoreCase) ||
-                uri.AbsolutePath.Contains("profileIcon", StringComparison.OrdinalIgnoreCase))
+                uri.AbsolutePath.Contains("profileIcon", StringComparison.OrdinalIgnoreCase) ||
+                uri.AbsolutePath.Contains("PlayerCards", StringComparison.OrdinalIgnoreCase))
             {
                 IconDownloadCount++;
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
@@ -131,6 +209,7 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
 
             if (uri.Host.EndsWith("api.riotgames.com", StringComparison.OrdinalIgnoreCase))
             {
+                RiotApiCallCount++;
                 if (!riotApiShouldSucceed)
                 {
                     return Task.FromResult(new HttpResponseMessage(HttpStatusCode.Forbidden));
@@ -157,6 +236,20 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
                     ]
                     """));
                 }
+            }
+
+            if (uri.Host == "op.gg" && uri.AbsolutePath.StartsWith("/valorant/profile/", StringComparison.Ordinal))
+            {
+                ValorantOpGgCallCount++;
+                const string valorantHtml = """
+                <html><body>
+                <script>self.__next_f.push([1,"{\"profile\":{\"gameName\":\"Demon1\",\"tagLine\":\"0501\",\"level\":465,\"playerCardId\":\"47B06F7B-4D29-49EF-30D5-C1A601A7AF5C\",\"policy\":\"PUBLIC\",\"competitiveTier\":27}}"])</script>
+                </body></html>
+                """;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(valorantHtml, Encoding.UTF8, "text/html")
+                });
             }
 
             if (uri.Host == "op.gg")
@@ -187,5 +280,23 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
             {
                 Content = new StringContent(body, Encoding.UTF8, "application/json")
             };
+    }
+
+    private sealed class StaticStatusHandler : HttpMessageHandler
+    {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> _respond;
+
+        public StaticStatusHandler(HttpStatusCode statusCode)
+            : this(_ => new HttpResponseMessage(statusCode))
+        {
+        }
+
+        public StaticStatusHandler(Func<HttpRequestMessage, HttpResponseMessage> respond)
+        {
+            _respond = respond;
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(_respond(request));
     }
 }

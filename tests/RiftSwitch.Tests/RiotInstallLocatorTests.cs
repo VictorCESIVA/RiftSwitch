@@ -1,3 +1,5 @@
+using System.IO;
+using System.Text.Json;
 using RiftSwitch.Services;
 using Xunit;
 
@@ -34,5 +36,35 @@ public sealed class RiotInstallLocatorTests
         var parsed = RiotInstallLocator.ParseInstallsJson(string.Empty);
         Assert.Null(parsed.RiotClientServicesPath);
         Assert.Null(parsed.LeagueInstallDirectory);
+    }
+
+    [Fact]
+    public void Detect_UsesValorantAssociationWhenPrimaryLauncherPathsAreStale()
+    {
+        var directory = Directory.CreateTempSubdirectory("RiftSwitchRiotInstallTests_");
+        var manifestPath = Path.Combine(directory.FullName, "RiotClientInstalls.json");
+        var launcherPath = Path.Combine(directory.FullName, "RiotClientServices.exe");
+
+        try
+        {
+            File.WriteAllText(launcherPath, string.Empty);
+            File.WriteAllText(manifestPath, JsonSerializer.Serialize(new
+            {
+                rc_live = Path.Combine(directory.FullName, "MissingLive.exe"),
+                rc_default = Path.Combine(directory.FullName, "MissingDefault.exe"),
+                associated_client = new Dictionary<string, string>
+                {
+                    [Path.Combine(directory.FullName, "VALORANT", "live")] = launcherPath
+                }
+            }));
+
+            Assert.Equal(launcherPath, RiotInstallLocator.Detect(manifestPath).RiotClientServicesPath);
+        }
+        finally
+        {
+            File.Delete(manifestPath);
+            File.Delete(launcherPath);
+            directory.Delete();
+        }
     }
 }
