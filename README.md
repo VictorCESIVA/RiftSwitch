@@ -1,5 +1,7 @@
 # RiftSwitch
 
+[Présentation et captures d’écran](https://victorcesiva.github.io/RiftSwitch/) · [Download for Windows](https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe)
+
 Choose a saved League of Legends or VALORANT account and launch it from Windows or the system tray. RiftSwitch runs on Windows 10 and 11 x64 in English and French.
 
 **En français** — Ajoutez un compte, choisissez le jeu et cliquez sur **Lancer**. Le Riot ID est facultatif pour jouer. Il sert à retrouver vos rangs. **En ligne** indique une correspondance unique avec le joueur du client League. **Dernier utilisé** indique un historique.
