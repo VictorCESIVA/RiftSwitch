@@ -1,13 +1,46 @@
+using System.Diagnostics;
+using System.IO;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Windows.Automation;
 using RiftSwitch.Models;
 using RiftSwitch.Services;
+using RiftSwitch.Storage;
 using Xunit;
 
 namespace RiftSwitch.Tests;
 
-public sealed class RiotClientAutomationTests
+public sealed class RiotClientAutomationTests : IDisposable
 {
+    private readonly string _tempDir;
+    private readonly AppPaths _paths;
+    private readonly string _fakeRiotClientPath;
+
+    public RiotClientAutomationTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "RiftSwitchAutoTests_" + Guid.NewGuid().ToString("N"));
+        _paths = new AppPaths(_tempDir);
+        _paths.EnsureDirectoriesExist();
+        _fakeRiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe");
+        File.WriteAllText(_fakeRiotClientPath, "stub");
+    }
+
+    public void Dispose()
+    {
+        for (var i = 0; i < 5 && Directory.Exists(_tempDir); i++)
+        {
+            try
+            {
+                Directory.Delete(_tempDir, recursive: true);
+                break;
+            }
+            catch (IOException)
+            {
+                Thread.Sleep(25);
+            }
+        }
+    }
     [Fact]
     public void ProcessLists_IncludeBothElectronAndLegacyRiotClientNames()
     {
@@ -35,6 +68,9 @@ public sealed class RiotClientAutomationTests
 
     [Theory]
     [InlineData("""{"preferred_username":"SavedLogin","acct":{"game_name":"PublicName"}}""", "savedlogin", true)]
+    [InlineData("""{"preferred_username":"  SavedLogin  "}""", " savedlogin ", true)]
+    [InlineData("""{"username":"SavedLogin","acct":{"game_name":"PublicName"}}""", "savedlogin", true)]
+    [InlineData("""{"userInfo":"{\"preferred_username\":\"SavedLogin\"}"}""", "savedlogin", true)]
     [InlineData("""{"preferred_username":"OtherLogin","acct":{"game_name":"SavedLogin"}}""", "SavedLogin", false)]
     [InlineData("""{"acct":{"game_name":"SavedLogin"}}""", "SavedLogin", false)]
     [InlineData("""{"preferred_username":42}""", "SavedLogin", false)]
@@ -45,6 +81,577 @@ public sealed class RiotClientAutomationTests
         var signedInUsername = RiotClientAutomationService.ReadSignedInUsername(userInfo);
 
         Assert.Equal(expected, RiotClientAutomationService.IsSignedInAs(signedInUsername, savedLogin));
+    }
+
+    [Fact]
+    public void ReadSignedInUsername_DecodesJwtStandaloneAndNestedInUserInfo()
+    {
+        static string ToBase64Url(string text) => Convert.ToBase64String(Encoding.UTF8.GetBytes(text))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+
+        var header = ToBase64Url("""{"alg":"none"}""");
+        var payload = ToBase64Url("""{"preferred_username":" JwtLogin ","acct":{"game_name":"IgnoredName"}}""");
+        var jwt = $"{header}.{payload}.sig";
+        var wrapped = $$"""{"userInfo":"{{jwt}}"}""";
+
+        Assert.Equal("JwtLogin", RiotClientAutomationService.ReadSignedInUsername(jwt));
+        Assert.Equal("JwtLogin", RiotClientAutomationService.ReadSignedInUsername(wrapped));
+    }
+
+    [Theory]
+    [InlineData("Riot Client:1234:54321:secret-pw:https", true, true)]
+    [InlineData("Riot Client:1234:54321:secret-pw:HTTPS", true, true)]
+    [InlineData("Riot Client:1234:54321:secret-pw:https", false, false)]
+    [InlineData("Riot Client:0:54321:secret-pw:https", true, false)]
+    [InlineData("Riot Client:1234:0:secret-pw:https", true, false)]
+    [InlineData("Riot Client:1234:70000:secret-pw:https", true, false)]
+    [InlineData("Riot Client:1234:54321::https", true, false)]
+    [InlineData("Riot Client:1234:54321:secret-pw:http", true, false)]
+    [InlineData("Riot Client:1234:54321:secret-pw", true, false)]
+    [InlineData("", true, false)]
+    public void TryParseLockfile_ValidatesFormatPortProtocolAndProcessLiveness(
+        string content, bool pidAlive, bool expected)
+    {
+        var ok = RiotClientAutomationService.TryParseLockfile(content, _ => pidAlive, out var info);
+
+        Assert.Equal(expected, ok);
+        if (expected)
+        {
+            Assert.NotNull(info);
+            Assert.Equal(1234, info!.Pid);
+            Assert.Equal(54321, info.Port);
+            Assert.Equal("secret-pw", info.Password);
+        }
+        else
+        {
+            Assert.Null(info);
+        }
+    }
+
+    [Fact]
+    public async Task SameAccountAlreadySignedIn_ReusesSessionAndWaitsForGameSuccess()
+    {
+        var startUtc = new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        var backend = new FakeRiotAutomationBackend(startUtc)
+        {
+            AnyRiotClientProcessRunning = true,
+            ProbeSessionFunc = b => new RiotSessionProbe(RiotSessionState.SignedInKnown, "MyLogin"),
+            GameStartedFunc = (b, _) => b.UtcNow - startUtc >= TimeSpan.FromSeconds(1.5)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "mylogin", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(0, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateGameCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+        Assert.Equal(0, backend.FillAndSubmitCalls);
+        var started = Assert.Single(backend.StartedProcesses);
+        Assert.Equal("--launch-product=league_of_legends --launch-patchline=live", started.Arguments);
+    }
+
+    [Fact]
+    public async Task SameAccountAlreadySignedIn_GameAlreadyRunning_ReturnsSuccessImmediately()
+    {
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = true,
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "MyLogin"),
+            GameStartedFunc = (_, _) => true
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "MyLogin", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Empty(backend.StartedProcesses);
+        Assert.Equal(0, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateGameCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+    }
+
+    [Fact]
+    public async Task SameAccountAlreadySignedIn_GameDoesNotAutoStart_BringsWindowToFrontAndReturnsActionRequired()
+    {
+        var hwnd = new IntPtr(0xBEEF);
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = true,
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "MyLogin"),
+            FindWindowFunc = _ => hwnd,
+            GameStartedFunc = (_, _) => false
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.Valorant, _fakeRiotClientPath, "MyLogin", "secret");
+
+        Assert.Equal(LoginOutcome.RiotClientActionRequired, result.Outcome);
+        Assert.True(backend.BringToFrontCalls >= 1);
+        Assert.Equal(hwnd, backend.LastBroughtWindow);
+        Assert.Equal(0, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+    }
+
+    [Fact]
+    public async Task SameAccountAlreadySignedIn_ValorantBootstrapping_ExtendsLaunchWaitAndSucceeds()
+    {
+        var startUtc = new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        var backend = new FakeRiotAutomationBackend(startUtc)
+        {
+            AnyRiotClientProcessRunning = true,
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "MyLogin"),
+            GameBootstrappingFunc = (b, game) => game == RiotGame.Valorant && b.UtcNow - startUtc >= TimeSpan.FromSeconds(1),
+            GameStartedFunc = (b, game) => game == RiotGame.Valorant && b.UtcNow - startUtc >= TimeSpan.FromSeconds(25)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.Valorant, _fakeRiotClientPath, "MyLogin", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+    }
+
+    [Fact]
+    public async Task SameAccountAlreadySignedIn_SessionExpiresMidLaunch_FallsBackToCredentialLogin()
+    {
+        var startUtc = new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        var hwnd = new IntPtr(0xCAFE);
+        var probeCount = 0;
+        var backend = new FakeRiotAutomationBackend(startUtc)
+        {
+            AnyRiotClientProcessRunning = true,
+            FindWindowFunc = _ => hwnd,
+            ProbeSessionFunc = _ =>
+            {
+                probeCount++;
+                return probeCount == 1
+                    ? new RiotSessionProbe(RiotSessionState.SignedInKnown, "MyLogin")
+                    : new RiotSessionProbe(RiotSessionState.SignedOut);
+            },
+            ProbeLoginFieldsFunc = (_, h, _) =>
+                new CredentialFieldProbe(h, null, null, HasFields: true, ElevationBlocked: false, ManualChallenge: false),
+            MonitorPostSubmitFunc = (_, _, _, _) => new LoginResult(LoginOutcome.Success)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "MyLogin", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(1, backend.FillAndSubmitCalls);
+        Assert.Equal("MyLogin", backend.LastSubmittedUsername);
+        Assert.Equal(0, backend.SignOutCalls);
+    }
+
+    [Fact]
+    public async Task ColdStart_RiotRestoresSameAccount_LaunchesBareThenProductAndReturnsSuccess()
+    {
+        var startUtc = new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        var bareStarted = false;
+        var productStartedAt = DateTime.MinValue;
+        var backend = new FakeRiotAutomationBackend(startUtc)
+        {
+            AnyRiotClientProcessRunning = false,
+            ProbeSessionFunc = b =>
+            {
+                if (!bareStarted || b.UtcNow - startUtc < TimeSpan.FromSeconds(1))
+                {
+                    return new RiotSessionProbe(RiotSessionState.Unknown);
+                }
+
+                return new RiotSessionProbe(RiotSessionState.SignedInKnown, "RestoredUser");
+            },
+            OnStartRiotClient = (b, info) =>
+            {
+                if (string.IsNullOrEmpty(info.Arguments))
+                {
+                    bareStarted = true;
+                    b.AnyRiotClientProcessRunning = true;
+                }
+                else
+                {
+                    productStartedAt = b.UtcNow;
+                }
+            },
+            GameStartedFunc = (b, _) => productStartedAt != DateTime.MinValue && b.UtcNow - productStartedAt >= TimeSpan.FromMilliseconds(600)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "restoreduser", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(2, backend.StartedProcesses.Count);
+        Assert.Equal(string.Empty, backend.StartedProcesses[0].Arguments);
+        Assert.Equal("--launch-product=league_of_legends --launch-patchline=live", backend.StartedProcesses[1].Arguments);
+        Assert.Equal(0, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+    }
+
+    [Fact]
+    public async Task SwitchAccounts_CleanSignOut_ClosesOnlyGamesWaitsForDiskFlushAndLogsIn()
+    {
+        var startUtc = new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        var hwnd = new IntPtr(0x1234);
+        var signedOutAt = DateTime.MinValue;
+        DateTime? productLaunchAt = null;
+        var sessionState = RiotSessionState.SignedInKnown;
+        var sessionUser = "OtherUser";
+
+        var backend = new FakeRiotAutomationBackend(startUtc)
+        {
+            AnyRiotClientProcessRunning = true,
+            FindWindowFunc = _ => hwnd,
+            ProbeSessionFunc = b =>
+            {
+                if (sessionState == RiotSessionState.SignedInKnown)
+                {
+                    return new RiotSessionProbe(RiotSessionState.SignedInKnown, sessionUser);
+                }
+
+                // Simulate Riot taking 600ms after DELETE before reporting SignedOut.
+                if (b.UtcNow - signedOutAt < TimeSpan.FromMilliseconds(600))
+                {
+                    return new RiotSessionProbe(RiotSessionState.SignedInKnown, sessionUser);
+                }
+
+                return new RiotSessionProbe(RiotSessionState.SignedOut);
+            },
+            SendSignOutFunc = b =>
+            {
+                sessionState = RiotSessionState.SignedOut;
+                signedOutAt = b.UtcNow;
+                return new RiotSignOutResponse(true, 204);
+            },
+            OnStartRiotClient = (b, info) =>
+            {
+                if (!string.IsNullOrEmpty(info.Arguments))
+                {
+                    productLaunchAt = b.UtcNow;
+                }
+            },
+            ProbeLoginFieldsFunc = (_, h, _) =>
+                new CredentialFieldProbe(h, null, null, HasFields: true, ElevationBlocked: false, ManualChallenge: false),
+            MonitorPostSubmitFunc = (_, _, _, _) => new LoginResult(LoginOutcome.Success)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "TargetUser", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(1, backend.TerminateGameCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+        Assert.Equal(1, backend.SignOutCalls);
+        Assert.Equal(1, backend.FillAndSubmitCalls);
+        Assert.Equal("TargetUser", backend.LastSubmittedUsername);
+        Assert.NotNull(productLaunchAt);
+        // Must wait for SignedOut (600ms) + SignOutDiskFlushGrace (600ms) before starting next launch.
+        Assert.True(productLaunchAt!.Value - signedOutAt >= TimeSpan.FromMilliseconds(1200));
+    }
+
+    [Fact]
+    public async Task SwitchAccounts_DeleteReturns404WhenAlreadySignedOut_ProceedsCleanly()
+    {
+        var hwnd = new IntPtr(0x2222);
+        var isSignedIn = true;
+        var probeCount = 0;
+
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = true,
+            FindWindowFunc = _ => hwnd,
+            ProbeSessionFunc = _ =>
+            {
+                probeCount++;
+                // Initial probe sees OtherUser; once DELETE runs (or 404 probe), session is SignedOut.
+                return isSignedIn && probeCount == 1
+                    ? new RiotSessionProbe(RiotSessionState.SignedInKnown, "OtherUser")
+                    : new RiotSessionProbe(RiotSessionState.SignedOut);
+            },
+            SendSignOutFunc = _ =>
+            {
+                isSignedIn = false;
+                return new RiotSignOutResponse(false, 404);
+            },
+            ProbeLoginFieldsFunc = (_, h, _) =>
+                new CredentialFieldProbe(h, null, null, HasFields: true, ElevationBlocked: false, ManualChallenge: false),
+            MonitorPostSubmitFunc = (_, _, _, _) => new LoginResult(LoginOutcome.Success)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "TargetUser", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(1, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+        Assert.Equal(1, backend.FillAndSubmitCalls);
+    }
+
+    [Fact]
+    public async Task SwitchAccounts_DeleteFailsWhileStillSignedIn_DoesNotKillRiotAndReturnsSignOutRequired()
+    {
+        var hwnd = new IntPtr(0x3333);
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = true,
+            FindWindowFunc = _ => hwnd,
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "OtherUser"),
+            SendSignOutFunc = _ => new RiotSignOutResponse(false, 500)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "TargetUser", "secret");
+
+        Assert.Equal(LoginOutcome.RiotSignOutRequired, result.Outcome);
+        Assert.Equal(2, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+        Assert.Empty(backend.StartedProcesses);
+        Assert.Equal(hwnd, backend.LastBroughtWindow);
+    }
+
+    [Fact]
+    public async Task SwitchAccounts_SessionRefusesToClearAfterRetries_NeverKillsRiotAndReturnsSignOutRequired()
+    {
+        var hwnd = new IntPtr(0x4444);
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = true,
+            FindWindowFunc = _ => hwnd,
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "OtherUser"),
+            SendSignOutFunc = _ => new RiotSignOutResponse(true, 204)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "TargetUser", "secret");
+
+        Assert.Equal(LoginOutcome.RiotSignOutRequired, result.Outcome);
+        Assert.Equal(2, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+        Assert.Empty(backend.StartedProcesses);
+        Assert.Equal(hwnd, backend.LastBroughtWindow);
+    }
+
+    [Fact]
+    public async Task SwitchAccounts_GameMatchStillRunning_AbortsBeforeCallingSignOut()
+    {
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = true,
+            GameMatchRunning = true,
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "OtherUser")
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "TargetUser", "secret");
+
+        Assert.Equal(LoginOutcome.GameStillRunning, result.Outcome);
+        Assert.Equal(1, backend.TerminateGameCalls);
+        Assert.Equal(0, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+        Assert.Empty(backend.StartedProcesses);
+    }
+
+    [Fact]
+    public async Task SwitchAccounts_StuckSignedOutWithoutLoginFields_RestartsRiotOnceAndLogsIn()
+    {
+        var startUtc = new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        var hwnd = new IntPtr(0x5555);
+        var signedIn = true;
+        var restarted = false;
+
+        var backend = new FakeRiotAutomationBackend(startUtc)
+        {
+            AnyRiotClientProcessRunning = true,
+            FindWindowFunc = _ => hwnd,
+            ProbeSessionFunc = _ => signedIn
+                ? new RiotSessionProbe(RiotSessionState.SignedInKnown, "OtherUser")
+                : new RiotSessionProbe(RiotSessionState.SignedOut),
+            SendSignOutFunc = _ =>
+            {
+                signedIn = false;
+                return new RiotSignOutResponse(true, 204);
+            },
+            OnTerminateAllRiot = _ => restarted = true,
+            ProbeLoginFieldsFunc = (_, h, _) => restarted
+                ? new CredentialFieldProbe(h, null, null, HasFields: true, ElevationBlocked: false, ManualChallenge: false)
+                : new CredentialFieldProbe(h, null, null, HasFields: false, ElevationBlocked: false, ManualChallenge: false),
+            MonitorPostSubmitFunc = (_, _, _, _) => new LoginResult(LoginOutcome.Success)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "TargetUser", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(1, backend.SignOutCalls);
+        Assert.Equal(1, backend.TerminateAllRiotCalls);
+        Assert.Equal(2, backend.StartedProcesses.Count);
+        Assert.All(backend.StartedProcesses, p =>
+            Assert.Equal("--launch-product=league_of_legends --launch-patchline=live", p.Arguments));
+        Assert.Equal(1, backend.FillAndSubmitCalls);
+    }
+
+    [Fact]
+    public async Task SignedOutFreshLaunch_OpensRiotSeesFieldsLaunchesProductAndLogsIn()
+    {
+        var hwnd = new IntPtr(0x6666);
+        var bareLaunched = false;
+
+        var backend = new FakeRiotAutomationBackend
+        {
+            AnyRiotClientProcessRunning = false,
+            ProbeSessionFunc = _ => bareLaunched
+                ? new RiotSessionProbe(RiotSessionState.SignedOut)
+                : new RiotSessionProbe(RiotSessionState.Unknown),
+            OnStartRiotClient = (b, info) =>
+            {
+                if (string.IsNullOrEmpty(info.Arguments))
+                {
+                    bareLaunched = true;
+                    b.AnyRiotClientProcessRunning = true;
+                }
+            },
+            FindWindowFunc = _ => bareLaunched ? hwnd : IntPtr.Zero,
+            ProbeLoginFieldsFunc = (_, h, _) =>
+                new CredentialFieldProbe(h, null, null, HasFields: true, ElevationBlocked: false, ManualChallenge: false),
+            MonitorPostSubmitFunc = (_, _, _, _) => new LoginResult(LoginOutcome.Success)
+        };
+        var service = CreateService(backend);
+
+        var result = await service.SwitchAndLaunchGameAsync(
+            RiotGame.LeagueOfLegends, _fakeRiotClientPath, "FreshUser", "secret");
+
+        Assert.Equal(LoginOutcome.Success, result.Outcome);
+        Assert.Equal(2, backend.StartedProcesses.Count);
+        Assert.Equal(string.Empty, backend.StartedProcesses[0].Arguments);
+        Assert.Equal("--launch-product=league_of_legends --launch-patchline=live", backend.StartedProcesses[1].Arguments);
+        Assert.Equal(1, backend.FillAndSubmitCalls);
+        Assert.Equal("FreshUser", backend.LastSubmittedUsername);
+        Assert.Equal(0, backend.SignOutCalls);
+        Assert.Equal(0, backend.TerminateAllRiotCalls);
+    }
+
+    private RiotClientAutomationService CreateService(FakeRiotAutomationBackend backend) =>
+        new(_paths, backend, RiotAutomationTimings.Default);
+
+    private sealed class FakeRiotAutomationBackend(DateTime? initialUtc = null) : IRiotAutomationBackend
+    {
+        public DateTime UtcNow { get; set; } = initialUtc ?? new DateTime(2026, 12, 13, 19, 0, 0, DateTimeKind.Utc);
+        public bool GameMatchRunning { get; set; }
+        public bool AnyRiotClientProcessRunning { get; set; }
+        public List<ProcessStartInfo> StartedProcesses { get; } = [];
+        public int TerminateGameCalls { get; private set; }
+        public int TerminateAllRiotCalls { get; private set; }
+        public int SignOutCalls { get; private set; }
+        public int BringToFrontCalls { get; private set; }
+        public int FillAndSubmitCalls { get; private set; }
+        public IntPtr LastBroughtWindow { get; private set; }
+        public string? LastSubmittedUsername { get; private set; }
+
+        public Func<FakeRiotAutomationBackend, RiotGame, bool>? GameStartedFunc { get; set; }
+        public Func<FakeRiotAutomationBackend, RiotGame, bool>? GameBootstrappingFunc { get; set; }
+        public Func<FakeRiotAutomationBackend, RiotSessionProbe>? ProbeSessionFunc { get; set; }
+        public Func<FakeRiotAutomationBackend, RiotSignOutResponse>? SendSignOutFunc { get; set; }
+        public Action<FakeRiotAutomationBackend>? OnTerminateAllRiot { get; set; }
+        public Action<FakeRiotAutomationBackend, ProcessStartInfo>? OnStartRiotClient { get; set; }
+        public Func<FakeRiotAutomationBackend, IntPtr>? FindWindowFunc { get; set; }
+        public Func<FakeRiotAutomationBackend, IntPtr, bool, CredentialFieldProbe>? ProbeLoginFieldsFunc { get; set; }
+        public Func<FakeRiotAutomationBackend, RiotGame, IntPtr, TimeSpan, LoginResult>? MonitorPostSubmitFunc { get; set; }
+
+        public bool IsGameMatchRunning() => GameMatchRunning;
+        public bool IsGameStarted(RiotGame game) => GameStartedFunc?.Invoke(this, game) ?? false;
+        public bool IsGameBootstrapping(RiotGame game) => GameBootstrappingFunc?.Invoke(this, game) ?? false;
+        public bool IsAnyRiotClientProcessRunning() => AnyRiotClientProcessRunning;
+
+        public Task<RiotSessionProbe> ProbeSessionAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(ProbeSessionFunc?.Invoke(this) ?? new RiotSessionProbe(RiotSessionState.Unknown));
+        }
+
+        public Task<RiotSignOutResponse> SendSignOutAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            SignOutCalls++;
+            return Task.FromResult(SendSignOutFunc?.Invoke(this) ?? new RiotSignOutResponse(false, 404));
+        }
+
+        public Task TerminateGameProcessesAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TerminateGameCalls++;
+            return Task.CompletedTask;
+        }
+
+        public Task TerminateAllRiotProcessesAsync(CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            TerminateAllRiotCalls++;
+            OnTerminateAllRiot?.Invoke(this);
+            return Task.CompletedTask;
+        }
+
+        public void StartRiotClient(ProcessStartInfo startInfo)
+        {
+            StartedProcesses.Add(startInfo);
+            OnStartRiotClient?.Invoke(this, startInfo);
+        }
+
+        public IntPtr FindRiotClientWindow() => FindWindowFunc?.Invoke(this) ?? IntPtr.Zero;
+
+        public void BringWindowToFront(IntPtr hwnd)
+        {
+            BringToFrontCalls++;
+            LastBroughtWindow = hwnd;
+        }
+
+        public void WakeAccessibility(IntPtr hwnd) { }
+
+        public CredentialFieldProbe ProbeLoginFields(IntPtr hwnd, bool checkManualChallenge) =>
+            ProbeLoginFieldsFunc?.Invoke(this, hwnd, checkManualChallenge)
+            ?? new CredentialFieldProbe(hwnd, null, null, HasFields: false, ElevationBlocked: false, ManualChallenge: false);
+
+        public Task FillAndSubmitAsync(
+            IntPtr hwnd,
+            AutomationElement? usernameBox,
+            AutomationElement? passwordBox,
+            string username,
+            string password,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            FillAndSubmitCalls++;
+            LastSubmittedUsername = username;
+            return Task.CompletedTask;
+        }
+
+        public Task<LoginResult> MonitorPostSubmitAsync(
+            RiotGame game,
+            IntPtr hwnd,
+            TimeSpan timeout,
+            CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            return Task.FromResult(MonitorPostSubmitFunc?.Invoke(this, game, hwnd, timeout) ?? new LoginResult(LoginOutcome.Timeout));
+        }
+
+        public Task DelayAsync(TimeSpan delay, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            UtcNow += delay > TimeSpan.Zero ? delay : TimeSpan.FromMilliseconds(50);
+            return Task.CompletedTask;
+        }
     }
 
     [Fact]
