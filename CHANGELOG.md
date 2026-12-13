@@ -2,6 +2,14 @@
 
 Toutes les modifications notables de **RiftSwitch** sont documentées dans ce fichier.
 
+## [v1.4.2] - 2026-12-13
+
+### Connexion au Riot Client & confiance 2FA
+
+- **Réutilisation fiable de la session Riot active** : RiftSwitch sonde désormais le Riot Client déjà ouvert avant de lancer un nouveau processus, attend effectivement le démarrage de League of Legends ou VALORANT et met à jour l’historique **Dernier utilisé**.
+- **Changement de compte sans conflit d’écriture** : seuls les processus du jeu sont fermés avant la déconnexion via l’API locale du Riot Client (`DELETE /rso-auth/v1/session`), avec attente de confirmation et délai de sauvegarde sur disque afin de ne jamais corrompre ni supprimer `RiotGamesPrivateSettings.yaml` (préservation de l’option « Se souvenir de cette appli pendant 30 jours »).
+- **Détection de session renforcée** : validation du PID actif dans le `lockfile`, prise en charge du point d’accès de secours `/rso-auth/v1/authorization/userinfo` et des jetons JWT, repli automatique sur la saisie des identifiants si une session mise en cache expire pendant le lancement, et journalisation de diagnostic complète.
+
 ## [v1.4.1] - 2026-12-13
 
 ### Connexion au Riot Client
