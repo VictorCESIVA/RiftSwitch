@@ -2,6 +2,24 @@
 
 Toutes les modifications notables de **RiftSwitch** sont documentées dans ce fichier.
 
+## [v1.4.1] - 2026-12-13
+
+### Connexion au Riot Client
+
+- RiftSwitch conserve les paramètres de connexion de Riot et réutilise la session ouverte lorsque l’identifiant correspond au compte choisi. Riot reste responsable des demandes de vérification par e-mail.
+- Une vérification en attente ou un clic sur **Jouer** encore nécessaire ne suffit plus à marquer un compte comme utilisé. Les messages distinguent désormais ces étapes d’un refus des identifiants.
+
+### Comptes et rangs
+
+- **En ligne** indique que le client League a signalé un Riot ID correspondant à un seul compte League enregistré. **Dernier utilisé** indique le compte le plus récent dans l’historique.
+- **Pour activer le suivi en direct**, renseignez votre Riot ID (`Pseudo#TAG`) dans la fiche League. RiftSwitch ne remplit plus automatiquement un Riot ID vide et ignore les doublons pour éviter d’attribuer les rangs au mauvais compte.
+- Une requête de rang League qui échoue ne classe plus le joueur comme « Non classé ». Le dernier rang connu reste visible si l’actualisation échoue.
+
+### Interface
+
+- La liste des comptes est plus compacte. La fenêtre principale et le sélecteur rapide utilisent les mêmes critères de recherche, y compris les abréviations **LoL** et **VALO**.
+- Survolez le taux de victoire pour consulter les victoires et défaites, ou la date de mise à jour pour connaître la source du rang.
+
 ## [v1.4.0] - 2026-12-10
 
 - Ajout de VALORANT au gestionnaire de comptes, à la recherche et au changement de compte depuis la fenêtre principale et la barre système. La connexion ouvre la page de VALORANT dans Riot Client.
