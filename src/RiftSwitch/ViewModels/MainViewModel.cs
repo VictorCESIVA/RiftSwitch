@@ -46,7 +46,6 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly List<AccountItemViewModel> _allAccounts = [];
     private CancellationTokenSource? _switchCts;
     private CancellationTokenSource? _statusAutoClearCts;
-    private Guid? _liveConnectedAccountId;
     private bool _suppressSortPersistence;
     private UpdateCheckResult? _lastActionableUpdate;
 
@@ -249,32 +248,15 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task ReloadAccountsAsync()
     {
         var records = await _accountStore.LoadAsync();
-        var lastUsedId = records
-            .Where(r => r.LastUsedUtc.HasValue)
-            .OrderByDescending(r => r.LastUsedUtc)
-            .Select(r => (Guid?)r.Id)
-            .FirstOrDefault();
-
-        if (!records.Any(r => r.Id == _liveConnectedAccountId && r.Game == RiotGame.LeagueOfLegends))
-        {
-            _liveConnectedAccountId = null;
-        }
-
+        var liveId = _allAccounts.FirstOrDefault(a => a.IsLiveConnected)?.RiotId;
         _allAccounts.Clear();
-        foreach (var rec in records)
-        {
-            var isActive = Settings.ActiveAccountId == rec.Id;
-            var isLastUsed = !isActive && lastUsedId == rec.Id;
-            var isLiveConnected = _liveConnectedAccountId == rec.Id;
-            _allAccounts.Add(new AccountItemViewModel(rec, _localization, isActive, isLastUsed, isLiveConnected));
-        }
+        _allAccounts.AddRange(records.Select(record => new AccountItemViewModel(record, _localization)));
+        UpdateAccountStatus(FindLeagueAccount(liveId));
 
         ApplyFilter();
         NotifyAccountsUpdated();
-        OnPropertyChanged(nameof(HasAnyAccounts));
         OnPropertyChanged(nameof(HasLeagueAccounts));
         OnPropertyChanged(nameof(HasRankRefreshAccounts));
-        OnPropertyChanged(nameof(IsEmptyNoAccounts));
         RefreshAllCommand.NotifyCanExecuteChanged();
     }
 
@@ -284,7 +266,7 @@ public sealed partial class MainViewModel : ObservableObject
         await ReloadAccountsAsync();
 
         var item = _allAccounts.FirstOrDefault(a => a.Id == record.Id);
-        if (item is { CanRefreshRank: true } && LoLRegionMetadata.TrySplitRiotId(record.RiotId, out _, out _))
+        if (item is { CanRefreshRank: true })
         {
             _ = RefreshOneAsync(item);
         }
@@ -371,10 +353,16 @@ public sealed partial class MainViewModel : ObservableObject
         IsSwitching = true;
         _switchCts?.Dispose();
         _switchCts = new CancellationTokenSource();
+        if (_allAccounts.Any(a => a.IsLiveConnected && a != account))
+        {
+            UpdateAccountStatus(null);
+            NotifyAccountsUpdated();
+        }
         var gameName = account.GameDisplayName;
 
         var progress = new Progress<SwitchStage>(stage =>
         {
+            if (!IsSwitching) return;
             var msgKey = stage switch
             {
                 SwitchStage.ClosingSession => "StatusClosingRiot",
@@ -399,47 +387,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             password = string.Empty;
 
-            switch (result.Outcome)
-            {
-                case LoginOutcome.Success:
-                    await MarkAccountUsedAsync(account.Id);
-                    SetStatus(StatusBannerKind.Success, _localization.GetString("StatusSuccess", account.Alias, gameName));
-                    break;
-                case LoginOutcome.ManualVerificationRequired:
-                    if (account.IsLeague)
-                    {
-                        await MarkAccountUsedAsync(account.Id);
-                    }
-                    SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusManualVerification"));
-                    break;
-                case LoginOutcome.RiotClientActionRequired:
-                    SetStatus(StatusBannerKind.Info, _localization.GetString("StatusRiotClientActionRequired", gameName));
-                    break;
-                case LoginOutcome.GameStillRunning:
-                    SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusGameStillRunning"));
-                    break;
-                case LoginOutcome.InvalidCredentials:
-                    SetStatus(StatusBannerKind.Error, _localization.GetString("StatusInvalidCredentials"));
-                    break;
-                case LoginOutcome.RiotPathMissing:
-                    SetStatus(StatusBannerKind.Error, _localization.GetString("StatusRiotPathMissing"));
-                    break;
-                case LoginOutcome.ElevatedPermissionError:
-                    SetStatus(StatusBannerKind.Error, _localization.GetString("StatusElevatedError"));
-                    break;
-                case LoginOutcome.FocusLost:
-                    SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusFocusLost"));
-                    break;
-                case LoginOutcome.Timeout when !account.IsLeague:
-                    SetStatus(StatusBannerKind.Error, _localization.GetString("StatusGameLaunchTimeout", gameName));
-                    break;
-                case LoginOutcome.Cancelled:
-                    SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusCancelled"));
-                    break;
-                default:
-                    SetStatus(StatusBannerKind.Error, result.Detail ?? _localization.GetString("StatusInvalidCredentials"));
-                    break;
-            }
+            await HandleLaunchResultAsync(account, result);
         }
         finally
         {
@@ -447,10 +395,38 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
+    internal async Task HandleLaunchResultAsync(AccountItemViewModel account, LoginResult result)
+    {
+        if (result.Outcome == LoginOutcome.Success && _allAccounts.Contains(account))
+        {
+            account.Record.LastUsedUtc = DateTimeOffset.UtcNow;
+            UpdateAccountStatus(account.IsLiveConnected ? account : null);
+            await PersistUsageAsync(account);
+        }
+
+        var (kind, key) = result.Outcome switch
+        {
+            LoginOutcome.Success => (StatusBannerKind.Success, "StatusSuccess"),
+            LoginOutcome.ManualVerificationRequired => (StatusBannerKind.Warning, "StatusManualVerification"),
+            LoginOutcome.RiotClientActionRequired => (StatusBannerKind.Info, "StatusRiotClientActionRequired"),
+            LoginOutcome.RiotSignOutRequired => (StatusBannerKind.Warning, "StatusRiotSignOutRequired"),
+            LoginOutcome.GameStillRunning => (StatusBannerKind.Warning, "StatusGameStillRunning"),
+            LoginOutcome.InvalidCredentials => (StatusBannerKind.Error, "StatusInvalidCredentials"),
+            LoginOutcome.RiotPathMissing => (StatusBannerKind.Error, "StatusRiotPathMissing"),
+            LoginOutcome.ElevatedPermissionError => (StatusBannerKind.Error, "StatusElevatedError"),
+            LoginOutcome.FocusLost => (StatusBannerKind.Warning, "StatusFocusLost"),
+            LoginOutcome.Timeout => (StatusBannerKind.Error, "StatusGameLaunchTimeout"),
+            LoginOutcome.Cancelled => (StatusBannerKind.Warning, "StatusCancelled"),
+            LoginOutcome.Error => (StatusBannerKind.Error, "StatusLaunchError"),
+            _ => throw new ArgumentOutOfRangeException(nameof(result))
+        };
+        SetStatus(kind, _localization.GetString(key, account.GameDisplayName, account.Alias));
+    }
+
     public Task SwitchAccountByIdAsync(Guid accountId)
     {
         var item = _allAccounts.FirstOrDefault(a => a.Id == accountId);
-        return item is null ? Task.CompletedTask : ConnectAsync(item);
+        return item is null || !ConnectCommand.CanExecute(item) ? Task.CompletedTask : ConnectCommand.ExecuteAsync(item);
     }
 
     [RelayCommand]
@@ -460,133 +436,88 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private async Task RefreshOneAsync(AccountItemViewModel? account)
-    {
-        if (account is null || !account.CanRefreshRank || account.IsRefreshing)
-        {
-            return;
-        }
-
-        if (!LoLRegionMetadata.TrySplitRiotId(account.Record.RiotId, out _, out _))
-        {
-            SetStatus(StatusBannerKind.Warning, _localization.GetString("ErrRiotIdInvalid"));
-            return;
-        }
-
-        account.IsRefreshing = true;
-        try
-        {
-            var res = await _rankSync.SyncOnlineAsync(account.Record, Settings);
-            if (!_allAccounts.Contains(account))
-            {
-                return;
-            }
-
-            if (res.Success && res.Snapshot is not null)
-            {
-                account.Record.RankSnapshot = res.Snapshot;
-                await _accountStore.UpsertAsync(account.Record);
-                account.RefreshBindings();
-                if (!IsCustomSort)
-                {
-                    ApplyFilter();
-                }
-                NotifyAccountsUpdated();
-                SetStatus(StatusBannerKind.Success, _localization.GetString("StatusRanksUpdated", 1, 1));
-            }
-            else
-            {
-                SetStatus(StatusBannerKind.Warning, GetRankError(res));
-            }
-        }
-        finally
-        {
-            account.IsRefreshing = false;
-        }
-    }
+    private Task RefreshOneAsync(AccountItemViewModel? account) =>
+        account is { CanRefreshRank: true, IsRefreshing: false } && !IsRefreshingAll
+            ? RefreshRanksAsync([account])
+            : Task.CompletedTask;
 
     [RelayCommand(CanExecute = nameof(HasRankRefreshAccounts))]
     private async Task RefreshAllAsync()
     {
-        if (IsRefreshingAll || !HasRankRefreshAccounts)
-        {
-            return;
-        }
-
-        var targets = _allAccounts
-            .Where(a => a.CanRefreshRank && !a.IsRefreshing && LoLRegionMetadata.TrySplitRiotId(a.Record.RiotId, out _, out _))
-            .ToList();
-
-        if (targets.Count == 0)
-        {
-            await SyncFromLcuSilentAsync();
-            return;
-        }
+        if (IsRefreshingAll) return;
+        var targets = _allAccounts.Where(a => a.CanRefreshRank && !a.IsRefreshing).ToList();
+        if (targets.Count == 0) return;
 
         IsRefreshingAll = true;
-        SetStatus(StatusBannerKind.Info, _localization.GetString("StatusSyncingRanks"));
-
-        var updatedCount = 0;
-        var warnings = new List<string>();
         try
         {
-            foreach (var item in targets)
-            {
-                if (item.IsRefreshing || !_allAccounts.Contains(item))
-                {
-                    continue;
-                }
-
-                item.IsRefreshing = true;
-                try
-                {
-                    var res = await _rankSync.SyncOnlineAsync(item.Record, Settings);
-                    if (!_allAccounts.Contains(item))
-                    {
-                        continue;
-                    }
-
-                    if (res.Success && res.Snapshot is not null)
-                    {
-                        item.Record.RankSnapshot = res.Snapshot;
-                        item.RefreshBindings();
-                        updatedCount++;
-                    }
-                    else
-                    {
-                        warnings.Add($"{item.Alias} · {GetRankError(res)}");
-                    }
-                }
-                finally
-                {
-                    item.IsRefreshing = false;
-                }
-            }
-
-            if (updatedCount > 0)
-            {
-                await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
-            }
-
-            if (!IsCustomSort)
-            {
-                ApplyFilter();
-            }
-
-            NotifyAccountsUpdated();
-
-            if (warnings.Count == 0)
-            {
-                SetStatus(StatusBannerKind.Success, _localization.GetString("StatusRanksUpdated", updatedCount, targets.Count));
-            }
-            else
-            {
-                SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusRankSyncPartial", warnings.Count, warnings[0]));
-            }
+            await RefreshRanksAsync(targets);
         }
         finally
         {
             IsRefreshingAll = false;
+        }
+    }
+
+    private async Task RefreshRanksAsync(IReadOnlyList<AccountItemViewModel> targets)
+    {
+        var session = _switchCts;
+        var switchingAtStart = IsSwitching;
+        var updated = 0;
+        var warnings = new List<string>();
+        foreach (var item in targets)
+        {
+            if (!_allAccounts.Contains(item)) continue;
+            if (!switchingAtStart && session == _switchCts)
+            {
+                SetStatus(StatusBannerKind.Info, _localization.GetString("StatusSyncingRanks",
+                    updated + warnings.Count + 1, targets.Count));
+            }
+
+            item.IsRefreshing = true;
+            try
+            {
+                var result = await _rankSync.SyncOnlineAsync(item.Record, Settings);
+                if (!_allAccounts.Contains(item)) continue;
+
+                if (result.Success)
+                {
+                    item.Record.RankSnapshot = result.Snapshot;
+                    item.RefreshBindings();
+                    updated++;
+                }
+                else
+                {
+                    warnings.Add($"{item.Alias} · {GetRankError(result)}");
+                }
+            }
+            finally
+            {
+                item.IsRefreshing = false;
+            }
+        }
+
+        if (updated > 0)
+        {
+            if (targets.Count == 1) await _accountStore.UpsertAsync(targets[0].Record);
+            else await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
+            if (!IsCustomSort) ApplyFilter();
+            NotifyAccountsUpdated();
+        }
+
+        if (switchingAtStart || session != _switchCts) return;
+        if (warnings.Count > 0)
+        {
+            SetStatus(StatusBannerKind.Warning, targets.Count == 1 ? warnings[0]
+                : _localization.GetString("StatusRankSyncPartial", warnings.Count, warnings[0]));
+        }
+        else if (updated > 0)
+        {
+            SetStatus(StatusBannerKind.Success, _localization.GetString("StatusRanksUpdated", updated, targets.Count), 3000);
+        }
+        else
+        {
+            DismissStatus();
         }
     }
 
@@ -595,55 +526,24 @@ public sealed partial class MainViewModel : ObservableObject
         : result.ErrorMessage ?? _localization.GetString("StatusRankSyncFailed");
 
     [RelayCommand]
-    private async Task MoveUpAsync(AccountItemViewModel? account)
-    {
-        if (account is null || !IsCustomSort)
-        {
-            return;
-        }
-
-        var filteredIdx = FilteredAccounts.IndexOf(account);
-        if (filteredIdx <= 0)
-        {
-            return;
-        }
-
-        var previous = FilteredAccounts[filteredIdx - 1];
-        var idx = _allAccounts.IndexOf(account);
-        var prevIdx = _allAccounts.IndexOf(previous);
-        if (idx < 0 || prevIdx < 0)
-        {
-            return;
-        }
-
-        (_allAccounts[prevIdx], _allAccounts[idx]) = (_allAccounts[idx], _allAccounts[prevIdx]);
-        await PersistOrderAsync();
-    }
+    private Task MoveUpAsync(AccountItemViewModel? account) => MoveAsync(account, -1);
 
     [RelayCommand]
-    private async Task MoveDownAsync(AccountItemViewModel? account)
+    private Task MoveDownAsync(AccountItemViewModel? account) => MoveAsync(account, 1);
+
+    private async Task MoveAsync(AccountItemViewModel? account, int direction)
     {
-        if (account is null || !IsCustomSort)
-        {
-            return;
-        }
+        if (account is null || !IsCustomSort) return;
+        var current = FilteredAccounts.IndexOf(account);
+        var next = current + direction;
+        if (current < 0 || next < 0 || next >= FilteredAccounts.Count) return;
 
-        var filteredIdx = FilteredAccounts.IndexOf(account);
-        if (filteredIdx < 0 || filteredIdx >= FilteredAccounts.Count - 1)
-        {
-            return;
-        }
-
-        var next = FilteredAccounts[filteredIdx + 1];
-        var idx = _allAccounts.IndexOf(account);
-        var nextIdx = _allAccounts.IndexOf(next);
-        if (idx < 0 || nextIdx < 0)
-        {
-            return;
-        }
-
-        (_allAccounts[nextIdx], _allAccounts[idx]) = (_allAccounts[idx], _allAccounts[nextIdx]);
-        await PersistOrderAsync();
+        var i = _allAccounts.IndexOf(account);
+        var j = _allAccounts.IndexOf(FilteredAccounts[next]);
+        (_allAccounts[i], _allAccounts[j]) = (_allAccounts[j], _allAccounts[i]);
+        await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
+        ApplyFilter();
+        NotifyAccountsUpdated();
     }
 
     [RelayCommand]
@@ -656,22 +556,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         var confirm = ConfirmDialogAsync?.Invoke(
             _localization.GetString("ConfirmDeleteTitle"),
-            _localization.GetString("ConfirmDeleteMessage", account.Alias)) ?? true;
+            _localization.GetString("ConfirmDeleteMessage", account.Alias)) ?? false;
 
         if (!confirm)
         {
             return;
-        }
-
-        if (_liveConnectedAccountId == account.Id)
-        {
-            _liveConnectedAccountId = null;
-        }
-
-        if (Settings.ActiveAccountId == account.Id)
-        {
-            Settings.ActiveAccountId = null;
-            await _settingsStore.SaveAsync(Settings);
         }
 
         await _accountStore.DeleteAsync(account.Id);
@@ -798,116 +687,54 @@ public sealed partial class MainViewModel : ObservableObject
 
     public async Task SyncFromLcuSilentAsync()
     {
+        if (IsSwitching) return;
+
+        var session = _switchCts;
         var poll = await _lcuClient.PollAsync(Settings.LeagueInstallPath);
+        if (session != _switchCts) return;
+
         IsLeagueClientLive = poll.IsClientRunning;
-
-        if (!poll.IsClientRunning)
-        {
-            if (_liveConnectedAccountId.HasValue || _allAccounts.Any(a => a.IsLiveConnected))
-            {
-                _liveConnectedAccountId = null;
-                UpdateLiveFlags(null);
-                NotifyAccountsUpdated();
-            }
-
-            return;
-        }
-
         var lcu = poll.Summoner;
-        if (lcu is null || IsSwitching)
+        if (lcu is null || FindLeagueAccount(lcu.RiotId) is not { } target)
         {
-            return;
-        }
-
-        AccountItemViewModel? target = null;
-        if (!string.IsNullOrWhiteSpace(lcu.RiotId))
-        {
-            target = _allAccounts.FirstOrDefault(a =>
-                a.IsLeague && string.Equals(a.Record.RiotId, lcu.RiotId, StringComparison.OrdinalIgnoreCase));
-        }
-
-        if (target is null && Settings.ActiveAccountId.HasValue)
-        {
-            var active = _allAccounts.FirstOrDefault(a => a.Id == Settings.ActiveAccountId.Value);
-            if (active is { IsLeague: true } && string.IsNullOrWhiteSpace(active.Record.RiotId))
+            if (_allAccounts.Any(a => a.IsLiveConnected))
             {
-                target = active;
-            }
-        }
-
-        if (target is null)
-        {
-            if (_liveConnectedAccountId.HasValue || _allAccounts.Any(a => a.IsLiveConnected))
-            {
-                _liveConnectedAccountId = null;
-                UpdateLiveFlags(null);
+                UpdateAccountStatus(null);
                 NotifyAccountsUpdated();
             }
-
             return;
         }
 
-        var riotIdChanged = !string.IsNullOrWhiteSpace(lcu.RiotId) &&
-                            !string.Equals(target.Record.RiotId, lcu.RiotId, StringComparison.Ordinal);
-        var activeChanged = Settings.ActiveAccountId != target.Id;
-        var wasLiveOnTarget = _liveConnectedAccountId == target.Id && target.IsLiveConnected;
-        var liveChanged = !wasLiveOnTarget;
-        var snapshotChanged = HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu);
-
-        if (!riotIdChanged && !activeChanged && !liveChanged && !snapshotChanged)
-        {
-            return;
-        }
-
-        if (snapshotChanged || target.Record.RankSnapshot is null)
+        if (HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu))
         {
             var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
-            if (IsSwitching || !_allAccounts.Contains(target))
-            {
-                return;
-            }
+            if (session != _switchCts || !_allAccounts.Contains(target)) return;
 
             target.Record.RankSnapshot = snapshot;
+            target.RefreshBindings();
         }
-
-        if (riotIdChanged)
+        else if (target.IsLiveConnected)
         {
-            target.Record.RiotId = lcu.RiotId!;
+            return;
         }
 
-        if (activeChanged || liveChanged || !target.Record.LastUsedUtc.HasValue)
-        {
-            target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
-        }
+        if (!target.IsLiveConnected) target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
+        UpdateAccountStatus(target);
+        await PersistUsageAsync(target);
+    }
 
-        if (activeChanged)
-        {
-            Settings.ActiveAccountId = target.Id;
-            await _settingsStore.SaveAsync(Settings);
-        }
+    private AccountItemViewModel? FindLeagueAccount(string? riotId)
+    {
+        if (string.IsNullOrWhiteSpace(riotId)) return null;
 
-        _liveConnectedAccountId = target.Id;
-        await _accountStore.UpsertAsync(target.Record);
-        UpdateActiveFlags(target.Id);
-        UpdateLiveFlags(target.Id);
-        target.RefreshBindings();
-
-        if (!IsCustomSort)
-        {
-            ApplyFilter();
-        }
-
-        NotifyAccountsUpdated();
-
-        if (riotIdChanged)
-        {
-            SetStatus(StatusBannerKind.Info, _localization.GetString("StatusLcuSynced", target.Alias));
-        }
+        var matches = _allAccounts.Where(a => a.IsLeague &&
+            string.Equals(a.RiotId, riotId, StringComparison.OrdinalIgnoreCase)).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
     }
 
     internal static bool HasLcuSnapshotChanged(RankSnapshot? existing, LcuSummonerSyncResult lcu)
     {
-        if (existing is null || existing.Source != RankSource.Lcu)
+        if (existing is null || (existing.Source != RankSource.Lcu && (lcu.SoloQueue is not null || lcu.FlexQueue is not null)))
         {
             return true;
         }
@@ -959,60 +786,27 @@ public sealed partial class MainViewModel : ObservableObject
                a.Losses == b.Losses;
     }
 
-    private async Task MarkAccountUsedAsync(Guid accountId)
+    private void UpdateAccountStatus(AccountItemViewModel? live)
     {
-        Settings.ActiveAccountId = accountId;
-        await _settingsStore.SaveAsync(Settings);
-
-        var target = _allAccounts.FirstOrDefault(a => a.Id == accountId);
-        if (target is not null)
+        var last = _allAccounts.Where(a => a.Record.LastUsedUtc.HasValue).MaxBy(a => a.Record.LastUsedUtc);
+        foreach (var item in _allAccounts)
         {
-            if (!target.IsLeague)
-            {
-                _liveConnectedAccountId = null;
-                UpdateLiveFlags(null);
-            }
-            target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
-            await _accountStore.UpsertAsync(target.Record);
+            item.Status = item == live ? AccountStatus.Live
+                : item == last ? AccountStatus.LastUsed : AccountStatus.None;
         }
+    }
 
-        UpdateActiveFlags(accountId);
-        if (string.Equals(GetActiveSortMode(), SortModeRecent, StringComparison.OrdinalIgnoreCase))
-        {
-            ApplyFilter();
-        }
+    private async Task PersistUsageAsync(AccountItemViewModel account)
+    {
+        await _accountStore.UpsertAsync(account.Record);
+        if (!IsCustomSort) ApplyFilter();
         NotifyAccountsUpdated();
-    }
-
-    private void UpdateActiveFlags(Guid activeId)
-    {
-        foreach (var item in _allAccounts)
-        {
-            var isAct = item.Id == activeId;
-            item.IsActive = isAct;
-            item.IsLastUsed = false;
-        }
-    }
-
-    private void UpdateLiveFlags(Guid? liveId)
-    {
-        foreach (var item in _allAccounts)
-        {
-            item.IsLiveConnected = liveId.HasValue && item.Id == liveId.Value;
-        }
     }
 
     private void NotifyAccountsUpdated()
     {
         _tray.UpdateAccounts(_allAccounts);
         AccountsChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    private async Task PersistOrderAsync()
-    {
-        await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
-        ApplyFilter();
-        NotifyAccountsUpdated();
     }
 
     private async Task PersistSettingsSafeAsync()
@@ -1042,13 +836,7 @@ public sealed partial class MainViewModel : ObservableObject
     private void ApplyFilter()
     {
         var query = SearchQuery.Trim();
-        var matching = _allAccounts.Where(item =>
-            string.IsNullOrEmpty(query) ||
-            item.Alias.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            item.RiotId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            item.Note.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            item.GameDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-            item.RegionCode.Contains(query, StringComparison.OrdinalIgnoreCase));
+        var matching = _allAccounts.Where(item => item.Matches(query));
 
         var sortMode = GetActiveSortMode();
         IEnumerable<AccountItemViewModel> sorted = sortMode switch

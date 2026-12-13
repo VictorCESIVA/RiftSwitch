@@ -34,20 +34,10 @@ public sealed class RankSyncService
         RankFetchResult result;
         if (account.Game == RiotGame.Valorant)
         {
-            if (!LoLRegionMetadata.TrySplitRiotId(account.RiotId, out _, out _))
-            {
-                return new RankFetchResult(false, null, "Riot ID not configured.", "StatusValorantRankInvalidRiotId");
-            }
-
             result = await _opGgProvider.FetchValorantRankAsync(account.RiotId, cancellationToken);
         }
         else if (account.Game == RiotGame.LeagueOfLegends)
         {
-            if (!LoLRegionMetadata.TrySplitRiotId(account.RiotId, out _, out _))
-            {
-                return new RankFetchResult(false, null, "Riot ID not configured.");
-            }
-
             if (!string.IsNullOrWhiteSpace(settings.ProtectedRiotApiKeyBase64) &&
                 _protector.TryUnprotect(settings.ProtectedRiotApiKeyBase64, out var apiKey, out _) &&
                 !string.IsNullOrWhiteSpace(apiKey))
@@ -65,10 +55,10 @@ public sealed class RankSyncService
         }
         else
         {
-            return new RankFetchResult(false, null, "This game does not support rank sync.");
+            return new RankFetchResult("This game does not support rank sync.");
         }
 
-        if (result.Success && result.Snapshot is not null)
+        if (result.Success)
         {
             result.Snapshot.CachedIconPath = await _iconCache.EnsureCachedIconAsync(
                 result.Snapshot.ProfileIconId,
@@ -86,12 +76,15 @@ public sealed class RankSyncService
     {
         var previousIconId = existing?.ProfileIconId;
         var snapshot = existing?.Clone() ?? new RankSnapshot();
-        snapshot.SoloQueue = lcu.SoloQueue ?? snapshot.SoloQueue ?? new QueueRank { Tier = "UNRANKED" };
-        snapshot.FlexQueue = lcu.FlexQueue ?? snapshot.FlexQueue ?? new QueueRank { Tier = "UNRANKED" };
+        snapshot.SoloQueue = lcu.SoloQueue ?? snapshot.SoloQueue;
+        snapshot.FlexQueue = lcu.FlexQueue ?? snapshot.FlexQueue;
         snapshot.SummonerLevel = lcu.SummonerLevel ?? snapshot.SummonerLevel;
         snapshot.ProfileIconId = lcu.ProfileIconId ?? snapshot.ProfileIconId;
-        snapshot.LastUpdatedUtc = DateTimeOffset.UtcNow;
-        snapshot.Source = RankSource.Lcu;
+        if (lcu.SoloQueue is not null || lcu.FlexQueue is not null)
+        {
+            snapshot.LastUpdatedUtc = DateTimeOffset.UtcNow;
+            snapshot.Source = RankSource.Lcu;
+        }
 
         var needsIconFetch = snapshot.ProfileIconId.HasValue &&
                              (previousIconId != snapshot.ProfileIconId ||

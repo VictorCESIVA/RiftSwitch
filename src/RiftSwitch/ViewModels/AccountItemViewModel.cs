@@ -5,21 +5,25 @@ using RiftSwitch.Models;
 
 namespace RiftSwitch.ViewModels;
 
-public sealed partial class AccountItemViewModel : ObservableObject
+public enum AccountStatus { None, LastUsed, Live }
+
+public sealed partial class AccountItemViewModel(AccountRecord record, LocalizationService localization) : ObservableObject
 {
-    private readonly LocalizationService _localization;
+    public AccountRecord Record { get; } = record;
 
     [ObservableProperty]
-    private AccountRecord _record;
+    [NotifyPropertyChangedFor(nameof(IsLiveConnected), nameof(IsLastUsed), nameof(StatusLabel))]
+    private AccountStatus _status;
 
-    [ObservableProperty]
-    private bool _isActive;
+    public string StatusLabel => Status switch
+    {
+        AccountStatus.Live => localization.GetString("BadgeLive"),
+        AccountStatus.LastUsed => localization.GetString("BadgeLastUsed"),
+        _ => string.Empty
+    };
 
-    [ObservableProperty]
-    private bool _isLastUsed;
-
-    [ObservableProperty]
-    private bool _isLiveConnected;
+    public bool IsLiveConnected => Status == AccountStatus.Live;
+    public bool IsLastUsed => Status == AccountStatus.LastUsed;
 
     [ObservableProperty]
     private bool _isRefreshing;
@@ -30,54 +34,31 @@ public sealed partial class AccountItemViewModel : ObservableObject
     [ObservableProperty]
     private bool _canMoveDown;
 
-    public AccountItemViewModel(AccountRecord record, LocalizationService localization, bool isActive, bool isLastUsed)
-        : this(record, localization, isActive, isLastUsed, isLiveConnected: false)
-    {
-    }
-
-    public AccountItemViewModel(
-        AccountRecord record,
-        LocalizationService localization,
-        bool isActive,
-        bool isLastUsed,
-        bool isLiveConnected)
-    {
-        _record = record;
-        _localization = localization;
-        _isActive = isActive;
-        _isLastUsed = isLastUsed;
-        _isLiveConnected = isLiveConnected;
-    }
-
-    partial void OnIsActiveChanged(bool value) => OnPropertyChanged(nameof(ShowActiveBadge));
-
-    partial void OnIsLiveConnectedChanged(bool value) => OnPropertyChanged(nameof(ShowActiveBadge));
-
     public Guid Id => Record.Id;
     public string Alias => Record.Alias;
-    public string Username => Record.Username;
     public string RiotId => Record.RiotId;
     public bool HasRiotId => !string.IsNullOrWhiteSpace(Record.RiotId);
     public string RiotIdDisplay => HasRiotId
         ? Record.RiotId
-        : _localization.GetString(IsLeague ? "LabelNoRiotId" : "LabelNoRiotIdValorant");
+        : localization.GetString("LabelNoRiotId");
     public bool IsLeague => Record.Game == RiotGame.LeagueOfLegends;
-    public bool CanRefreshRank => IsLeague || (Record.Game == RiotGame.Valorant && HasRiotId);
+    public bool CanRefreshRank => (IsLeague || Record.Game == RiotGame.Valorant) && LoLRegionMetadata.TrySplitRiotId(RiotId, out _, out _);
     public string GameDisplayName => IsLeague ? "League of Legends" : "VALORANT";
     public string GameBadgeText => IsLeague ? $"LoL · {RegionCode}" : GameDisplayName;
-    public LoLRegion Region => Record.Region;
     public string RegionCode => IsLeague ? LoLRegionMetadata.Get(Record.Region).Code : string.Empty;
     public string Note => Record.Note;
-    public bool HasNote => !string.IsNullOrWhiteSpace(Record.Note);
-    public bool HasOpGgProfile => (IsLeague || Record.Game == RiotGame.Valorant) && HasRiotId;
+    public bool HasOpGgProfile => CanRefreshRank;
     public string OpGgUrl => IsLeague
         ? LoLRegionMetadata.GetOpGgUrl(Record.Region, Record.RiotId)
         : Record.Game == RiotGame.Valorant ? ValorantOpGg.GetProfileUrl(Record.RiotId) : string.Empty;
 
-    /// <summary>
-    /// Avoids displaying a redundant ACTIVE pill right next to the green LIVE pill when connected in League Client.
-    /// </summary>
-    public bool ShowActiveBadge => IsActive && !IsLiveConnected;
+    public bool Matches(string query) =>
+        query.Length == 0 ||
+        Alias.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        RiotId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        Note.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        GameDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        GameBadgeText.Contains(query, StringComparison.OrdinalIgnoreCase);
 
     public string Initials
     {
@@ -103,30 +84,34 @@ public sealed partial class AccountItemViewModel : ObservableObject
 
     public bool HasLevel => Record.RankSnapshot?.SummonerLevel is > 0;
     public string SummonerLevelText => HasLevel
-        ? $"{_localization.GetString("LabelLevelPrefix")} {Record.RankSnapshot!.SummonerLevel}"
+        ? $"{localization.GetString("LabelLevelPrefix")} {Record.RankSnapshot!.SummonerLevel}"
         : string.Empty;
 
     public QueueRank? SoloQueue => LeagueRank?.SoloQueue;
     public bool HasSoloRank => SoloQueue is { IsRanked: true };
     public string SoloTier => SoloQueue?.Tier ?? "UNRANKED";
-    public string SoloRankText => HasSoloRank
-        ? SoloQueue!.FormattedRank
-        : _localization.GetString("LabelUnranked");
+    public string SoloRankText => SoloQueue switch
+    {
+        null => localization.GetString("LabelUpdatedNever"),
+        { IsRanked: true } solo => solo.FormattedRank,
+        _ => localization.GetString("LabelUnranked")
+    };
 
     public ValorantRank? ValorantRank => !IsLeague ? Record.RankSnapshot?.ValorantRank : null;
     public bool HasValorantRank => ValorantRank is not null;
     public string ValorantRankText => ValorantRank switch
     {
         null => string.Empty,
-        { TierId: 0 } => _localization.GetString("LabelUnranked"),
+        { TierId: 0 } => localization.GetString("LabelUnranked"),
         { Rating: int rating } rank => $"{rank.TierName} · {rating} RR",
         var rank => rank.TierName
     };
 
+    public string QuickSwitchDetail => HasRankData ? PrimaryRankText : RiotIdDisplay;
+    public bool HasRankData => SoloQueue is not null || HasFlexRank || HasValorantRank;
     public bool HasPrimaryRank => HasSoloRank || HasValorantRank;
     public string PrimaryRankText => IsLeague ? SoloRankText : ValorantRankText;
 
-    public int WinRatePercent => SoloQueue is { TotalGames: > 0 } ? SoloQueue.WinRatePercent : 0;
     public bool HasWinRate => SoloQueue is { TotalGames: > 0 };
     public string SoloWinLossOnlyText => SoloQueue is { TotalGames: > 0 }
         ? $"{SoloQueue.Wins}W / {SoloQueue.Losses}L"
@@ -138,13 +123,12 @@ public sealed partial class AccountItemViewModel : ObservableObject
     public RankSource RankSource => IsLeague || HasValorantRank
         ? Record.RankSnapshot?.Source ?? RankSource.None
         : RankSource.None;
-    public bool HasRankSource => RankSource != RankSource.None;
 
     public QueueRank? FlexQueue => LeagueRank?.FlexQueue;
     public bool HasFlexRank => FlexQueue is { IsRanked: true };
     public string FlexTier => FlexQueue?.Tier ?? "UNRANKED";
     public string FlexRankText => HasFlexRank
-        ? $"{_localization.GetString("LabelFlex")}: {FlexQueue!.ShortRank}"
+        ? $"{localization.GetString("LabelFlex")}: {FlexQueue!.ShortRank}"
         : string.Empty;
 
     public string LastUpdatedText
@@ -154,70 +138,27 @@ public sealed partial class AccountItemViewModel : ObservableObject
             var updated = IsLeague || HasValorantRank ? Record.RankSnapshot?.LastUpdatedUtc : null;
             if (!updated.HasValue)
             {
-                return _localization.GetString("LabelUpdatedNever");
+                return localization.GetString("LabelUpdatedNever");
             }
 
             var age = DateTimeOffset.UtcNow - updated.Value;
             if (age.TotalMinutes < 1)
             {
-                return _localization.GetString("LabelUpdatedJustNow");
+                return localization.GetString("LabelUpdatedJustNow");
             }
             if (age.TotalHours < 1)
             {
-                return _localization.GetString("LabelUpdatedMinutes", Math.Max(1, (int)age.TotalMinutes));
+                return localization.GetString("LabelUpdatedMinutes", Math.Max(1, (int)age.TotalMinutes));
             }
             if (age.TotalDays < 1)
             {
-                return _localization.GetString("LabelUpdatedHours", Math.Max(1, (int)age.TotalHours));
+                return localization.GetString("LabelUpdatedHours", Math.Max(1, (int)age.TotalHours));
             }
-            return _localization.GetString("LabelUpdatedDays", Math.Max(1, (int)age.TotalDays));
+            return localization.GetString("LabelUpdatedDays", Math.Max(1, (int)age.TotalDays));
         }
     }
 
     public void NotifyRelativeTimeChanged() => OnPropertyChanged(nameof(LastUpdatedText));
 
-    public void RefreshBindings()
-    {
-        OnPropertyChanged(nameof(Alias));
-        OnPropertyChanged(nameof(Username));
-        OnPropertyChanged(nameof(RiotId));
-        OnPropertyChanged(nameof(HasRiotId));
-        OnPropertyChanged(nameof(RiotIdDisplay));
-        OnPropertyChanged(nameof(IsLeague));
-        OnPropertyChanged(nameof(CanRefreshRank));
-        OnPropertyChanged(nameof(GameDisplayName));
-        OnPropertyChanged(nameof(GameBadgeText));
-        OnPropertyChanged(nameof(Region));
-        OnPropertyChanged(nameof(RegionCode));
-        OnPropertyChanged(nameof(Note));
-        OnPropertyChanged(nameof(HasNote));
-        OnPropertyChanged(nameof(HasOpGgProfile));
-        OnPropertyChanged(nameof(OpGgUrl));
-        OnPropertyChanged(nameof(ShowActiveBadge));
-        OnPropertyChanged(nameof(Initials));
-        OnPropertyChanged(nameof(CachedIconPath));
-        OnPropertyChanged(nameof(HasCachedIcon));
-        OnPropertyChanged(nameof(HasLevel));
-        OnPropertyChanged(nameof(SummonerLevelText));
-        OnPropertyChanged(nameof(SoloQueue));
-        OnPropertyChanged(nameof(HasSoloRank));
-        OnPropertyChanged(nameof(SoloTier));
-        OnPropertyChanged(nameof(SoloRankText));
-        OnPropertyChanged(nameof(ValorantRank));
-        OnPropertyChanged(nameof(HasValorantRank));
-        OnPropertyChanged(nameof(ValorantRankText));
-        OnPropertyChanged(nameof(HasPrimaryRank));
-        OnPropertyChanged(nameof(PrimaryRankText));
-        OnPropertyChanged(nameof(WinRatePercent));
-        OnPropertyChanged(nameof(HasWinRate));
-        OnPropertyChanged(nameof(SoloWinLossOnlyText));
-        OnPropertyChanged(nameof(SoloWinRateText));
-        OnPropertyChanged(nameof(RankSource));
-        OnPropertyChanged(nameof(HasRankSource));
-        OnPropertyChanged(nameof(FlexQueue));
-        OnPropertyChanged(nameof(HasFlexRank));
-        OnPropertyChanged(nameof(FlexTier));
-        OnPropertyChanged(nameof(FlexRankText));
-        OnPropertyChanged(nameof(LastUpdatedText));
-    }
+    public void RefreshBindings() => OnPropertyChanged(string.Empty);
 }

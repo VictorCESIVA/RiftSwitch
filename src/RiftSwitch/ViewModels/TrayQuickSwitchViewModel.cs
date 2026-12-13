@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RiftSwitch.Localization;
@@ -23,15 +22,11 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     private AccountItemViewModel? _spotlightAccount;
 
     [ObservableProperty]
-    private bool _isLeagueClientLive;
-
-    [ObservableProperty]
     private string _toastMessage = string.Empty;
 
     public ObservableCollection<AccountItemViewModel> OtherAccounts { get; } = [];
 
     public bool HasAnyAccounts => _mainViewModel.AllAccounts.Count > 0;
-    public bool HasLeagueAccounts => _mainViewModel.HasLeagueAccounts;
     public bool HasRankRefreshAccounts => _mainViewModel.HasRankRefreshAccounts;
     public bool HasSpotlightAccount => SpotlightAccount is not null;
     public bool HasOtherAccounts => OtherAccounts.Count > 0;
@@ -47,26 +42,6 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         _ => _localization.GetString("LabelAccountCountMany", OtherAccounts.Count)
     };
 
-    public string SpotlightStatusSubtitle
-    {
-        get
-        {
-            if (SpotlightAccount is null)
-            {
-                return string.Empty;
-            }
-
-            if (SpotlightAccount.IsLiveConnected)
-            {
-                return _localization.GetString("TrayQuickSwitchInSession");
-            }
-
-            return SpotlightAccount.IsActive || SpotlightAccount.IsLastUsed
-                ? _localization.GetString("TrayQuickSwitchLastSession")
-                : _localization.GetString("TrayQuickSwitchReady");
-        }
-    }
-
     /// <summary>
     /// Blocks the quick-switch popover while a game process is open. The League lobby can stay open.
     /// </summary>
@@ -81,7 +56,6 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         _localization = localization;
 
         _mainViewModel.AccountsChanged += OnMainAccountsChanged;
-        _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
         RefreshFromMain();
@@ -104,7 +78,6 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     partial void OnSpotlightAccountChanged(AccountItemViewModel? value)
     {
         OnPropertyChanged(nameof(HasSpotlightAccount));
-        OnPropertyChanged(nameof(SpotlightStatusSubtitle));
         OnPropertyChanged(nameof(IsEmptyFiltered));
     }
 
@@ -113,25 +86,14 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
 
     public void RefreshFromMain()
     {
-        IsLeagueClientLive = _mainViewModel.IsLeagueClientLive;
-
         var all = _mainViewModel.AllAccounts;
-        var primary = PickPrimarySpotlight(all);
+        var primary = all.FirstOrDefault(a => a.IsLiveConnected)
+            ?? all.FirstOrDefault(a => a.IsLastUsed)
+            ?? all.FirstOrDefault();
 
         var query = SearchQuery.Trim();
-        var matching = all
-            .Where(item => MatchesQuery(item, query))
-            .ToList();
-
-        var spotlight = primary is not null && matching.Contains(primary)
-            ? primary
-            : null;
-
-        SpotlightAccount = spotlight;
-
-        var others = spotlight is null
-            ? matching
-            : matching.Where(item => !ReferenceEquals(item, spotlight)).ToList();
+        SpotlightAccount = primary?.Matches(query) == true ? primary : null;
+        var others = all.Where(item => item != primary && item.Matches(query)).ToList();
 
         if (OtherAccounts.Count != others.Count || !OtherAccounts.SequenceEqual(others))
         {
@@ -143,14 +105,12 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         }
 
         OnPropertyChanged(nameof(HasAnyAccounts));
-        OnPropertyChanged(nameof(HasLeagueAccounts));
         OnPropertyChanged(nameof(HasRankRefreshAccounts));
         OnPropertyChanged(nameof(HasSpotlightAccount));
         OnPropertyChanged(nameof(HasOtherAccounts));
         OnPropertyChanged(nameof(IsEmptyNoAccounts));
         OnPropertyChanged(nameof(IsEmptyFiltered));
         OnPropertyChanged(nameof(OtherAccountsCountText));
-        OnPropertyChanged(nameof(SpotlightStatusSubtitle));
     }
 
     [RelayCommand]
@@ -221,42 +181,7 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         }
     }
 
-    private static AccountItemViewModel? PickPrimarySpotlight(IReadOnlyList<AccountItemViewModel> all)
-    {
-        if (all.Count == 0)
-        {
-            return null;
-        }
-
-        return all.FirstOrDefault(a => a.IsLiveConnected)
-            ?? all.FirstOrDefault(a => a.IsActive)
-            ?? all.FirstOrDefault(a => a.IsLastUsed)
-            ?? all[0];
-    }
-
-    private static bool MatchesQuery(AccountItemViewModel item, string query)
-    {
-        if (string.IsNullOrEmpty(query))
-        {
-            return true;
-        }
-
-        return item.Alias.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.RiotId.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.GameDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.RegionCode.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || item.Note.Contains(query, StringComparison.OrdinalIgnoreCase);
-    }
-
     private void OnMainAccountsChanged(object? sender, EventArgs e) => RefreshFromMain();
-
-    private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName == nameof(MainViewModel.IsLeagueClientLive))
-        {
-            IsLeagueClientLive = _mainViewModel.IsLeagueClientLive;
-        }
-    }
 
     private void OnLanguageChanged(object? sender, EventArgs e) => RefreshFromMain();
 
@@ -270,7 +195,6 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         _disposed = true;
         CancelToastTimer();
         _mainViewModel.AccountsChanged -= OnMainAccountsChanged;
-        _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
     }
 }

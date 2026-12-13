@@ -52,19 +52,17 @@ public sealed class MainViewModelTests : IDisposable
             }
         };
 
-        var vm = new AccountItemViewModel(record, localization, isActive: true, isLastUsed: false, isLiveConnected: true);
+        var vm = new AccountItemViewModel(record, localization) { Status = AccountStatus.Live };
         Assert.True(vm.HasCachedIcon);
         Assert.True(vm.IsLiveConnected);
-        Assert.False(vm.ShowActiveBadge); // Suppressed when LIVE to avoid redundant badges
-        vm.IsLiveConnected = false;
-        Assert.True(vm.ShowActiveBadge);
-        vm.IsLiveConnected = true;
-        Assert.Equal(55, vm.WinRatePercent);
+        Assert.False(vm.IsLastUsed);
+        vm.Status = AccountStatus.LastUsed;
+        Assert.False(vm.IsLiveConnected);
+        Assert.True(vm.IsLastUsed);
         Assert.True(vm.HasWinRate);
         Assert.Equal("55W / 45L", vm.SoloWinLossOnlyText);
         Assert.Equal("55%", vm.SoloWinRateText);
         Assert.Equal(RankSource.OpGg, vm.RankSource);
-        Assert.True(vm.HasRankSource);
 
         File.Delete(iconPath);
         vm.RefreshBindings();
@@ -237,7 +235,7 @@ public sealed class MainViewModelTests : IDisposable
             Game = RiotGame.Valorant
         };
         await accountStore.SaveAllAsync([valorant, mainAcc]);
-        await settingsStore.SaveAsync(new AppSettings { LeagueInstallPath = leagueDir, ActiveAccountId = valorant.Id });
+        await settingsStore.SaveAsync(new AppSettings { LeagueInstallPath = leagueDir });
 
         var vm = new MainViewModel(accountStore, settingsStore, protector, automation, rankSync, lcu, localization, NullTrayIconService.Instance);
         await vm.InitializeAsync();
@@ -247,7 +245,7 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Null(vm.AllAccounts[0].Record.RankSnapshot);
         Assert.True(vm.AllAccounts[1].IsLiveConnected);
         Assert.Equal(412, vm.AllAccounts[1].Record.RankSnapshot!.SummonerLevel);
-        Assert.Equal(mainAcc.Id, vm.Settings.ActiveAccountId);
+        Assert.NotNull(vm.AllAccounts[1].Record.LastUsedUtc);
 
         // Stamp accounts.json into the past, then poll again with identical LCU state: file must not be rewritten.
         var sentinelUtc = DateTime.UtcNow.AddMinutes(-10);
@@ -259,7 +257,6 @@ public sealed class MainViewModelTests : IDisposable
 
         valorant.RiotId = string.Empty;
         await accountStore.SaveAllAsync([valorant]);
-        vm.Settings.ActiveAccountId = valorant.Id;
         await vm.ReloadAccountsAsync();
         await vm.SyncFromLcuSilentAsync();
 
@@ -268,6 +265,38 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Null(valorantItem.Record.RankSnapshot);
         Assert.False(valorantItem.IsLiveConnected);
         Assert.False(vm.RefreshAllCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Hextech Prodigy#EUW")]
+    public async Task LeaguePoll_DoesNotGuessBetweenMissingOrDuplicateIdentities(string riotId)
+    {
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "lockfile"),
+            $"LeagueClient:{Environment.ProcessId}:29998:pw:https");
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var opGg = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider(new ConstantLcuHandler());
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService(new ConstantLcuHandler());
+        var protector = new DpapiSecretProtector();
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+            new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance);
+        var first = new AccountRecord { Alias = "A", RiotId = riotId, LastUsedUtc = DateTimeOffset.UtcNow };
+        await store.SaveAllAsync([first, new AccountRecord { Alias = "B", RiotId = riotId }]);
+        await File.WriteAllTextAsync(_paths.SettingsFilePath, $$"""{"activeAccountId":"{{first.Id}}"}""");
+        vm.Settings = await settings.LoadAsync();
+        vm.Settings.LeagueInstallPath = _tempDir;
+        await vm.ReloadAccountsAsync();
+        var before = await File.ReadAllTextAsync(_paths.AccountsFilePath);
+
+        await vm.SyncFromLcuSilentAsync();
+
+        Assert.True(vm.IsLeagueClientLive);
+        Assert.DoesNotContain(vm.AllAccounts, a => a.IsLiveConnected);
+        Assert.Equal(before, await File.ReadAllTextAsync(_paths.AccountsFilePath));
+        Assert.Equal(riotId.Length > 0, vm.RefreshAllCommand.CanExecute(null));
     }
 
     [Fact]
@@ -318,6 +347,41 @@ public sealed class MainViewModelTests : IDisposable
         Assert.True(vm.AllAccounts[0].HasOpGgProfile);
         Assert.Equal("https://op.gg/valorant/profile/Agent-TAG", vm.AllAccounts[0].OpGgUrl);
         Assert.False(vm.AllAccounts[1].CanRefreshRank);
+    }
+
+    [Theory]
+    [InlineData(RiotGame.LeagueOfLegends)]
+    [InlineData(RiotGame.Valorant)]
+    public async Task Launch_OnlySuccessChangesHistory(RiotGame game)
+    {
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var opGg = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService();
+        var protector = new DpapiSecretProtector();
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+            new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance);
+        await store.SaveAllAsync([new AccountRecord { Alias = "A", LastUsedUtc = DateTimeOffset.UtcNow.AddDays(-1) },
+            new AccountRecord { Alias = "B", Game = game }]);
+        await vm.ReloadAccountsAsync();
+        var target = vm.AllAccounts[1];
+        var original = await File.ReadAllTextAsync(_paths.AccountsFilePath);
+
+        foreach (var outcome in Enum.GetValues<LoginOutcome>().Where(o => o != LoginOutcome.Success))
+        {
+            await vm.HandleLaunchResultAsync(target, new LoginResult(outcome));
+            Assert.NotEqual(StatusBannerKind.Success, vm.StatusKind);
+            Assert.True(vm.AllAccounts[0].IsLastUsed);
+            Assert.Null(target.Record.LastUsedUtc);
+            Assert.Equal(original, await File.ReadAllTextAsync(_paths.AccountsFilePath));
+        }
+
+        await vm.HandleLaunchResultAsync(target, new LoginResult(LoginOutcome.Success));
+        await vm.ReloadAccountsAsync();
+        Assert.Equal(target.Id, Assert.Single(vm.AllAccounts, a => a.IsLastUsed).Id);
+        Assert.DoesNotContain(vm.AllAccounts, a => a.IsLiveConnected);
     }
 
     private sealed class ValorantOpGgHandler : HttpMessageHandler

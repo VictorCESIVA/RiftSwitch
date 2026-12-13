@@ -69,6 +69,7 @@
                                FontWeight="SemiBold"
                                Margin="0,0,0,5" />
                     <ComboBox ItemsSource="{Binding LanguageOptions}"
+                              AutomationProperties.Name="{DynamicResource SettingsLanguage}"
                               SelectedItem="{Binding SelectedLanguage}"
                               DisplayMemberPath="DisplayName"
                               Style="{StaticResource DarkComboBoxStyle}"
@@ -131,6 +132,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0"
+                                 ToolTip="{Binding RiotClientPath}"
+                                 AutomationProperties.Name="{DynamicResource SettingsRiotClientPath}"
                                  Text="{Binding RiotClientPath, UpdateSourceTrigger=PropertyChanged}"
                                  FontFamily="Consolas"
                                  FontSize="11.5"
@@ -176,6 +179,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBox Grid.Column="0"
+                                 ToolTip="{Binding LeagueInstallPath}"
+                                 AutomationProperties.Name="{DynamicResource SettingsLeaguePath}"
                                  Text="{Binding LeagueInstallPath, UpdateSourceTrigger=PropertyChanged}"
                                  FontFamily="Consolas"
                                  FontSize="11.5"
@@ -190,6 +195,7 @@
                     </Grid>
 
                     <Button Command="{Binding AutoDetectPathsCommand}"
+                            AutomationProperties.Name="{DynamicResource BtnAutoDetect}"
                             HorizontalAlignment="Left"
                             Padding="11,6"
                             Style="{StaticResource SecondaryButtonStyle}">
@@ -224,10 +230,12 @@
                         </Grid.ColumnDefinitions>
                         <Grid Grid.Column="0">
                             <PasswordBox x:Name="ApiKeyBox"
+                                         AutomationProperties.Name="{DynamicResource SettingsRiotApiKey}"
                                          PasswordChanged="ApiKeyBox_OnPasswordChanged"
                                          Padding="9,6.5"
                                          Style="{StaticResource DarkPasswordBoxStyle}" />
                             <TextBox x:Name="ApiKeyPlainBox"
+                                     AutomationProperties.Name="{DynamicResource SettingsRiotApiKey}"
                                      Text="{Binding RiotApiKey, UpdateSourceTrigger=PropertyChanged}"
                                      FontFamily="Consolas"
                                      FontSize="11.5"
@@ -269,6 +277,7 @@
 
                     <StackPanel Orientation="Horizontal">
                         <Button Command="{Binding CheckForUpdatesCommand}"
+                                AutomationProperties.Name="{DynamicResource BtnCheckUpdates}"
                                 IsEnabled="{Binding IsCheckingUpdates, Converter={StaticResource InvBool}}"
                                 Padding="11,6"
                                 Margin="0,0,8,0"
@@ -286,6 +295,7 @@
                         </Button>
 
                         <Button Command="{Binding ClearCacheCommand}"
+                                AutomationProperties.Name="{DynamicResource BtnClearCache}"
                                 Padding="11,6"
                                 Style="{StaticResource SecondaryButtonStyle}">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">

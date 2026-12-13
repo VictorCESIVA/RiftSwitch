@@ -11,7 +11,6 @@ public sealed class AppSettings
     public string RiotClientPath { get; set; } = string.Empty;
     public string LeagueInstallPath { get; set; } = string.Empty;
     public string ProtectedRiotApiKeyBase64 { get; set; } = string.Empty;
-    public Guid? ActiveAccountId { get; set; }
     public bool TrayBalloonShown { get; set; }
     public string SortMode { get; set; } = "custom";
     public double WindowWidth { get; set; } = 840;
@@ -25,7 +24,6 @@ public sealed class AppSettings
         RiotClientPath = RiotClientPath,
         LeagueInstallPath = LeagueInstallPath,
         ProtectedRiotApiKeyBase64 = ProtectedRiotApiKeyBase64,
-        ActiveAccountId = ActiveAccountId,
         TrayBalloonShown = TrayBalloonShown,
         SortMode = SortMode,
         WindowWidth = WindowWidth,

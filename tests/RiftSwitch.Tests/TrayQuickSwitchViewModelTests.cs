@@ -34,7 +34,7 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
     }
 
     [Fact]
-    public async Task SpotlightAndSearch_PrioritizeLiveThenActive_ExcludeFromList_AndFilter()
+    public async Task SpotlightAndSearch_PrioritizeLiveThenLastUsed_ExcludeFromList_AndFilter()
     {
         var protector = new DpapiSecretProtector();
         var accountStore = new AccountStore(_paths);
@@ -90,8 +90,7 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         await settingsStore.SaveAsync(new AppSettings
         {
             Language = "en",
-            SortMode = MainViewModel.SortModeCustom,
-            ActiveAccountId = activeAcc.Id
+            SortMode = MainViewModel.SortModeCustom
         });
 
         var mainVm = new MainViewModel(accountStore, settingsStore, protector, automation, rankSync, lcu, localization, tray);
@@ -100,17 +99,17 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
 
         using var quickVm = new TrayQuickSwitchViewModel(mainVm, localization);
 
-        // Active account becomes spotlight and does not duplicate in OtherAccounts
+        // Last used account becomes spotlight and does not duplicate in OtherAccounts
         Assert.NotNull(quickVm.SpotlightAccount);
         Assert.Equal("Main Challenger", quickVm.SpotlightAccount!.Alias);
         Assert.Equal(["KR Bootcamp", "Chill Duo"], quickVm.OtherAccounts.Select(a => a.Alias));
         Assert.Equal(localization.GetString("LabelAccountCountMany", 2), quickVm.OtherAccountsCountText);
 
-        // Live-connected account takes priority over Active when present
-        mainVm.AllAccounts[1].IsLiveConnected = true;
+        // Live-connected account takes priority over last used when present
+        mainVm.AllAccounts[1].Status = AccountStatus.Live;
         quickVm.RefreshFromMain();
         Assert.Equal("KR Bootcamp", quickVm.SpotlightAccount!.Alias);
-        Assert.Equal(localization.GetString("TrayQuickSwitchInSession"), quickVm.SpotlightStatusSubtitle);
+        Assert.Equal(localization.GetString("BadgeLive"), quickVm.SpotlightAccount.StatusLabel);
         Assert.Equal(["Main Challenger", "Chill Duo"], quickVm.OtherAccounts.Select(a => a.Alias));
 
         // Filtering hides non-matching spotlight and lists matching rows cleanly
@@ -124,6 +123,15 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         mainVm.SearchQuery = "valorant";
         Assert.Equal(valorant.Id, Assert.Single(quickVm.OtherAccounts).Id);
         Assert.Equal(valorant.Id, Assert.Single(mainVm.FilteredAccounts).Id);
+
+        foreach (var query in new[] { "lol", " LeAGue ", "VALO", "azir", "#na1", "NoMatch", "" })
+        {
+            quickVm.SearchQuery = mainVm.SearchQuery = query;
+            var shown = quickVm.OtherAccounts.Select(a => a.Id).ToList();
+            if (quickVm.SpotlightAccount is { } primary) shown.Add(primary.Id);
+            Assert.Equal(mainVm.FilteredAccounts.Select(a => a.Id).Order(), shown.Order());
+        }
+        quickVm.SearchQuery = "valo";
 
         // Closing search clears query and restores spotlight + full list
         quickVm.ToggleSearchCommand.Execute(null);

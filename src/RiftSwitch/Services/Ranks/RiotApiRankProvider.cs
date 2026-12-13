@@ -27,12 +27,12 @@ public sealed class RiotApiRankProvider : IDisposable
     {
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            return new RankFetchResult(false, null, "Riot API key is empty.");
+            return new RankFetchResult("Riot API key is empty.");
         }
 
         if (!LoLRegionMetadata.TrySplitRiotId(riotId, out var gameName, out var tagLine))
         {
-            return new RankFetchResult(false, null, "Invalid Riot ID format.");
+            return new RankFetchResult("Invalid Riot ID format.");
         }
 
         var regionInfo = LoLRegionMetadata.Get(region);
@@ -43,20 +43,20 @@ public sealed class RiotApiRankProvider : IDisposable
             using var accountDoc = await GetJsonAsync(accountUrl, apiKey, cancellationToken);
             if (accountDoc is null || !accountDoc.RootElement.TryGetProperty("puuid", out var puuidProp))
             {
-                return new RankFetchResult(false, null, "Riot API: summoner not found or key unauthorized.");
+                return new RankFetchResult("Riot API: summoner not found or key unauthorized.");
             }
 
             var puuid = puuidProp.GetString();
             if (string.IsNullOrWhiteSpace(puuid))
             {
-                return new RankFetchResult(false, null, "Riot API: empty PUUID.");
+                return new RankFetchResult("Riot API: empty PUUID.");
             }
 
             var summonerUrl = $"https://{regionInfo.PlatformHost}/lol/summoner/v4/summoners/by-puuid/{Uri.EscapeDataString(puuid)}";
             using var summonerDoc = await GetJsonAsync(summonerUrl, apiKey, cancellationToken);
             if (summonerDoc is null)
             {
-                return new RankFetchResult(false, null, "Riot API: failed to load summoner profile.");
+                return new RankFetchResult("Riot API: failed to load summoner profile.");
             }
 
             int? level = summonerDoc.RootElement.TryGetProperty("summonerLevel", out var lvlEl) && lvlEl.TryGetInt32(out var lvlVal)
@@ -71,25 +71,23 @@ public sealed class RiotApiRankProvider : IDisposable
 
             QueueRank? solo = null;
             QueueRank? flex = null;
-            if (leagueDoc is not null && leagueDoc.RootElement.ValueKind == JsonValueKind.Array)
+            if (leagueDoc is null || leagueDoc.RootElement.ValueKind != JsonValueKind.Array)
             {
-                foreach (var entry in leagueDoc.RootElement.EnumerateArray())
+                return new RankFetchResult("Riot API: ranks unavailable.");
+            }
+
+            foreach (var entry in leagueDoc.RootElement.EnumerateArray())
+            {
+                switch (entry.GetProperty("queueType").GetString())
                 {
-                    var queueType = entry.TryGetProperty("queueType", out var qt) ? qt.GetString() : null;
-                    if (queueType == "RANKED_SOLO_5x5")
-                    {
-                        solo = ParseEntry(entry);
-                    }
-                    else if (queueType == "RANKED_FLEX_SR")
-                    {
-                        flex = ParseEntry(entry);
-                    }
+                    case "RANKED_SOLO_5x5": solo = ParseEntry(entry); break;
+                    case "RANKED_FLEX_SR": flex = ParseEntry(entry); break;
                 }
             }
 
             var iconUrl = iconId.HasValue ? await BuildProfileIconUrlAsync(iconId.Value, cancellationToken) : null;
 
-            return new RankFetchResult(true, new RankSnapshot
+            return new RankFetchResult(new RankSnapshot
             {
                 SoloQueue = solo ?? new QueueRank { Tier = "UNRANKED" },
                 FlexQueue = flex ?? new QueueRank { Tier = "UNRANKED" },
@@ -100,13 +98,13 @@ public sealed class RiotApiRankProvider : IDisposable
                 Source = RankSource.RiotApi
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
         catch (Exception ex)
         {
-            return new RankFetchResult(false, null, ex.Message);
+            return new RankFetchResult(ex.Message);
         }
     }
 

@@ -60,7 +60,8 @@ public static class WpfVisualHarness
         string outputPath,
         double? width = null,
         double? height = null,
-        int settleMs = 100)
+        int settleMs = 100,
+        Action? inspect = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
 
@@ -104,6 +105,7 @@ public static class WpfVisualHarness
             }
 
             var distinctColors = CountDistinctSampledColors(bitmap);
+            inspect?.Invoke();
             return new CapturedImageInfo(outputPath, pixelWidth, pixelHeight, distinctColors);
         }
         finally

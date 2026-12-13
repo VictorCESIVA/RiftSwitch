@@ -169,6 +169,56 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
         Assert.Equal("StatusValorantRankInvalidRiotId", result.ErrorResourceKey);
     }
 
+    [Fact]
+    public async Task MissingLeagueRankResponse_IsNotAnUnrankedPlayer()
+    {
+        using var handler = new StaticStatusHandler(request =>
+            request.RequestUri!.AbsolutePath.StartsWith("/lol/league/", StringComparison.Ordinal)
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"puuid":"test"}""") });
+        using var provider = new RiotApiRankProvider(handler);
+        var result = await provider.FetchRankAsync(LoLRegion.EUW, "Test#EUW", "test");
+        Assert.False(result.Success);
+        Assert.Null(result.Snapshot);
+    }
+
+    [Fact]
+    public async Task LeagueTimeout_IsRecoverable_AndExplicitCancellationStillPropagates()
+    {
+        using var handler = new StaticStatusHandler(_ => throw new TaskCanceledException("timeout"));
+        using var provider = new OpGgRankProvider(handler);
+        var result = await provider.FetchRankAsync(LoLRegion.EUW, "Test#EUW");
+        Assert.False(result.Success);
+        Assert.Null(result.Snapshot);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            provider.FetchRankAsync(LoLRegion.EUW, "Test#EUW", cts.Token));
+    }
+
+    [Fact]
+    public async Task ProfileWithoutRanks_CannotInventOrRedateRanks()
+    {
+        using var opGg = new OpGgRankProvider();
+        using var riotApi = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        var sync = new RankSyncService(opGg, riotApi, icons, new DpapiSecretProtector());
+        var profile = new LcuSummonerSyncResult("Test#EUW", 123, null, null, null);
+
+        var fresh = await sync.BuildSnapshotFromLcuAsync(profile, null);
+        Assert.Null(fresh.SoloQueue);
+        Assert.Null(fresh.LastUpdatedUtc);
+        Assert.False(OpGgRankParser.Parse("""<div class="mt-[-11px] text-center"><span>123</span></div>""").Success);
+
+        var old = new RankSnapshot { SoloQueue = new QueueRank { Tier = "GOLD" },
+            LastUpdatedUtc = DateTimeOffset.UtcNow.AddDays(-1), Source = RankSource.OpGg };
+        var merged = await sync.BuildSnapshotFromLcuAsync(profile, old);
+        Assert.Equal("GOLD", merged.SoloQueue?.Tier);
+        Assert.Equal(old.LastUpdatedUtc, merged.LastUpdatedUtc);
+        Assert.Equal(old.Source, merged.Source);
+        Assert.Equal(123, merged.SummonerLevel);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

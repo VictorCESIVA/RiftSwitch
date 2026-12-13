@@ -23,17 +23,17 @@ internal static class FrozenBrushPalette
 
 public sealed class TierToBrushConverter : IValueConverter
 {
-    private static readonly WpfBrush IronBrush = FrozenBrushPalette.Freeze("#7A746E");
-    private static readonly WpfBrush BronzeBrush = FrozenBrushPalette.Freeze("#A97142");
+    private static readonly WpfBrush IronBrush = FrozenBrushPalette.Freeze("#B9B0A8");
+    private static readonly WpfBrush BronzeBrush = FrozenBrushPalette.Freeze("#D89B65");
     private static readonly WpfBrush SilverBrush = FrozenBrushPalette.Freeze("#9FB1C0");
     private static readonly WpfBrush GoldBrush = FrozenBrushPalette.Freeze("#E0B654");
     private static readonly WpfBrush PlatinumBrush = FrozenBrushPalette.Freeze("#3DB8B0");
     private static readonly WpfBrush EmeraldBrush = FrozenBrushPalette.Freeze("#2ECC71");
     private static readonly WpfBrush DiamondBrush = FrozenBrushPalette.Freeze("#5BA4F5");
-    private static readonly WpfBrush MasterBrush = FrozenBrushPalette.Freeze("#B768EA");
-    private static readonly WpfBrush GrandmasterBrush = FrozenBrushPalette.Freeze("#E74C3C");
+    private static readonly WpfBrush MasterBrush = FrozenBrushPalette.Freeze("#CA92FB");
+    private static readonly WpfBrush GrandmasterBrush = FrozenBrushPalette.Freeze("#FF8276");
     private static readonly WpfBrush ChallengerBrush = FrozenBrushPalette.Freeze("#F4C874");
-    private static readonly WpfBrush UnrankedBrush = FrozenBrushPalette.Freeze("#697386");
+    private static readonly WpfBrush UnrankedBrush = FrozenBrushPalette.Freeze("#BDCADB");
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
     {
@@ -56,97 +56,6 @@ public sealed class TierToBrushConverter : IValueConverter
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
-}
-
-public sealed class TierToBackgroundBrushConverter : IValueConverter
-{
-    private static readonly WpfBrush IronBgBrush = FrozenBrushPalette.Freeze("#287A746E");
-    private static readonly WpfBrush BronzeBgBrush = FrozenBrushPalette.Freeze("#28A97142");
-    private static readonly WpfBrush SilverBgBrush = FrozenBrushPalette.Freeze("#269FB1C0");
-    private static readonly WpfBrush GoldBgBrush = FrozenBrushPalette.Freeze("#28E0B654");
-    private static readonly WpfBrush PlatinumBgBrush = FrozenBrushPalette.Freeze("#263DB8B0");
-    private static readonly WpfBrush EmeraldBgBrush = FrozenBrushPalette.Freeze("#262ECC71");
-    private static readonly WpfBrush DiamondBgBrush = FrozenBrushPalette.Freeze("#265BA4F5");
-    private static readonly WpfBrush MasterBgBrush = FrozenBrushPalette.Freeze("#28B768EA");
-    private static readonly WpfBrush GrandmasterBgBrush = FrozenBrushPalette.Freeze("#28E74C3C");
-    private static readonly WpfBrush ChallengerBgBrush = FrozenBrushPalette.Freeze("#2AF4C874");
-    private static readonly WpfBrush UnrankedBgBrush = FrozenBrushPalette.Freeze("#20697386");
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        var tier = (value as string ?? string.Empty).Trim().ToUpperInvariant();
-        return tier switch
-        {
-            "IRON" => IronBgBrush,
-            "BRONZE" => BronzeBgBrush,
-            "SILVER" => SilverBgBrush,
-            "GOLD" => GoldBgBrush,
-            "PLATINUM" => PlatinumBgBrush,
-            "EMERALD" => EmeraldBgBrush,
-            "DIAMOND" => DiamondBgBrush,
-            "MASTER" => MasterBgBrush,
-            "GRANDMASTER" => GrandmasterBgBrush,
-            "CHALLENGER" => ChallengerBgBrush,
-            _ => UnrankedBgBrush
-        };
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}
-
-public sealed class WinRateToBrushConverter : IValueConverter
-{
-    private static readonly WpfBrush PositiveBrush = FrozenBrushPalette.Freeze("#67C89F");
-    private static readonly WpfBrush NeutralBrush = FrozenBrushPalette.Freeze("#8CB5FE");
-    private static readonly WpfBrush NegativeBrush = FrozenBrushPalette.Freeze("#F38080");
-    private static readonly WpfBrush FallbackBrush = FrozenBrushPalette.Freeze("#B3BDCB");
-
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        if (!TryGetWinRate(value, out var winRate))
-        {
-            return FallbackBrush;
-        }
-
-        if (winRate >= 52.0)
-        {
-            return PositiveBrush;
-        }
-
-        return winRate >= 48.0 ? NeutralBrush : NegativeBrush;
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-
-    private static bool TryGetWinRate(object? value, out double winRate)
-    {
-        switch (value)
-        {
-            case int i:
-                winRate = i;
-                return true;
-            case double d when !double.IsNaN(d):
-                winRate = d;
-                return true;
-            case float f when !float.IsNaN(f):
-                winRate = f;
-                return true;
-            case decimal m:
-                winRate = (double)m;
-                return true;
-            case long l:
-                winRate = l;
-                return true;
-            case string s when double.TryParse(s.Trim().TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var parsed):
-                winRate = parsed;
-                return true;
-            default:
-                winRate = 0;
-                return false;
-        }
-    }
 }
 
 public sealed class RankSourceToLabelConverter : IValueConverter

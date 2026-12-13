@@ -33,6 +33,20 @@ public sealed class RiotClientAutomationTests
         Assert.Equal($"--launch-product={productId} --launch-patchline=live", startInfo.Arguments);
     }
 
+    [Theory]
+    [InlineData("""{"preferred_username":"SavedLogin","acct":{"game_name":"PublicName"}}""", "savedlogin", true)]
+    [InlineData("""{"preferred_username":"OtherLogin","acct":{"game_name":"SavedLogin"}}""", "SavedLogin", false)]
+    [InlineData("""{"acct":{"game_name":"SavedLogin"}}""", "SavedLogin", false)]
+    [InlineData("""{"preferred_username":42}""", "SavedLogin", false)]
+    [InlineData("""{"preferred_username":" "}""", "SavedLogin", false)]
+    [InlineData("invalid JSON", "SavedLogin", false)]
+    public void IsSignedInAs_RequiresMatchingRiotLogin(string userInfo, string savedLogin, bool expected)
+    {
+        var signedInUsername = RiotClientAutomationService.ReadSignedInUsername(userInfo);
+
+        Assert.Equal(expected, RiotClientAutomationService.IsSignedInAs(signedInUsername, savedLogin));
+    }
+
     [Fact]
     public void SelectCredentialCandidateIndices_FrenchLabels_SelectsUsernameAndPassword()
     {

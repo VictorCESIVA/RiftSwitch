@@ -46,9 +46,6 @@ public sealed class TrayIconService : ITrayIconService
     private static readonly Brush LiveDotBrush = FrozenBrushPalette.Freeze("#67C89F");
     private static readonly Brush LiveRowBgBrush = FrozenBrushPalette.Freeze("#1D322B");
     private static readonly Brush LiveRowBorderBrush = FrozenBrushPalette.Freeze("#395C50");
-    private static readonly Brush ActiveRowBgBrush = FrozenBrushPalette.Freeze("#243650");
-    private static readonly Brush ActiveRowBorderBrush = FrozenBrushPalette.Freeze("#496994");
-    private static readonly Brush SecondaryDotBrush = FrozenBrushPalette.Freeze("#B3BDCB");
 
     private readonly LocalizationService _localization;
     private readonly HwndSource _messageSink;
@@ -205,10 +202,6 @@ public sealed class TrayIconService : ITrayIconService
         _contextMenu.Items.Add(headerItem);
         _contextMenu.Items.Add(new Separator { Style = sepStyle });
 
-        AccountItemViewModel? highlighted = null;
-        var activeLabel = ResolveLocalized("BadgeActive", "ACTIVE");
-        var liveLabel = ResolveLocalized("BadgeLive", "LIVE");
-
         if (accounts.Count == 0)
         {
             _contextMenu.Items.Add(new MenuItem
@@ -222,25 +215,7 @@ public sealed class TrayIconService : ITrayIconService
         {
             foreach (var acc in accounts)
             {
-                var isLive = acc.IsLiveConnected;
-                var isActive = acc.IsActive;
-                var isLastUsed = !isLive && !isActive && acc.IsLastUsed;
-
-                if (isLive)
-                {
-                    highlighted = acc;
-                }
-                else if (highlighted is null && isActive)
-                {
-                    highlighted = acc;
-                }
-
-                var statusSuffix = isLive
-                    ? $"  [{liveLabel}]"
-                    : isActive
-                        ? $"  [{activeLabel}]"
-                        : string.Empty;
-
+                var statusSuffix = acc.Status == AccountStatus.None ? string.Empty : $"  [{acc.StatusLabel}]";
                 var rankSuffix = acc.HasPrimaryRank ? $" · {acc.PrimaryRankText}" : string.Empty;
                 var label = $"{acc.Alias} [{acc.GameBadgeText}]{rankSuffix}{statusSuffix}";
                 var id = acc.Id;
@@ -248,21 +223,15 @@ public sealed class TrayIconService : ITrayIconService
                 var menuItem = new MenuItem
                 {
                     Header = label,
-                    Icon = BuildStatusDotIcon(isLive, isActive, isLastUsed),
+                    Icon = acc.IsLiveConnected ? new Ellipse { Width = 8, Height = 8, Fill = LiveDotBrush } : null,
                     Style = itemStyle
                 };
 
-                if (isLive)
+                if (acc.IsLiveConnected)
                 {
                     menuItem.Background = LiveRowBgBrush;
                     menuItem.BorderBrush = LiveRowBorderBrush;
                     menuItem.Foreground = LiveDotBrush;
-                }
-                else if (isActive)
-                {
-                    menuItem.Background = ActiveRowBgBrush;
-                    menuItem.BorderBrush = ActiveRowBorderBrush;
-                    menuItem.Foreground = AccentBrush;
                 }
 
                 menuItem.Click += (_, _) => SwitchAccountRequested?.Invoke(this, id);
@@ -270,7 +239,7 @@ public sealed class TrayIconService : ITrayIconService
             }
         }
 
-        UpdateNotifyIconTooltip(highlighted, liveLabel, activeLabel);
+        UpdateNotifyIconTooltip(accounts.FirstOrDefault(a => a.IsLiveConnected) ?? accounts.FirstOrDefault(a => a.IsLastUsed));
 
         _contextMenu.Items.Add(new Separator { Style = sepStyle });
 
@@ -304,53 +273,11 @@ public sealed class TrayIconService : ITrayIconService
         _contextMenu.Items.Add(quitItem);
     }
 
-    private static FrameworkElement? BuildStatusDotIcon(bool isLive, bool isActive, bool isLastUsed)
+    private void UpdateNotifyIconTooltip(AccountItemViewModel? account)
     {
-        if (isLive)
-        {
-            return new Ellipse { Width = 7.5, Height = 7.5, Fill = LiveDotBrush };
-        }
-
-        if (isActive)
-        {
-            return new Ellipse { Width = 7.5, Height = 7.5, Fill = AccentBrush };
-        }
-
-        if (isLastUsed)
-        {
-            return new Ellipse
-            {
-                Width = 7,
-                Height = 7,
-                Stroke = SecondaryDotBrush,
-                StrokeThickness = 1.4
-            };
-        }
-
-        return null;
-    }
-
-    private string ResolveLocalized(string key, string fallback)
-    {
-        var value = _localization.GetString(key);
-        return string.IsNullOrWhiteSpace(value) || string.Equals(value, key, StringComparison.Ordinal)
-            ? fallback
-            : value;
-    }
-
-    private void UpdateNotifyIconTooltip(AccountItemViewModel? activeAccount, string liveLabel, string activeLabel)
-    {
-        string tooltip;
-        if (activeAccount is null)
-        {
-            tooltip = "RiftSwitch";
-        }
-        else
-        {
-            var badge = activeAccount.IsLiveConnected ? liveLabel : activeLabel;
-            var gameLabel = activeAccount.IsLeague ? activeAccount.RegionCode : activeAccount.GameDisplayName;
-            tooltip = $"RiftSwitch — {activeAccount.Alias} [{gameLabel}] ({badge})";
-        }
+        var tooltip = account is null
+            ? "RiftSwitch"
+            : $"RiftSwitch — {account.Alias} [{account.GameBadgeText}] ({account.StatusLabel})";
 
         // NOTIFYICONDATAW supports up to 127 characters (+ null terminator).
         tooltip = Truncate(tooltip, 127);

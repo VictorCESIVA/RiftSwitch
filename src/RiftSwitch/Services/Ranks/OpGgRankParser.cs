@@ -22,12 +22,12 @@ public static partial class OpGgRankParser
     {
         if (string.IsNullOrWhiteSpace(html))
         {
-            return new RankFetchResult(false, null, "Empty response from OP.GG.");
+            return new RankFetchResult("Empty response from OP.GG.");
         }
 
         if (IsBotChallenge(html))
         {
-            return new RankFetchResult(false, null, "OP.GG returned a bot/rate-limit challenge.");
+            return new RankFetchResult("OP.GG returned a bot/rate-limit challenge.");
         }
 
         var snapshot = new RankSnapshot
@@ -56,56 +56,41 @@ public static partial class OpGgRankParser
         snapshot.SoloQueue ??= TryParseMetaDescriptionSoloRank(html);
         snapshot.SoloQueue ??= TryParseJsonLdSoloRank(jsonLdDescription);
 
-        if (snapshot.SoloQueue is null &&
-            snapshot.FlexQueue is null &&
-            snapshot.ProfileIconId is null &&
-            snapshot.SummonerLevel is null)
+        if (snapshot.SoloQueue is null && snapshot.FlexQueue is null)
         {
-            return new RankFetchResult(false, null, "Summoner profile data was not found on OP.GG.");
+            return new RankFetchResult("No League ranks found on OP.GG.", "StatusRankSyncFailed");
         }
 
-        snapshot.SoloQueue ??= new QueueRank { Tier = "UNRANKED" };
-        snapshot.FlexQueue ??= new QueueRank { Tier = "UNRANKED" };
-
-        return new RankFetchResult(true, snapshot);
+        return new RankFetchResult(snapshot);
     }
 
     public static RankFetchResult ParseValorant(string html)
     {
         if (string.IsNullOrWhiteSpace(html))
         {
-            return new RankFetchResult(false, null, "Empty response from OP.GG.", "StatusValorantRankInvalidResponse");
+            return new RankFetchResult("Empty response from OP.GG.", "StatusValorantRankInvalidResponse");
         }
 
         if (IsBotChallenge(html))
         {
-            return new RankFetchResult(false, null, "OP.GG returned a bot/rate-limit challenge.");
+            return new RankFetchResult("OP.GG returned a bot/rate-limit challenge.");
         }
 
         if (!TryExtractValorantProfileJson(html, out var profileJson))
         {
             if (IsPrivateValorantProfile(html))
             {
-                return new RankFetchResult(
-                    false,
-                    null,
-                    "This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.",
+                return new RankFetchResult("This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.",
                     "StatusValorantRankPrivate");
             }
 
             if (IsValorantNotFound(html))
             {
-                return new RankFetchResult(
-                    false,
-                    null,
-                    "OP.GG could not find this VALORANT account. Check the Riot ID.",
+                return new RankFetchResult("OP.GG could not find this VALORANT account. Check the Riot ID.",
                     "StatusValorantRankNotFound");
             }
 
-            return new RankFetchResult(
-                false,
-                null,
-                "VALORANT profile data was not found on OP.GG.",
+            return new RankFetchResult("VALORANT profile data was not found on OP.GG.",
                 "StatusValorantRankInvalidResponse");
         }
 
@@ -115,17 +100,14 @@ public static partial class OpGgRankParser
             var root = doc.RootElement;
             if (root.ValueKind != JsonValueKind.Object)
             {
-                return new RankFetchResult(false, null, "VALORANT profile data was not found on OP.GG.", "StatusValorantRankInvalidResponse");
+                return new RankFetchResult("VALORANT profile data was not found on OP.GG.", "StatusValorantRankInvalidResponse");
             }
 
             if (root.TryGetProperty("policy", out var policyProp) &&
                 policyProp.ValueKind == JsonValueKind.String &&
                 !string.Equals(policyProp.GetString(), "PUBLIC", StringComparison.OrdinalIgnoreCase))
             {
-                return new RankFetchResult(
-                    false,
-                    null,
-                    "This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.",
+                return new RankFetchResult("This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.",
                     "StatusValorantRankPrivate");
             }
 
@@ -137,10 +119,7 @@ public static partial class OpGgRankParser
                     !tierProp.TryGetInt32(out var rawTier) ||
                     !TryResolveValorantTier(rawTier, out tierId, out tierName))
                 {
-                    return new RankFetchResult(
-                        false,
-                        null,
-                        "OP.GG returned invalid VALORANT rank data.",
+                    return new RankFetchResult("OP.GG returned invalid VALORANT rank data.",
                         "StatusValorantRankInvalidResponse");
                 }
             }
@@ -151,10 +130,7 @@ public static partial class OpGgRankParser
             }
             else
             {
-                return new RankFetchResult(
-                    false,
-                    null,
-                    "OP.GG returned invalid VALORANT rank data.",
+                return new RankFetchResult("OP.GG returned invalid VALORANT rank data.",
                     "StatusValorantRankInvalidResponse");
             }
 
@@ -183,14 +159,11 @@ public static partial class OpGgRankParser
                 }
             }
 
-            return new RankFetchResult(true, snapshot);
+            return new RankFetchResult(snapshot);
         }
         catch (JsonException)
         {
-            return new RankFetchResult(
-                false,
-                null,
-                "OP.GG returned invalid VALORANT rank data.",
+            return new RankFetchResult("OP.GG returned invalid VALORANT rank data.",
                 "StatusValorantRankInvalidResponse");
         }
     }

@@ -39,30 +39,10 @@ public sealed class OpGgRankProvider : IDisposable
     {
         if (!LoLRegionMetadata.TrySplitRiotId(riotId, out _, out _))
         {
-            return new RankFetchResult(false, null, "Invalid Riot ID format (expected Name#TAG).");
+            return new RankFetchResult("Invalid Riot ID format (expected Name#TAG).");
         }
 
-        var url = LoLRegionMetadata.GetOpGgUrl(region, riotId);
-
-        try
-        {
-            using var response = await SendThrottledGetAsync(url, cancellationToken);
-            if (!response.IsSuccessStatusCode)
-            {
-                return new RankFetchResult(false, null, $"OP.GG HTTP {(int)response.StatusCode}");
-            }
-
-            var html = await response.Content.ReadAsStringAsync(cancellationToken);
-            return OpGgRankParser.Parse(html);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            return new RankFetchResult(false, null, ex.Message);
-        }
+        return await FetchAsync(LoLRegionMetadata.GetOpGgUrl(region, riotId), RiotGame.LeagueOfLegends, cancellationToken);
     }
 
     public async Task<RankFetchResult> FetchValorantRankAsync(
@@ -72,15 +52,15 @@ public sealed class OpGgRankProvider : IDisposable
         if (!LoLRegionMetadata.TrySplitRiotId(riotId, out var name, out var tag) ||
             name is "." or ".." || tag is "." or "..")
         {
-            return new RankFetchResult(
-                false,
-                null,
-                "Invalid Riot ID format (expected Name#TAG).",
+            return new RankFetchResult("Invalid Riot ID format (expected Name#TAG).",
                 "StatusValorantRankInvalidRiotId");
         }
 
-        var url = ValorantOpGg.GetProfileUrl(riotId);
+        return await FetchAsync(ValorantOpGg.GetProfileUrl(riotId), RiotGame.Valorant, cancellationToken);
+    }
 
+    private async Task<RankFetchResult> FetchAsync(string url, RiotGame game, CancellationToken cancellationToken)
+    {
         try
         {
             using var response = await SendThrottledGetAsync(url, cancellationToken);
@@ -88,42 +68,24 @@ public sealed class OpGgRankProvider : IDisposable
             {
                 return response.StatusCode switch
                 {
-                    HttpStatusCode.NotFound => new RankFetchResult(
-                        false,
-                        null,
-                        "OP.GG could not find this VALORANT account. Check the Riot ID.",
+                    HttpStatusCode.NotFound when game == RiotGame.Valorant => new RankFetchResult("OP.GG could not find this VALORANT account. Check the Riot ID.",
                         "StatusValorantRankNotFound"),
-                    HttpStatusCode.TooManyRequests => new RankFetchResult(
-                        false,
-                        null,
-                        "OP.GG rate limit reached. Try again later.",
+                    HttpStatusCode.TooManyRequests when game == RiotGame.Valorant => new RankFetchResult("OP.GG rate limit reached. Try again later.",
                         "StatusValorantRankRateLimited"),
-                    _ => new RankFetchResult(false, null, $"OP.GG HTTP {(int)response.StatusCode}")
+                    _ => new RankFetchResult($"OP.GG HTTP {(int)response.StatusCode}")
                 };
             }
 
             var html = await response.Content.ReadAsStringAsync(cancellationToken);
-            return OpGgRankParser.ParseValorant(html);
+            return game == RiotGame.Valorant ? OpGgRankParser.ParseValorant(html) : OpGgRankParser.Parse(html);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (OperationCanceledException)
+        catch (Exception ex) when (ex is OperationCanceledException or HttpRequestException)
         {
-            return new RankFetchResult(
-                false,
-                null,
-                "OP.GG is temporarily unavailable. Try again later.",
-                "StatusValorantRankUnavailable");
-        }
-        catch (HttpRequestException)
-        {
-            return new RankFetchResult(
-                false,
-                null,
-                "OP.GG is temporarily unavailable. Try again later.",
-                "StatusValorantRankUnavailable");
+            return new RankFetchResult("OP.GG unavailable.", "StatusOpGgUnavailable");
         }
     }
 

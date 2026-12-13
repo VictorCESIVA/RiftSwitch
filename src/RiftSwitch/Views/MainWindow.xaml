@@ -16,39 +16,11 @@
 
     <Window.Resources>
         <conv:TierToBrushConverter x:Key="TierBrush" />
-        <conv:TierToBackgroundBrushConverter x:Key="TierBgBrush" />
-        <conv:WinRateToBrushConverter x:Key="WinRateBrush" />
         <conv:RankSourceToLabelConverter x:Key="RankSourceLabel" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
         <conv:InverseBoolConverter x:Key="InvBool" />
         <conv:PathToImageSourceConverter x:Key="PathToImg" />
-
-        <!-- Compact Visual Winrate Bar -->
-        <Style x:Key="WinRateProgressBarStyle" TargetType="ProgressBar">
-            <Setter Property="Minimum" Value="0" />
-            <Setter Property="Maximum" Value="100" />
-            <Setter Property="Width" Value="36" />
-            <Setter Property="Height" Value="5" />
-            <Setter Property="Background" Value="{StaticResource BorderSubtleBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="SnapsToDevicePixels" Value="True" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid x:Name="TemplateRoot">
-                            <Border x:Name="PART_Track"
-                                    Background="{TemplateBinding Background}"
-                                    CornerRadius="2.5" />
-                            <Border x:Name="PART_Indicator"
-                                    HorizontalAlignment="Left"
-                                    Background="{TemplateBinding Foreground}"
-                                    CornerRadius="2.5" />
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
 
         <!-- Compact Card Ghost Icon Button -->
         <Style x:Key="CardIconButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostIconButtonStyle}">
@@ -111,17 +83,12 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Margin="0,0,12,0" VerticalAlignment="Center">
-                    <TextBlock Text="{DynamicResource AppTitle}" FontSize="24" FontWeight="SemiBold" />
-                    <TextBlock Text="{DynamicResource AppSubtitle}"
-                               Margin="0,2,0,0"
-                               FontSize="12"
-                               Foreground="{StaticResource TextSecondaryBrush}" />
-                </StackPanel>
+                <TextBlock Text="{DynamicResource AppTitle}" FontSize="22" FontWeight="SemiBold" VerticalAlignment="Center" />
 
                 <!-- Header Actions -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <Button Command="{Binding RefreshAllCommand}"
+                            AutomationProperties.Name="{DynamicResource BtnRefreshAll}"
                             IsEnabled="{Binding IsRefreshingAll, Converter={StaticResource InvBool}}"
                             Visibility="{Binding HasRankRefreshAccounts, Converter={StaticResource BoolToVis}}"
                             Style="{StaticResource SecondaryButtonStyle}"
@@ -141,6 +108,7 @@
                     </Button>
 
                     <Button Click="Settings_Click"
+                            AutomationProperties.Name="{DynamicResource BtnSettings}"
                             Style="{StaticResource SecondaryButtonStyle}"
                             ToolTip="{DynamicResource TooltipSettingsShortcut}"
                             Padding="11,6.5"
@@ -158,6 +126,8 @@
                     </Button>
 
                     <Button Click="AddAccount_Click"
+                            AutomationProperties.Name="{DynamicResource BtnAddAccount}"
+                            Visibility="{Binding HasAnyAccounts, Converter={StaticResource BoolToVis}}"
                             Style="{StaticResource PrimaryButtonStyle}"
                             ToolTip="{DynamicResource TooltipAddAccountShortcut}"
                             Padding="12,6.5">
@@ -177,7 +147,7 @@
         </Border>
 
         <!-- Search and sort -->
-        <Grid Grid.Row="1" Margin="20,14,20,0">
+        <Grid Grid.Row="1" Margin="20,14,20,0" Visibility="{Binding HasAnyAccounts, Converter={StaticResource BoolToVis}}">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -186,6 +156,7 @@
             <!-- Search Box with IconSearch prefix and Clear button -->
             <Grid Grid.Column="0">
                 <TextBox x:Name="SearchBox"
+                         AutomationProperties.Name="{DynamicResource SearchPlaceholder}"
                          Text="{Binding SearchQuery, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource DarkTextBoxStyle}"
                          Padding="30,7,30,7"
@@ -245,6 +216,7 @@
                            VerticalAlignment="Center"
                            Margin="0,0,8,0" />
                 <ComboBox x:Name="SortComboBox"
+                          AutomationProperties.Name="{DynamicResource LabelSortBy}"
                           ItemsSource="{Binding SortOptions}"
                           SelectedItem="{Binding SelectedSortOption}"
                           DisplayMemberPath="DisplayName"
@@ -431,7 +403,7 @@
             </Border>
         </StackPanel>
 
-        <DockPanel Grid.Row="3" Margin="20,14,20,8" LastChildFill="False">
+        <DockPanel Grid.Row="3" Margin="20,12,20,8" LastChildFill="False" Visibility="{Binding HasAnyAccounts, Converter={StaticResource BoolToVis}}">
             <TextBlock Text="{Binding AccountCountText}"
                        FontSize="12"
                        FontWeight="SemiBold"
@@ -481,6 +453,7 @@
                                LineHeight="18"
                                Margin="0,0,0,18" />
                     <Button Click="AddAccount_Click"
+                            AutomationProperties.Name="{DynamicResource BtnAddAccount}"
                             HorizontalAlignment="Center"
                             Style="{StaticResource PrimaryButtonStyle}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -518,6 +491,7 @@
                                Foreground="{StaticResource TextSecondaryBrush}"
                                Margin="0,0,0,16" />
                     <Button Command="{Binding ClearSearchCommand}"
+                            AutomationProperties.Name="{DynamicResource BtnClearSearch}"
                             HorizontalAlignment="Center"
                             Style="{StaticResource SecondaryButtonStyle}">
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -553,7 +527,7 @@
                         <DataTemplate DataType="{x:Type vm:AccountItemViewModel}">
                             <Border BorderThickness="0,0,0,1"
                                     BorderBrush="{StaticResource BorderSubtleBrush}"
-                                    Padding="12,9">
+                                    Padding="12,6">
                                 <Border.Style>
                                     <Style TargetType="Border">
                                         <Setter Property="Background" Value="Transparent" />
@@ -641,61 +615,27 @@
                                                            Foreground="{StaticResource TextSecondaryBrush}" />
                                             </Border>
 
-                                            <Border Background="#122B1E"
-                                                    BorderBrush="#2EA043"
-                                                    BorderThickness="1"
-                                                    CornerRadius="4"
-                                                    Padding="5.5,1"
-                                                    Margin="0,0,5,0"
-                                                    VerticalAlignment="Center"
-                                                    ToolTip="{DynamicResource TooltipLiveAccount}"
-                                                    Visibility="{Binding IsLiveConnected, Converter={StaticResource BoolToVis}}">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Ellipse Width="5.5"
-                                                             Height="5.5"
-                                                             Fill="#3FB950"
-                                                             Margin="0,0,4,0"
-                                                             VerticalAlignment="Center" />
-                                                    <TextBlock Text="{DynamicResource BadgeLive}"
-                                                               FontSize="9.5"
-                                                               FontWeight="Bold"
-                                                               Foreground="#56D364" />
-                                                </StackPanel>
-                                            </Border>
-
-                                            <Border Background="{StaticResource AccentSoftBrush}"
-                                                    BorderBrush="{StaticResource AccentBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="4"
-                                                    Padding="5.5,1"
-                                                    Margin="0,0,5,0"
-                                                    VerticalAlignment="Center"
-                                                    Visibility="{Binding ShowActiveBadge, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{DynamicResource BadgeActive}"
-                                                           FontSize="9.5"
-                                                           FontWeight="Bold"
-                                                           Foreground="{StaticResource AccentBrush}" />
-                                            </Border>
-
-                                            <Border Background="{StaticResource BgHeaderBrush}"
-                                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="4"
-                                                    Padding="5.5,1"
-                                                    VerticalAlignment="Center"
-                                                    Visibility="{Binding IsLastUsed, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{DynamicResource BadgeLastUsed}"
-                                                           FontSize="9.5"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource TextSecondaryBrush}" />
-                                            </Border>
+                                            <TextBlock Text="{Binding StatusLabel}" VerticalAlignment="Center"
+                                                       FontWeight="SemiBold" FontSize="10.5">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
+                                                                <Setter Property="Foreground" Value="#75CE96" />
+                                                                <Setter Property="ToolTip" Value="{DynamicResource TooltipLiveAccount}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </WrapPanel>
 
-                                        <!-- Row 2: Riot ID + Copy + OP.GG -->
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,3" VerticalAlignment="Center">
+                                        <DockPanel Margin="0,2,0,2" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding RiotIdDisplay}"
                                                        FontSize="12"
-                                                       MaxWidth="260"
+                                                       MaxWidth="230"
+                                                       ToolTip="{Binding RiotIdDisplay}"
                                                        TextTrimming="CharacterEllipsis"
                                                        Foreground="{StaticResource TextSecondaryBrush}"
                                                        VerticalAlignment="Center" />
@@ -721,6 +661,7 @@
                                             </Button>
 
                                             <Button Command="{Binding DataContext.OpenOpGgCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                    AutomationProperties.Name="{DynamicResource BtnOpenOpGg}"
                                                     CommandParameter="{Binding}"
                                                     Visibility="{Binding HasOpGgProfile, Converter={StaticResource BoolToVis}}"
                                                     Margin="5,0,0,0"
@@ -742,172 +683,44 @@
                                                           Fill="{StaticResource TextSecondaryBrush}" />
                                                 </StackPanel>
                                             </Button>
-                                        </StackPanel>
-
-                                        <!-- Row 3: Tier-Tinted SoloQ + WinRate Bar + Flex + Updated + Rank Source -->
-                                        <WrapPanel Orientation="Horizontal"
-                                                   VerticalAlignment="Center"
-                                                   Visibility="{Binding IsLeague, Converter={StaticResource BoolToVis}}">
-                                            <Border Background="{Binding SoloTier, Converter={StaticResource TierBgBrush}}"
-                                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="6,2"
-                                                    Margin="0,0,5,1">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Ellipse Width="6.5"
-                                                             Height="6.5"
-                                                             Margin="0,0,4,0"
-                                                             VerticalAlignment="Center"
-                                                             Fill="{Binding SoloTier, Converter={StaticResource TierBrush}}" />
-                                                    <TextBlock Text="{Binding SoloRankText}"
-                                                               FontSize="11.5"
-                                                               FontWeight="SemiBold"
-                                                               Typography.NumeralAlignment="Tabular"
-                                                               VerticalAlignment="Center"
-                                                               Foreground="{Binding SoloTier, Converter={StaticResource TierBrush}}" />
-
-                                                    <StackPanel Orientation="Horizontal"
-                                                                VerticalAlignment="Center"
-                                                                Visibility="{Binding HasWinRate, Converter={StaticResource BoolToVis}}">
-                                                        <TextBlock Text="{Binding SoloWinLossOnlyText}"
-                                                                   FontSize="10.5"
-                                                                   Typography.NumeralAlignment="Tabular"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                                                   Margin="6,0,0,0"
-                                                                   VerticalAlignment="Center" />
-                                                        <ProgressBar Style="{StaticResource WinRateProgressBarStyle}"
-                                                                     Value="{Binding WinRatePercent, Mode=OneWay}"
-                                                                     Foreground="{Binding WinRatePercent, Converter={StaticResource WinRateBrush}}"
-                                                                     Margin="5,0,3,0"
-                                                                     VerticalAlignment="Center" />
-                                                        <TextBlock Text="{Binding SoloWinRateText}"
-                                                                   FontSize="10.5"
-                                                                   FontWeight="Bold"
-                                                                   Typography.NumeralAlignment="Tabular"
-                                                                   VerticalAlignment="Center"
-                                                                   Foreground="{Binding WinRatePercent, Converter={StaticResource WinRateBrush}}" />
-                                                    </StackPanel>
-                                                </StackPanel>
-                                            </Border>
-
-                                            <Border Background="{Binding FlexTier, Converter={StaticResource TierBgBrush}}"
-                                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="5"
-                                                    Padding="6,2"
-                                                    Margin="0,0,5,1"
-                                                    Visibility="{Binding HasFlexRank, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{Binding FlexRankText}"
-                                                           FontSize="10.5"
-                                                           FontWeight="SemiBold"
-                                                           Typography.NumeralAlignment="Tabular"
-                                                           VerticalAlignment="Center"
-                                                           Foreground="{Binding FlexTier, Converter={StaticResource TierBrush}}" />
-                                            </Border>
-
-                                            <TextBlock Text="{Binding LastUpdatedText}"
-                                                       FontSize="10"
+                                            <TextBlock Text="{Binding Note}" ToolTip="{Binding Note}"
+                                                       Margin="12,0,0,0" FontSize="11" VerticalAlignment="Center"
                                                        Foreground="{StaticResource TextMutedBrush}"
-                                                       VerticalAlignment="Center"
-                                                       Margin="0,0,5,1" />
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </DockPanel>
 
-                                            <Border Background="{StaticResource BgHeaderBrush}"
-                                                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                    BorderThickness="1"
-                                                    CornerRadius="4"
-                                                    Padding="4.5,1"
-                                                    Margin="0,0,0,1"
-                                                    VerticalAlignment="Center"
-                                                    Visibility="{Binding HasRankSource, Converter={StaticResource BoolToVis}}">
-                                                <TextBlock Text="{Binding RankSource, Converter={StaticResource RankSourceLabel}}"
-                                                           FontSize="9.5"
-                                                           FontWeight="SemiBold"
-                                                           Foreground="{StaticResource TextSecondaryBrush}" />
-                                            </Border>
-                                        </WrapPanel>
-
-                                        <WrapPanel Orientation="Horizontal"
-                                                   Margin="0,1,0,0"
-                                                   Visibility="{Binding HasValorantRank, Converter={StaticResource BoolToVis}}">
-                                            <TextBlock Text="{DynamicResource LabelCompetitive}"
-                                                       FontSize="11"
-                                                       Margin="0,0,6,0"
-                                                       Foreground="{StaticResource TextSecondaryBrush}" />
-                                            <TextBlock Text="{Binding ValorantRankText}"
-                                                       FontSize="11.5"
-                                                       FontWeight="SemiBold"
-                                                       Typography.NumeralAlignment="Tabular"
-                                                       Margin="0,0,9,0" />
-                                            <TextBlock Text="{Binding LastUpdatedText}"
-                                                       FontSize="11"
-                                                       Margin="0,0,9,0"
+                                        <WrapPanel Margin="0,2,0,0" Visibility="{Binding HasRankData, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock Text="{Binding PrimaryRankText}" FontSize="12" FontWeight="SemiBold"
+                                                       Foreground="{Binding SoloTier, Converter={StaticResource TierBrush}}"
+                                                       Margin="0,0,10,0" />
+                                            <TextBlock Text="{Binding SoloWinRateText}" ToolTip="{Binding SoloWinLossOnlyText}"
+                                                       Visibility="{Binding HasWinRate, Converter={StaticResource BoolToVis}}"
+                                                       Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,10,0" />
+                                            <TextBlock Text="{Binding FlexRankText}"
+                                                       Visibility="{Binding HasFlexRank, Converter={StaticResource BoolToVis}}"
+                                                       Foreground="{Binding FlexTier, Converter={StaticResource TierBrush}}" Margin="0,0,10,0" />
+                                            <TextBlock Text="{Binding LastUpdatedText}" FontSize="11" VerticalAlignment="Center"
+                                                       ToolTip="{Binding RankSource, Converter={StaticResource RankSourceLabel}}"
                                                        Foreground="{StaticResource TextMutedBrush}" />
-                                            <TextBlock Text="{Binding RankSource, Converter={StaticResource RankSourceLabel}}"
-                                                       FontSize="11"
-                                                       Foreground="{StaticResource TextMutedBrush}"
-                                                       Visibility="{Binding HasRankSource, Converter={StaticResource BoolToVis}}" />
                                         </WrapPanel>
-
-                                        <!-- Note -->
-                                        <TextBlock Text="{Binding Note}"
-                                                   Margin="0,2,0,0"
-                                                   FontSize="11"
-                                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                                   TextTrimming="CharacterEllipsis"
-                                                   Visibility="{Binding HasNote, Converter={StaticResource BoolToVis}}" />
                                     </StackPanel>
 
                                     <!-- Right Actions -->
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="12,0,0,0">
                                         <Button Command="{Binding DataContext.ConnectCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                AutomationProperties.Name="{DynamicResource BtnConnect}"
                                                 CommandParameter="{Binding}"
                                                 IsEnabled="{Binding DataContext.IsSwitching, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource InvBool}}"
                                                 HorizontalAlignment="Stretch"
-                                                MinWidth="112"
+                                                Width="136"
+                                                Style="{StaticResource SecondaryButtonStyle}"
                                                 Padding="12,5.5"
                                                 Margin="0,0,0,4">
-                                            <Button.Style>
-                                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
-                                                    <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
-                                                            <Setter Property="Background" Value="#162822" />
-                                                            <Setter Property="BorderBrush" Value="#2EA043" />
-                                                            <Setter Property="Foreground" Value="#D1FAE5" />
-                                                        </DataTrigger>
-                                                    </Style.Triggers>
-                                                </Style>
-                                            </Button.Style>
-                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                                <Path Width="9.5"
-                                                      Height="9.5"
-                                                      Margin="0,0,6,0"
-                                                      Stretch="Uniform"
-                                                      VerticalAlignment="Center"
-                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-                                                    <Path.Style>
-                                                        <Style TargetType="Path">
-                                                            <Setter Property="Data" Value="{StaticResource IconPlay}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
-                                                                    <Setter Property="Data" Value="{StaticResource IconRefresh}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Path.Style>
-                                                </Path>
-                                                <TextBlock FontSize="12.5" VerticalAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock">
-                                                            <Setter Property="Text" Value="{DynamicResource BtnConnect}" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsLiveConnected}" Value="True">
-                                                                    <Setter Property="Text" Value="{DynamicResource BtnReconnect}" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Path Data="{StaticResource IconPlay}" Width="10" Height="10"
+                                                      Margin="0,0,6,0" Stretch="Uniform" VerticalAlignment="Center"
+                                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                                <TextBlock Text="{DynamicResource BtnConnect}" FontSize="12.5" />
                                             </StackPanel>
                                         </Button>
 
@@ -915,19 +728,11 @@
                                             <Button Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanMoveUp}"
+                                                    Style="{StaticResource CardIconButtonStyle}"
+                                                    Visibility="{Binding DataContext.IsCustomSort, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                                    ToolTip="{DynamicResource BtnMoveUp}"
                                                     AutomationProperties.Name="{DynamicResource BtnMoveUp}"
-                                                    ToolTipService.ShowOnDisabled="True"
                                                     Margin="0,0,2.5,0">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
-                                                        <Setter Property="ToolTip" Value="{DynamicResource BtnMoveUp}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding DataContext.IsCustomSort, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                                                <Setter Property="ToolTip" Value="{DynamicResource TooltipMoveDisabledSort}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
                                                 <Path Data="{StaticResource IconArrowUp}"
                                                       Width="11.5"
                                                       Height="11.5"
@@ -938,19 +743,11 @@
                                             <Button Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=Window}}"
                                                     CommandParameter="{Binding}"
                                                     IsEnabled="{Binding CanMoveDown}"
+                                                    Style="{StaticResource CardIconButtonStyle}"
+                                                    Visibility="{Binding DataContext.IsCustomSort, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}"
+                                                    ToolTip="{DynamicResource BtnMoveDown}"
                                                     AutomationProperties.Name="{DynamicResource BtnMoveDown}"
-                                                    ToolTipService.ShowOnDisabled="True"
                                                     Margin="0,0,2.5,0">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource CardIconButtonStyle}">
-                                                        <Setter Property="ToolTip" Value="{DynamicResource BtnMoveDown}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding DataContext.IsCustomSort, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
-                                                                <Setter Property="ToolTip" Value="{DynamicResource TooltipMoveDisabledSort}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
                                                 <Path Data="{StaticResource IconArrowDown}"
                                                       Width="11.5"
                                                       Height="11.5"

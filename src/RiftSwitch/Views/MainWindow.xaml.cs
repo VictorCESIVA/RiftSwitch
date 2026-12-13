@@ -308,7 +308,7 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     return;
                 case Key.N:
-                    _ = OpenAddAccountAsync();
+                    _ = OpenEditorAsync();
                     e.Handled = true;
                     return;
                 case Key.OemComma:
@@ -333,45 +333,24 @@ public partial class MainWindow : Window
         }
     }
 
-    private async void AddAccount_Click(object sender, RoutedEventArgs e)
-    {
-        await OpenAddAccountAsync();
-    }
-
-    private async Task OpenAddAccountAsync()
-    {
-        if (_isModalOpen)
-        {
-            return;
-        }
-
-        _isModalOpen = true;
-        try
-        {
-            var editorVm = new AccountEditorViewModel(_localization, _protector);
-            var dlg = new AccountEditorWindow(editorVm) { Owner = this };
-            if (dlg.ShowDialog() == true && dlg.ResultRecord is not null)
-            {
-                await _viewModel.SaveAccountAsync(dlg.ResultRecord);
-            }
-        }
-        finally
-        {
-            _isModalOpen = false;
-        }
-    }
+    private async void AddAccount_Click(object sender, RoutedEventArgs e) => await OpenEditorAsync();
 
     private async void EditAccount_Click(object sender, RoutedEventArgs e)
     {
-        if (_isModalOpen || sender is not WpfButton { Tag: AccountItemViewModel item })
+        if (sender is WpfButton { Tag: AccountItemViewModel item })
         {
-            return;
+            await OpenEditorAsync(item.Record);
         }
+    }
+
+    private async Task OpenEditorAsync(AccountRecord? existing = null)
+    {
+        if (_isModalOpen) return;
 
         _isModalOpen = true;
         try
         {
-            var editorVm = new AccountEditorViewModel(_localization, _protector, item.Record);
+            var editorVm = new AccountEditorViewModel(_localization, _protector, existing);
             var dlg = new AccountEditorWindow(editorVm) { Owner = this };
             if (dlg.ShowDialog() == true && dlg.ResultRecord is not null)
             {

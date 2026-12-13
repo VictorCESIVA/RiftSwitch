@@ -75,6 +75,7 @@
                     <TextBlock Text="{DynamicResource FieldAlias}" FontWeight="SemiBold" Margin="0,0,0,5" />
                     <Grid>
                         <TextBox x:Name="AliasBox"
+                                 AutomationProperties.Name="{DynamicResource FieldAlias}"
                                  Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource DarkTextBoxStyle}" />
                         <TextBlock Text="{DynamicResource FieldAliasHint}"
@@ -105,6 +106,7 @@
             <TextBlock Text="{DynamicResource FieldUsername}" FontWeight="SemiBold" Margin="0,0,0,5" />
             <Grid Margin="0,0,0,13">
                 <TextBox x:Name="UsernameBox"
+                         AutomationProperties.Name="{DynamicResource FieldUsername}"
                          Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource DarkTextBoxStyle}" />
                 <TextBlock Text="{DynamicResource FieldUsernameHint}"
@@ -125,10 +127,12 @@
                 </Grid.ColumnDefinitions>
                 <Grid Grid.Column="0">
                     <PasswordBox x:Name="PasswordBoxControl"
+                                 AutomationProperties.Name="{DynamicResource FieldPassword}"
                                  PasswordChanged="PasswordBoxControl_OnPasswordChanged"
                                  Style="{StaticResource DarkPasswordBoxStyle}"
                                  Visibility="{Binding ShowPassword, Converter={StaticResource InvBoolToVis}}" />
                     <TextBox x:Name="PasswordPlainBox"
+                             AutomationProperties.Name="{DynamicResource FieldPassword}"
                              Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource DarkTextBoxStyle}"
                              Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
@@ -200,6 +204,7 @@
                     <TextBlock Text="{DynamicResource FieldRiotId}" FontWeight="SemiBold" Margin="0,0,0,5" />
                     <Grid>
                         <TextBox x:Name="RiotIdBox"
+                                 AutomationProperties.Name="{DynamicResource FieldRiotId}"
                                  Text="{Binding RiotId, UpdateSourceTrigger=PropertyChanged}"
                                  Style="{StaticResource DarkTextBoxStyle}" />
                         <TextBlock Text="{DynamicResource FieldRiotIdHint}"
@@ -216,6 +221,7 @@
                             Visibility="{Binding ShowLeagueRegion, Converter={StaticResource BoolToVis}}">
                     <TextBlock Text="{DynamicResource FieldRegion}" FontWeight="SemiBold" Margin="0,0,0,5" />
                     <ComboBox ItemsSource="{Binding Regions}"
+                              AutomationProperties.Name="{DynamicResource FieldRegion}"
                               SelectedItem="{Binding SelectedRegion}"
                               DisplayMemberPath="Code"
                               Style="{StaticResource DarkComboBoxStyle}" />
@@ -226,6 +232,7 @@
             <TextBlock Text="{DynamicResource FieldNote}" FontWeight="SemiBold" Margin="0,0,0,5" />
             <Grid Margin="0,0,0,16">
                 <TextBox x:Name="NoteBox"
+                         AutomationProperties.Name="{DynamicResource FieldNote}"
                          Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
                          Style="{StaticResource DarkTextBoxStyle}" />
                 <TextBlock Text="{DynamicResource FieldNoteHint}"

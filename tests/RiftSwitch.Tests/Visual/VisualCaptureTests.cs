@@ -12,6 +12,11 @@ using WpfColor = System.Windows.Media.Color;
 
 namespace RiftSwitch.Tests.Visual;
 
+// WPF shares Application.Current and its language dictionaries across the entire test process.
+[CollectionDefinition("WPF", DisableParallelization = true)]
+public sealed class WpfCollection;
+
+[Collection("WPF")]
 [Trait("Category", "Visual")]
 public sealed class VisualCaptureTests
 {
@@ -29,6 +34,17 @@ public sealed class VisualCaptureTests
             sortMode: MainViewModel.SortModeCustom,
             statusKind: StatusBannerKind.None,
             statusMessage: string.Empty);
+    }
+
+    [VisualFact]
+    public void MainWindow_CompactAndWide()
+    {
+        foreach (var (width, height) in new[] { (660, 480), (1280, 800) })
+        {
+            var path = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), $"main-{width}.png");
+            CaptureMainWindowScenario(path, "fr", true, true, true, "", MainViewModel.SortModeRank,
+                StatusBannerKind.None, width: width, height: height);
+        }
     }
 
     [VisualFact]
@@ -139,7 +155,7 @@ public sealed class VisualCaptureTests
         string sortMode,
         StatusBannerKind statusKind,
         string? statusMessage = null,
-        string? statusMessageKey = null)
+        string? statusMessageKey = null, int width = 840, int height = 680)
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchVisual_" + Guid.NewGuid().ToString("N"));
 
@@ -158,7 +174,6 @@ public sealed class VisualCaptureTests
                 var localization = new LocalizationService();
                 WpfVisualHarness.ApplyCleanLanguage(localization, language);
 
-                Guid? activeId = null;
                 if (populateAccounts)
                 {
                     var challengerIcon = WpfVisualHarness.CreateSampleEmblemPng(
@@ -176,14 +191,13 @@ public sealed class VisualCaptureTests
 
                     var now = DateTimeOffset.UtcNow;
                     var accounts = BuildSampleAccounts(protector, challengerIcon, diamondIcon, emeraldIcon, now);
+                    accounts[0].LastUsedUtc = now;
                     await accountStore.SaveAllAsync(accounts);
-                    activeId = accounts[0].Id;
                 }
 
                 await settingsStore.SaveAsync(new AppSettings
                 {
                     Language = language,
-                    ActiveAccountId = activeId,
                     SortMode = sortMode,
                     WindowWidth = 840,
                     WindowHeight = 680
@@ -214,7 +228,7 @@ public sealed class VisualCaptureTests
                 vm.IsLeagueClientLive = isClientLive;
                 if (markFirstAccountLive && vm.FilteredAccounts.Count > 0)
                 {
-                    vm.FilteredAccounts[0].IsLiveConnected = true;
+                    vm.FilteredAccounts[0].Status = AccountStatus.Live;
                 }
 
                 if (!string.IsNullOrEmpty(searchQuery))
@@ -238,10 +252,21 @@ public sealed class VisualCaptureTests
                     settingsStore,
                     tray);
 
-                captured = WpfVisualHarness.CaptureWindow(window, outputPath, width: 840, height: 680);
+                captured = WpfVisualHarness.CaptureWindow(window, outputPath, width, height, inspect: () =>
+                {
+                    Assert.Equal(populateAccounts, window.SearchBox.IsVisible);
+                    Assert.Equal(populateAccounts, window.SortComboBox.IsVisible);
+                    if (!populateAccounts) return;
+                    window.SearchBox.Text = "  valoRant ";
+                    Assert.False(Assert.Single(vm.FilteredAccounts).IsLeague);
+                    window.SearchBox.Text = "no such account";
+                    Assert.True(vm.IsEmptyFiltered);
+                    vm.ClearSearchCommand.Execute(null);
+                    Assert.Equal(vm.AllAccounts.Count, vm.FilteredAccounts.Count);
+                });
             });
 
-            AssertCapturedImageValid(captured, minWidth: 800, minHeight: 620);
+            AssertCapturedImageValid(captured, minWidth: width - 32, minHeight: height - 64);
         }
         finally
         {
@@ -287,12 +312,12 @@ public sealed class VisualCaptureTests
                     WpfColor.FromRgb(46, 204, 113));
 
                 var accounts = BuildSampleAccounts(protector, challengerIcon, diamondIcon, emeraldIcon, DateTimeOffset.UtcNow);
+                accounts.First(account => account.Game == spotlightGame).LastUsedUtc = DateTimeOffset.UtcNow;
                 await accountStore.SaveAllAsync(accounts);
 
                 await settingsStore.SaveAsync(new AppSettings
                 {
                     Language = language,
-                    ActiveAccountId = accounts.First(account => account.Game == spotlightGame).Id,
                     SortMode = MainViewModel.SortModeRank
                 });
 
