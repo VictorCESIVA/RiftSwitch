@@ -25,3 +25,5 @@ cache/
 .agents/
 .stitch/
 .stitch.json
+# Local secrets written by `elevenlabs onboard`
+/.env
