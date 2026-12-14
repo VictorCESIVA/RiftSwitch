@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO;
+using System.Xml.Linq;
 using RiftSwitch.Localization;
 using RiftSwitch.Models;
 using RiftSwitch.Storage;
@@ -41,7 +42,10 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
             TrayBalloonShown = true,
             SortMode = "rank",
             WindowWidth = 960,
-            WindowHeight = 720
+            WindowHeight = 720,
+            StreamerModeEnabled = true,
+            QuickSwitchHotkey = "Ctrl+Shift+R",
+            SyncLeagueMainSettings = true
         };
 
         await _store.SaveAsync(updated);
@@ -57,6 +61,39 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
         Assert.Equal("rank", loaded.SortMode);
         Assert.Equal(960, loaded.WindowWidth);
         Assert.Equal(720, loaded.WindowHeight);
+        Assert.True(loaded.StreamerModeEnabled);
+        Assert.Equal("Ctrl+Shift+R", loaded.QuickSwitchHotkey);
+        Assert.True(loaded.SyncLeagueMainSettings);
+    }
+
+    [Fact]
+    public void LocalizationDictionaries_HaveExactKeyParityBetweenEnglishAndFrench()
+    {
+        var repoRoot = FindRepoRoot();
+        var enDoc = XDocument.Load(Path.Combine(repoRoot, "src", "RiftSwitch", "Localization", "Strings.en.xaml"));
+        var frDoc = XDocument.Load(Path.Combine(repoRoot, "src", "RiftSwitch", "Localization", "Strings.fr.xaml"));
+
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var enKeys = enDoc.Root!.Elements().Select(e => e.Attribute(x + "Key")!.Value).ToHashSet(StringComparer.Ordinal);
+        var frKeys = frDoc.Root!.Elements().Select(e => e.Attribute(x + "Key")!.Value).ToHashSet(StringComparer.Ordinal);
+
+        Assert.Empty(enKeys.Except(frKeys));
+        Assert.Empty(frKeys.Except(enKeys));
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "RiftSwitch.sln")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate RiftSwitch.sln from test base directory.");
     }
 
     [Fact]

@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RiftSwitch.Localization;
+using RiftSwitch.Models;
 
 namespace RiftSwitch.ViewModels;
 
@@ -19,10 +21,20 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     private bool _isSearchOpen;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsFilterAll), nameof(IsFilterLeague), nameof(IsFilterValorant))]
+    private string _gameFilter = MainViewModel.GameFilterAll;
+
+    [ObservableProperty]
     private AccountItemViewModel? _spotlightAccount;
 
     [ObservableProperty]
+    private AccountItemViewModel? _selectedAccount;
+
+    [ObservableProperty]
     private string _toastMessage = string.Empty;
+
+    [ObservableProperty]
+    private bool _isSpotlightMode;
 
     public ObservableCollection<AccountItemViewModel> OtherAccounts { get; } = [];
 
@@ -34,6 +46,11 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     public bool IsEmptyFiltered => HasAnyAccounts && !HasSpotlightAccount && !HasOtherAccounts;
     public bool HasSearchQuery => !string.IsNullOrEmpty(SearchQuery);
     public bool HasToastMessage => !string.IsNullOrWhiteSpace(ToastMessage);
+    public bool IsStreamerModeEnabled => _mainViewModel.IsStreamerModeEnabled;
+
+    public bool IsFilterAll => string.Equals(GameFilter, MainViewModel.GameFilterAll, StringComparison.OrdinalIgnoreCase);
+    public bool IsFilterLeague => string.Equals(GameFilter, MainViewModel.GameFilterLeague, StringComparison.OrdinalIgnoreCase);
+    public bool IsFilterValorant => string.Equals(GameFilter, MainViewModel.GameFilterValorant, StringComparison.OrdinalIgnoreCase);
 
     public string OtherAccountsCountText => OtherAccounts.Count switch
     {
@@ -56,6 +73,7 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         _localization = localization;
 
         _mainViewModel.AccountsChanged += OnMainAccountsChanged;
+        _mainViewModel.PropertyChanged += OnMainPropertyChanged;
         _localization.LanguageChanged += OnLanguageChanged;
 
         RefreshFromMain();
@@ -64,6 +82,11 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     partial void OnSearchQueryChanged(string value)
     {
         OnPropertyChanged(nameof(HasSearchQuery));
+        RefreshFromMain();
+    }
+
+    partial void OnGameFilterChanged(string value)
+    {
         RefreshFromMain();
     }
 
@@ -92,8 +115,16 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
             ?? all.FirstOrDefault();
 
         var query = SearchQuery.Trim();
-        SpotlightAccount = primary?.Matches(query) == true ? primary : null;
-        var others = all.Where(item => item != primary && item.Matches(query)).ToList();
+        var activeFilter = MainViewModel.NormalizeGameFilter(GameFilter);
+
+        SpotlightAccount = primary is not null && primary.Matches(query) && primary.MatchesGameFilter(activeFilter)
+            ? primary
+            : null;
+
+        var others = all
+            .Where(item => item != primary && item.Matches(query) && item.MatchesGameFilter(activeFilter))
+            .OrderByDescending(item => item.IsFavorite)
+            .ToList();
 
         if (OtherAccounts.Count != others.Count || !OtherAccounts.SequenceEqual(others))
         {
@@ -104,6 +135,8 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
             }
         }
 
+        EnsureValidSelection();
+
         OnPropertyChanged(nameof(HasAnyAccounts));
         OnPropertyChanged(nameof(HasRankRefreshAccounts));
         OnPropertyChanged(nameof(HasSpotlightAccount));
@@ -111,6 +144,76 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         OnPropertyChanged(nameof(IsEmptyNoAccounts));
         OnPropertyChanged(nameof(IsEmptyFiltered));
         OnPropertyChanged(nameof(OtherAccountsCountText));
+        OnPropertyChanged(nameof(IsStreamerModeEnabled));
+    }
+
+    public IReadOnlyList<AccountItemViewModel> GetVisibleAccounts()
+    {
+        var list = new List<AccountItemViewModel>(OtherAccounts.Count + 1);
+        if (SpotlightAccount is not null)
+        {
+            list.Add(SpotlightAccount);
+        }
+
+        list.AddRange(OtherAccounts);
+        return list;
+    }
+
+    public void MoveSelection(int delta)
+    {
+        var visible = GetVisibleAccounts();
+        if (visible.Count == 0)
+        {
+            SelectedAccount = null;
+            return;
+        }
+
+        var currentIndex = -1;
+        if (SelectedAccount is not null)
+        {
+            for (var i = 0; i < visible.Count; i++)
+            {
+                if (ReferenceEquals(visible[i], SelectedAccount) || visible[i].Id == SelectedAccount.Id)
+                {
+                    currentIndex = i;
+                    break;
+                }
+            }
+        }
+
+        var nextIndex = currentIndex < 0
+            ? (delta >= 0 ? 0 : visible.Count - 1)
+            : Math.Clamp(currentIndex + delta, 0, visible.Count - 1);
+
+        SelectedAccount = visible[nextIndex];
+    }
+
+    public void EnsureValidSelection()
+    {
+        var visible = GetVisibleAccounts();
+        if (visible.Count == 0)
+        {
+            SelectedAccount = null;
+            return;
+        }
+
+        if (SelectedAccount is not null)
+        {
+            var match = visible.FirstOrDefault(a => ReferenceEquals(a, SelectedAccount) || a.Id == SelectedAccount.Id);
+            if (match is not null)
+            {
+                SelectedAccount = match;
+                return;
+            }
+        }
+
+        SelectedAccount = visible[0];
+    }
+
+    [RelayCommand]
+    private void SetGameFilter(string? filter)
+    {
+        GameFilter = MainViewModel.NormalizeGameFilter(filter);
     }
 
     [RelayCommand]
@@ -137,7 +240,10 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
             return;
         }
 
-        ShowToast(_localization.GetString("StatusRiotIdCopied", account.RiotId));
+        var msg = IsStreamerModeEnabled
+            ? _localization.GetString("StatusRiotIdCopiedMasked")
+            : _localization.GetString("StatusRiotIdCopied", account.RiotId);
+        ShowToast(msg);
     }
 
     public void ShowToast(string message, int autoDismissMs = 2000)
@@ -183,6 +289,14 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
 
     private void OnMainAccountsChanged(object? sender, EventArgs e) => RefreshFromMain();
 
+    private void OnMainPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsStreamerModeEnabled))
+        {
+            OnPropertyChanged(nameof(IsStreamerModeEnabled));
+        }
+    }
+
     private void OnLanguageChanged(object? sender, EventArgs e) => RefreshFromMain();
 
     public void Dispose()
@@ -195,6 +309,7 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
         _disposed = true;
         CancelToastTimer();
         _mainViewModel.AccountsChanged -= OnMainAccountsChanged;
+        _mainViewModel.PropertyChanged -= OnMainPropertyChanged;
         _localization.LanguageChanged -= OnLanguageChanged;
     }
 }

@@ -15,6 +15,9 @@ public sealed class AppSettings
     public string SortMode { get; set; } = "custom";
     public double WindowWidth { get; set; } = 840;
     public double WindowHeight { get; set; } = 680;
+    public bool StreamerModeEnabled { get; set; }
+    public string QuickSwitchHotkey { get; set; } = "Ctrl+Alt+R";
+    public bool SyncLeagueMainSettings { get; set; }
 
     public AppSettings Clone() => new()
     {
@@ -27,6 +30,9 @@ public sealed class AppSettings
         TrayBalloonShown = TrayBalloonShown,
         SortMode = SortMode,
         WindowWidth = WindowWidth,
-        WindowHeight = WindowHeight
+        WindowHeight = WindowHeight,
+        StreamerModeEnabled = StreamerModeEnabled,
+        QuickSwitchHotkey = QuickSwitchHotkey,
+        SyncLeagueMainSettings = SyncLeagueMainSettings
     };
 }

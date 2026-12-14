@@ -2,6 +2,21 @@
 
 Toutes les modifications notables de **RiftSwitch** sont documentées dans ce fichier.
 
+## [v1.5.0] - 2026-12-14
+
+### Rapidité & Quick-Switch Spotlight
+- **Raccourci clavier global (`Ctrl+Alt+R`, configurable)** : ouvre le Quick-Switch centré sur l’écran actif avec focus immédiat sur la recherche, navigation `↑`/`↓`, lancement `Entrée` (ou `Shift+Entrée` pour le 2e jeu) et fermeture `Échap`.
+- **Favoris épinglés, filtres par jeu & tags** : épinglez vos comptes favoris (`★`) en haut de liste quel que soit le tri, filtrez par jeu (*Tous · LoL · VALORANT*) et organisez vos fiches avec des tags libres cliquables.
+- **Glisser-déposer & raccourcis bureau** : réorganisez les comptes par glisser-déposer (ou `Alt+↑`/`Alt+↓` au clavier) et créez des raccourcis bureau `.lnk` (`--launch <id> [--game lol|valorant]`) relayés par IPC local vers l’instance déjà ouverte.
+- **Statut « En ligne » étendu à VALORANT / Riot Client** : détection de la session Riot Client active lorsque League n’est pas ouvert, et bouton **Importer la session active** dans l’éditeur.
+
+### Multi-jeux, Confidentialité & Portabilité
+- **Comptes multi-jeux** : associez League of Legends et VALORANT à un seul identifiant Riot avec jeu par défaut configurable, double bouton de lancement compact et synchronisation indépendante des rangs + delta discret (`LP` / `RR`).
+- **Mode Streamer (`Ctrl+Shift+H`)** : masque en un clic les Riot IDs (`••••#•••`), notes, liens et identifiants dans la fenêtre principale, le Quick-Switch et l’éditeur.
+- **Synchro des réglages LoL par compte Main** : option permettant de garder `PersistedSettings.json` modifiable sur votre compte Main (capture automatique) et verrouillé en lecture seule sur les autres comptes avec sauvegarde `.bak`.
+- **Import par lot (`username:motdepasse`) & détection des doublons** : collage direct ou import `.txt`/`.csv` avec aperçu en direct, gestion des doublons, tag de lot et chiffrement DPAPI immédiat, plus alerte de doublon à l’ajout manuel.
+- **Sauvegarde portable chiffrée (`.riftswitch`) & Diagnostic anonymisé** : export/import AES-256-GCM + PBKDF2 protégé par mot de passe maître (mode Fusionner ou Remplacer), et rapport de diagnostic nettoyé de toute donnée sensible.
+
 ## [v1.4.2] - 2026-12-13
 
 ### Connexion au Riot Client & confiance 2FA

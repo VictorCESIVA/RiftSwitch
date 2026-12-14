@@ -4,9 +4,9 @@
         xmlns:conv="clr-namespace:RiftSwitch.Converters"
         xmlns:vm="clr-namespace:RiftSwitch.ViewModels"
         Title="{DynamicResource AppTitle}"
-        Width="376"
+        Width="424"
         SizeToContent="Height"
-        MaxHeight="580"
+        MaxHeight="600"
         WindowStyle="None"
         AllowsTransparency="True"
         Background="Transparent"
@@ -19,7 +19,9 @@
     <Window.Resources>
         <conv:TierToBrushConverter x:Key="TierBrush" />
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+        <conv:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
         <conv:PathToImageSourceConverter x:Key="PathToImg" />
+        <conv:EqualityToBoolConverter x:Key="EqBool" />
 
         <Style x:Key="PopoverHeaderButtonStyle" TargetType="Button" BasedOn="{StaticResource GhostIconButtonStyle}">
             <Setter Property="Background" Value="{StaticResource BgSurfaceBrush}" />
@@ -31,11 +33,23 @@
             <Setter Property="Padding" Value="0" />
         </Style>
 
+        <Style x:Key="QuickFilterPillStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+            <Setter Property="Padding" Value="7,2.5" />
+            <Setter Property="FontSize" Value="10.5" />
+            <Setter Property="MinHeight" Value="22" />
+        </Style>
+
+        <Style x:Key="QuickFilterPillActiveStyle" TargetType="Button" BasedOn="{StaticResource QuickFilterPillStyle}">
+            <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+            <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+        </Style>
+
         <Style x:Key="QuickRowSwitchButtonStyle" TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
             <Setter Property="Width" Value="30" />
-            <Setter Property="Height" Value="30" />
+            <Setter Property="Height" Value="28" />
             <Setter Property="MinWidth" Value="30" />
-            <Setter Property="MinHeight" Value="30" />
+            <Setter Property="MinHeight" Value="28" />
             <Setter Property="Padding" Value="0" />
         </Style>
     </Window.Resources>
@@ -67,18 +81,70 @@
                     BorderBrush="{StaticResource BorderSubtleBrush}"
                     BorderThickness="0,0,0,1"
                     CornerRadius="7,7,0,0">
-                <Grid Margin="14,10">
+                <Grid Margin="14,9">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{DynamicResource AppTitle}"
-                               FontSize="16"
+                               FontSize="15.5"
                                FontWeight="SemiBold"
                                Foreground="{StaticResource TextPrimaryBrush}"
                                VerticalAlignment="Center" />
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal"
+                                    Margin="0,0,8,0"
+                                    Visibility="{Binding HasAnyAccounts, Converter={StaticResource BoolToVis}}">
+                            <Button Command="{Binding SetGameFilterCommand}"
+                                    CommandParameter="all"
+                                    Content="{DynamicResource FilterAll}"
+                                    Margin="0,0,4,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuickFilterPillStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFilterAll}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                                                <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Command="{Binding SetGameFilterCommand}"
+                                    CommandParameter="lol"
+                                    Content="{DynamicResource FilterLeague}"
+                                    Margin="0,0,4,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuickFilterPillStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFilterLeague}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                                                <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Command="{Binding SetGameFilterCommand}"
+                                    CommandParameter="valorant"
+                                    Content="{DynamicResource FilterValorant}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource QuickFilterPillStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsFilterValorant}" Value="True">
+                                                <Setter Property="Background" Value="{StaticResource AccentSoftBrush}" />
+                                                <Setter Property="BorderBrush" Value="{StaticResource AccentBorderBrush}" />
+                                                <Setter Property="Foreground" Value="{StaticResource AccentHoverBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+
                         <Button Command="{Binding ToggleSearchCommand}"
                                 Visibility="{Binding HasAnyAccounts, Converter={StaticResource BoolToVis}}"
                                 Style="{StaticResource PopoverHeaderButtonStyle}"
@@ -147,7 +213,7 @@
             </Border>
 
             <!-- 3. Popover Body -->
-            <StackPanel Grid.Row="2" Margin="12,11,12,11">
+            <StackPanel Grid.Row="2" Margin="12,11,12,10">
                 <!-- Inline Copy Toast -->
                 <Border Background="{StaticResource BgSurfaceBrush}"
                         BorderBrush="{StaticResource AccentBrush}"
@@ -184,6 +250,15 @@
                                 <DataTrigger Binding="{Binding SpotlightAccount.IsLiveConnected}" Value="True">
                                     <Setter Property="Background" Value="#121E1B" />
                                     <Setter Property="BorderBrush" Value="#2EA043" />
+                                </DataTrigger>
+                                <DataTrigger Value="True">
+                                    <DataTrigger.Binding>
+                                        <MultiBinding Converter="{StaticResource EqBool}">
+                                            <Binding Path="SpotlightAccount" />
+                                            <Binding Path="SelectedAccount" />
+                                        </MultiBinding>
+                                    </DataTrigger.Binding>
+                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -258,6 +333,15 @@
                                                FontWeight="Bold"
                                                Foreground="{StaticResource TextSecondaryBrush}" />
                                 </Border>
+                                <Path DockPanel.Dock="Left"
+                                      Data="{StaticResource IconStarFilled}"
+                                      Width="11"
+                                      Height="11"
+                                      Margin="0,0,5,0"
+                                      Stretch="Uniform"
+                                      VerticalAlignment="Center"
+                                      Fill="#F4C874"
+                                      Visibility="{Binding SpotlightAccount.IsFavorite, Converter={StaticResource BoolToVis}}" />
                                 <TextBlock Text="{Binding SpotlightAccount.Alias}"
                                            FontSize="13.5"
                                            FontWeight="Bold"
@@ -295,8 +379,9 @@
                                 </StackPanel>
                             </Button>
 
-                            <TextBlock Text="{Binding SpotlightAccount.PrimaryRankText}"
+                            <TextBlock Text="{Binding SpotlightAccount.QuickSwitchDetail}"
                                        FontSize="11.5" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"
                                        Foreground="{Binding SpotlightAccount.SoloTier, Converter={StaticResource TierBrush}}"
                                        Visibility="{Binding SpotlightAccount.HasRankData, Converter={StaticResource BoolToVis}}" />
                         </StackPanel>
@@ -311,20 +396,38 @@
                                        Foreground="{StaticResource TextSecondaryBrush}"
                                        Margin="0,0,0,5" />
 
-                            <Button Click="SwitchSpotlight_Click"
-                                    Style="{StaticResource PrimaryButtonStyle}"
-                                    AutomationProperties.Name="{DynamicResource BtnConnect}"
-                                    Width="30"
-                                    Height="28"
-                                    Padding="0"
-                                    HorizontalAlignment="Right"
-                                    ToolTip="{DynamicResource BtnConnect}">
-                                <Path Data="{StaticResource IconPlay}"
-                                      Width="9.5"
-                                      Height="9.5"
-                                      Stretch="Uniform"
-                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            </Button>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                                <Button Click="SwitchSpotlight_Click"
+                                        Style="{StaticResource PrimaryButtonStyle}"
+                                        AutomationProperties.Name="{DynamicResource BtnConnect}"
+                                        MinWidth="30"
+                                        Height="28"
+                                        Padding="8,0"
+                                        ToolTip="{DynamicResource BtnConnect}">
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Path Data="{StaticResource IconPlay}"
+                                              Width="9.5"
+                                              Height="9.5"
+                                              Stretch="Uniform"
+                                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                        <TextBlock Text="{Binding SpotlightAccount.PrimaryQuickLaunchLabel}"
+                                                   Margin="4,0,0,0"
+                                                   FontSize="10.5"
+                                                   FontWeight="Bold"
+                                                   Visibility="{Binding SpotlightAccount.IsMultiGame, Converter={StaticResource BoolToVis}}" />
+                                    </StackPanel>
+                                </Button>
+
+                                <Button Click="SwitchSpotlightSecondary_Click"
+                                        Visibility="{Binding SpotlightAccount.IsMultiGame, Converter={StaticResource BoolToVis}}"
+                                        Content="{Binding SpotlightAccount.SecondaryLaunchLabel}"
+                                        Style="{StaticResource SecondaryButtonStyle}"
+                                        Height="28"
+                                        Padding="7,0"
+                                        FontSize="10.5"
+                                        FontWeight="Bold"
+                                        Margin="4,0,0,0" />
+                            </StackPanel>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -345,65 +448,88 @@
                                    Foreground="{StaticResource TextMutedBrush}" />
                     </DockPanel>
 
-                    <ListBox MaxHeight="242"
+                    <ListBox x:Name="OtherAccountsListBox"
+                             MaxHeight="242"
                              ItemsSource="{Binding OtherAccounts}"
                              Style="{StaticResource VirtualizedCardListBoxStyle}">
                         <ListBox.ItemTemplate>
                             <DataTemplate DataType="{x:Type vm:AccountItemViewModel}">
-                                    <Border BorderThickness="0,0,0,1"
-                                            Padding="8,6">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Background" Value="Transparent" />
-                                                <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
-                                                <Style.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter Property="Background" Value="{StaticResource BgSurfaceHoverBrush}" />
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
+                                <Border BorderThickness="1"
+                                        CornerRadius="4"
+                                        Margin="0,0,0,2"
+                                        Padding="8,6">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="Transparent" />
+                                            <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+                                            <Style.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter Property="Background" Value="{StaticResource BgSurfaceHoverBrush}" />
+                                                </Trigger>
+                                                <DataTrigger Value="True">
+                                                    <DataTrigger.Binding>
+                                                        <MultiBinding Converter="{StaticResource EqBool}">
+                                                            <Binding />
+                                                            <Binding Path="DataContext.SelectedAccount" RelativeSource="{RelativeSource AncestorType=Window}" />
+                                                        </MultiBinding>
+                                                    </DataTrigger.Binding>
+                                                    <Setter Property="Background" Value="{StaticResource BgSurfaceHoverBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
 
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
 
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
-                                                <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
-                                                    <Border DockPanel.Dock="Right"
-                                                            Background="{StaticResource BgHeaderBrush}"
-                                                            BorderBrush="{StaticResource BorderSubtleBrush}"
-                                                            BorderThickness="1"
-                                                            CornerRadius="4"
-                                                            Padding="5,0.5"
-                                                            Margin="6,0,0,0"
-                                                            ToolTip="{Binding GameDisplayName}"
-                                                            VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding GameBadgeText}"
-                                                                   FontSize="9.5"
-                                                                   FontWeight="Bold"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}" />
-                                                    </Border>
-                                                    <TextBlock Text="{Binding Alias}"
-                                                               FontSize="12.5"
-                                                               FontWeight="SemiBold"
-                                                               Foreground="{StaticResource TextPrimaryBrush}"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               ToolTip="{Binding Alias}"
-                                                               VerticalAlignment="Center" />
-                                                </DockPanel>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <DockPanel HorizontalAlignment="Left" VerticalAlignment="Center">
+                                                <Border DockPanel.Dock="Right"
+                                                        Background="{StaticResource BgHeaderBrush}"
+                                                        BorderBrush="{StaticResource BorderSubtleBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="4"
+                                                        Padding="5,0.5"
+                                                        Margin="6,0,0,0"
+                                                        ToolTip="{Binding GameDisplayName}"
+                                                        VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding GameBadgeText}"
+                                                               FontSize="9.5"
+                                                               FontWeight="Bold"
+                                                               Foreground="{StaticResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <Path DockPanel.Dock="Left"
+                                                      Data="{StaticResource IconStarFilled}"
+                                                      Width="10"
+                                                      Height="10"
+                                                      Margin="0,0,4,0"
+                                                      Stretch="Uniform"
+                                                      VerticalAlignment="Center"
+                                                      Fill="#F4C874"
+                                                      Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}" />
+                                                <TextBlock Text="{Binding Alias}"
+                                                           FontSize="12.5"
+                                                           FontWeight="SemiBold"
+                                                           Foreground="{StaticResource TextPrimaryBrush}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding Alias}"
+                                                           VerticalAlignment="Center" />
+                                            </DockPanel>
 
-                                                <TextBlock Margin="0,2.5,0,0" FontSize="11.5"
-                                                           Text="{Binding QuickSwitchDetail}"
-                                                           Foreground="{Binding SoloTier, Converter={StaticResource TierBrush}}"
-                                                           TextTrimming="CharacterEllipsis" />
-                                            </StackPanel>
+                                            <TextBlock Margin="0,2.5,0,0" FontSize="11.5"
+                                                       Text="{Binding QuickSwitchDetail}"
+                                                       Foreground="{Binding SoloTier, Converter={StaticResource TierBrush}}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
 
-                                            <Button Grid.Column="1"
-                                                    Click="SwitchAccount_Click"
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <Button Click="SwitchAccount_Click"
                                                     Tag="{Binding}"
+                                                    Visibility="{Binding IsMultiGame, Converter={StaticResource InvBoolToVis}}"
                                                     Style="{StaticResource QuickRowSwitchButtonStyle}"
                                                     AutomationProperties.Name="{DynamicResource BtnConnect}"
                                                     ToolTip="{DynamicResource BtnConnect}">
@@ -413,11 +539,33 @@
                                                       Stretch="Uniform"
                                                       Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                             </Button>
-                                        </Grid>
-                                    </Border>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+
+                                            <StackPanel Orientation="Horizontal"
+                                                        Visibility="{Binding IsMultiGame, Converter={StaticResource BoolToVis}}">
+                                                <Button Click="SwitchAccount_Click"
+                                                        Tag="{Binding}"
+                                                        Content="{Binding PrimaryQuickLaunchLabel}"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        Height="28"
+                                                        Padding="7,0"
+                                                        FontSize="10.5"
+                                                        FontWeight="Bold" />
+                                                <Button Click="SwitchAccountSecondary_Click"
+                                                        Tag="{Binding}"
+                                                        Content="{Binding SecondaryLaunchLabel}"
+                                                        Style="{StaticResource SecondaryButtonStyle}"
+                                                        Height="28"
+                                                        Padding="7,0"
+                                                        FontSize="10.5"
+                                                        FontWeight="Bold"
+                                                        Margin="4,0,0,0" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
                 </StackPanel>
 
                 <!-- Empty States -->
@@ -469,82 +617,90 @@
                     BorderThickness="0,1,0,0"
                     CornerRadius="0,0,7,7"
                     Padding="12,8">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
+                <StackPanel>
+                    <TextBlock Text="{DynamicResource TrayQuickSwitchKeyboardHint}"
+                               FontSize="10.5"
+                               Foreground="{StaticResource TextMutedBrush}"
+                               HorizontalAlignment="Center"
+                               Margin="0,0,0,6"
+                               Visibility="{Binding IsSpotlightMode, Converter={StaticResource BoolToVis}}" />
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
 
-                    <Button Grid.Column="0"
-                            Click="OpenDashboard_Click"
-                            AutomationProperties.Name="{DynamicResource TrayQuickSwitchOpenDashboard}"
-                            HorizontalAlignment="Left"
-                            Padding="8,5"
-                            Style="{StaticResource GhostIconButtonStyle}"
-                            Foreground="{StaticResource AccentBrush}">
-                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                            <Path Data="{StaticResource IconExternalLink}"
-                                  Width="12"
-                                  Height="12"
-                                  Margin="0,0,6,0"
-                                  Stretch="Uniform"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                            <TextBlock Text="{DynamicResource TrayQuickSwitchOpenDashboard}"
-                                       FontSize="12"
-                                       FontWeight="SemiBold" />
+                        <Button Grid.Column="0"
+                                Click="OpenDashboard_Click"
+                                AutomationProperties.Name="{DynamicResource TrayQuickSwitchOpenDashboard}"
+                                HorizontalAlignment="Left"
+                                Padding="8,5"
+                                Style="{StaticResource GhostIconButtonStyle}"
+                                Foreground="{StaticResource AccentBrush}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Path Data="{StaticResource IconExternalLink}"
+                                      Width="12"
+                                      Height="12"
+                                      Margin="0,0,6,0"
+                                      Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="{DynamicResource TrayQuickSwitchOpenDashboard}"
+                                           FontSize="12"
+                                           FontWeight="SemiBold" />
+                            </StackPanel>
+                        </Button>
+
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button Click="Refresh_Click"
+                                    Style="{StaticResource GhostIconButtonStyle}"
+                                    AutomationProperties.Name="{DynamicResource TrayRefresh}"
+                                    Visibility="{Binding HasRankRefreshAccounts, Converter={StaticResource BoolToVis}}"
+                                    MinWidth="28"
+                                    MinHeight="28"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    Margin="0,0,3,0"
+                                    ToolTip="{DynamicResource TrayRefresh}">
+                                <Path Data="{StaticResource IconRefresh}"
+                                      Width="12.5"
+                                      Height="12.5"
+                                      Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+
+                            <Button Click="Settings_Click"
+                                    Style="{StaticResource GhostIconButtonStyle}"
+                                    AutomationProperties.Name="{DynamicResource BtnSettings}"
+                                    MinWidth="28"
+                                    MinHeight="28"
+                                    Width="28"
+                                    Height="28"
+                                    Padding="0"
+                                    ToolTip="{DynamicResource BtnSettings}">
+                                <Path Data="{StaticResource IconSettings}"
+                                      Width="12.5"
+                                      Height="12.5"
+                                      Stretch="Uniform"
+                                      Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </Button>
+
+                            <Border Width="1"
+                                    Height="14"
+                                    Background="{StaticResource BorderSubtleBrush}"
+                                    Margin="6,0,6,0" />
+
+                            <Button Click="Quit_Click"
+                                    AutomationProperties.Name="{DynamicResource TrayQuit}"
+                                    Padding="8,4"
+                                    MinWidth="0"
+                                    MinHeight="28"
+                                    Style="{StaticResource GhostIconButtonStyle}">
+                                <TextBlock Text="{DynamicResource TrayQuit}" FontSize="11.5" />
+                            </Button>
                         </StackPanel>
-                    </Button>
-
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Click="Refresh_Click"
-                                Style="{StaticResource GhostIconButtonStyle}"
-                                AutomationProperties.Name="{DynamicResource TrayRefresh}"
-                                Visibility="{Binding HasRankRefreshAccounts, Converter={StaticResource BoolToVis}}"
-                                MinWidth="28"
-                                MinHeight="28"
-                                Width="28"
-                                Height="28"
-                                Padding="0"
-                                Margin="0,0,3,0"
-                                ToolTip="{DynamicResource TrayRefresh}">
-                            <Path Data="{StaticResource IconRefresh}"
-                                  Width="12.5"
-                                  Height="12.5"
-                                  Stretch="Uniform"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                        </Button>
-
-                        <Button Click="Settings_Click"
-                                Style="{StaticResource GhostIconButtonStyle}"
-                                AutomationProperties.Name="{DynamicResource BtnSettings}"
-                                MinWidth="28"
-                                MinHeight="28"
-                                Width="28"
-                                Height="28"
-                                Padding="0"
-                                ToolTip="{DynamicResource BtnSettings}">
-                            <Path Data="{StaticResource IconSettings}"
-                                  Width="12.5"
-                                  Height="12.5"
-                                  Stretch="Uniform"
-                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
-                        </Button>
-
-                        <Border Width="1"
-                                Height="14"
-                                Background="{StaticResource BorderSubtleBrush}"
-                                Margin="6,0,6,0" />
-
-                        <Button Click="Quit_Click"
-                                AutomationProperties.Name="{DynamicResource TrayQuit}"
-                                Padding="8,4"
-                                MinWidth="0"
-                                MinHeight="28"
-                                Style="{StaticResource GhostIconButtonStyle}">
-                            <TextBlock Text="{DynamicResource TrayQuit}" FontSize="11.5" />
-                        </Button>
-                    </StackPanel>
-                </Grid>
+                    </Grid>
+                </StackPanel>
             </Border>
         </Grid>
     </Border>

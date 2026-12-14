@@ -4,6 +4,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using RiftSwitch.Localization;
+using RiftSwitch.Models;
 using RiftSwitch.Security;
 using RiftSwitch.Services;
 using RiftSwitch.Services.Ranks;
@@ -21,6 +22,9 @@ public partial class App : System.Windows.Application
     private Mutex? _singleInstanceMutex;
     private EventWaitHandle? _showWindowEvent;
     private RegisteredWaitHandle? _showWindowWaitHandle;
+    private SingleInstanceIpcService? _ipcService;
+    private GlobalHotkeyService? _hotkeyService;
+    private LeagueSettingsSyncService? _leagueSettingsSync;
 
     private AppPaths? _paths;
     private AccountStore? _accountStore;
@@ -71,18 +75,27 @@ public partial class App : System.Windows.Application
     private async Task InitializeApplicationAsync(string[] args, AppPaths paths)
     {
         var (mutexName, showEventName) = BuildInstanceSynchronizationNames(paths);
+        var cliLaunch = CliLaunchHelper.TryParseLaunchArgs(args);
 
         _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
-            try
+            var ipcCommand = cliLaunch is not null
+                ? new IpcCommand("launch", cliLaunch.AccountTarget, cliLaunch.GameOverride?.ToString())
+                : new IpcCommand("show");
+
+            var sentIpc = await SingleInstanceIpcService.TrySendCommandAsync(paths, ipcCommand);
+            if (!sentIpc && cliLaunch is null)
             {
-                using var existingEvent = EventWaitHandle.OpenExisting(showEventName);
-                existingEvent.Set();
-            }
-            catch
-            {
-                // Ignore if the existing instance is shutting down.
+                try
+                {
+                    using var existingEvent = EventWaitHandle.OpenExisting(showEventName);
+                    existingEvent.Set();
+                }
+                catch
+                {
+                    // Ignore if the existing instance is shutting down.
+                }
             }
 
             Shutdown();
@@ -92,13 +105,15 @@ public partial class App : System.Windows.Application
         _showWindowEvent = new EventWaitHandle(false, EventResetMode.AutoReset, showEventName);
 
         var startMinimized = args.Any(arg =>
-            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase));
+            string.Equals(arg, "--minimized", StringComparison.OrdinalIgnoreCase)) || cliLaunch is not null;
 
         var protector = new DpapiSecretProtector();
         _accountStore = new AccountStore(paths);
         _settingsStore = new SettingsStore(paths);
         var localization = new LocalizationService();
         var automation = new RiotClientAutomationService(paths);
+        _leagueSettingsSync = new LeagueSettingsSyncService(paths);
+        _hotkeyService = new GlobalHotkeyService();
 
         _updateService = new AppUpdateService(paths);
         _updateService.CleanupAfterUpdate(args);
@@ -137,7 +152,10 @@ public partial class App : System.Windows.Application
             localization,
             _trayService,
             _updateService,
-            manageWindowsStartupRegistry: !paths.IsCustomDataDirectory);
+            manageWindowsStartupRegistry: !paths.IsCustomDataDirectory,
+            leagueSettingsSync: _leagueSettingsSync,
+            hotkeyService: _hotkeyService,
+            paths: paths);
 
         _mainWindow = new MainWindow(
             _mainViewModel,
@@ -146,8 +164,12 @@ public partial class App : System.Windows.Application
             _iconCacheService,
             _settingsStore,
             _trayService,
-            _updateService);
-
+            _updateService,
+            _leagueSettingsSync,
+            _hotkeyService,
+            paths,
+            automation,
+            _lcuClient);
         MainWindow = _mainWindow;
 
         _mainViewModel.RestartForUpdateRequested += (_, staged) => Dispatcher.Invoke(() =>
@@ -190,7 +212,17 @@ public partial class App : System.Windows.Application
         _quickSwitchPopover.OpenSettingsRequested += (_, _) => _mainWindow?.OpenSettingsFromTray();
         _quickSwitchPopover.RefreshRequested += (_, _) => _ = _mainViewModel.RefreshAllCommand.ExecuteAsync(null);
         _quickSwitchPopover.SwitchAccountRequested += (_, id) => _ = _mainViewModel.SwitchAccountByIdAsync(id);
+        _quickSwitchPopover.SwitchAccountGameRequested += (_, req) => _ = _mainViewModel.SwitchAccountByIdAsync(req.AccountId, req.GameOverride);
         _quickSwitchPopover.QuitRequested += (_, _) => ShutdownApplication();
+
+        _hotkeyService.HotkeyPressed += (_, _) => Dispatcher.Invoke(() =>
+        {
+            var openedOrToggled = _quickSwitchPopover?.ShowCenteredForHotkey() ?? false;
+            if (!openedOrToggled)
+            {
+                _mainWindow?.RestoreFromTray();
+            }
+        });
 
         _mainViewModel.PropertyChanged += (_, propArgs) =>
         {
@@ -207,9 +239,14 @@ public partial class App : System.Windows.Application
             Timeout.Infinite,
             executeOnlyOnce: false);
 
+        _ipcService = new SingleInstanceIpcService();
+        _ipcService.CommandReceived += (_, cmd) => Dispatcher.Invoke(() => HandleIpcCommand(cmd));
+        _ipcService.StartListening(paths);
+
         SessionEnding += OnWindowsSessionEnding;
 
         await _mainViewModel.InitializeAsync();
+        _ = _hotkeyService.TryRegister(_mainViewModel.Settings.QuickSwitchHotkey, out _);
 
         _lcuTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _lcuTimer.Tick += OnLcuTimerTickAsync;
@@ -220,10 +257,41 @@ public partial class App : System.Windows.Application
             _mainWindow.Show();
         }
 
+        if (cliLaunch is not null)
+        {
+            var launched = await _mainViewModel.SwitchAccountByIdentifierAsync(cliLaunch.AccountTarget, cliLaunch.GameOverride);
+            if (!launched)
+            {
+                _mainWindow.RestoreFromTray();
+            }
+        }
+
         if (_mainViewModel.Settings.AutoUpdateEnabled && !paths.IsCustomDataDirectory)
         {
             _ = RunStartupUpdateCheckAsync();
         }
+    }
+
+    private async void HandleIpcCommand(IpcCommand cmd)
+    {
+        if (string.Equals(cmd.Action, "launch", StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(cmd.Target) &&
+            _mainViewModel is not null)
+        {
+            RiotGame? gameOverride = Enum.TryParse<RiotGame>(cmd.Game, ignoreCase: true, out var parsed)
+                ? parsed
+                : (CliLaunchHelper.TryParseGame(cmd.Game, out var shortParsed) ? shortParsed : null);
+
+            var found = await _mainViewModel.SwitchAccountByIdentifierAsync(cmd.Target, gameOverride);
+            if (!found)
+            {
+                _mainWindow?.RestoreFromTray();
+            }
+            return;
+        }
+
+        _quickSwitchPopover?.HidePopover();
+        _mainWindow?.RestoreFromTray();
     }
 
     private async void OnLcuTimerTickAsync(object? sender, EventArgs e)
@@ -350,6 +418,8 @@ public partial class App : System.Windows.Application
         _lcuTimer?.Stop();
         _showWindowWaitHandle?.Unregister(null);
         _showWindowEvent?.Dispose();
+        _ipcService?.Dispose();
+        _hotkeyService?.Dispose();
         _quickSwitchPopover?.ForceCloseForQuit();
         _trayService?.Dispose();
         _updateService?.Dispose();

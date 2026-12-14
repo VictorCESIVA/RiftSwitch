@@ -112,6 +112,60 @@ public sealed class QueueRank
         }
     }
 
+    public static int? ComputeLpDelta(QueueRank? previous, QueueRank? current)
+    {
+        if (previous is not { IsRanked: true } || current is not { IsRanked: true })
+        {
+            return null;
+        }
+
+        var prevContinuous = previous.ToContinuousLp();
+        var currContinuous = current.ToContinuousLp();
+        if (!prevContinuous.HasValue || !currContinuous.HasValue)
+        {
+            return null;
+        }
+
+        return currContinuous.Value - prevContinuous.Value;
+    }
+
+    private int? ToContinuousLp()
+    {
+        var tierBase = Tier.Trim().ToUpperInvariant() switch
+        {
+            "IRON" => 0,
+            "BRONZE" => 400,
+            "SILVER" => 800,
+            "GOLD" => 1200,
+            "PLATINUM" => 1600,
+            "EMERALD" => 2000,
+            "DIAMOND" => 2400,
+            "MASTER" or "GRANDMASTER" or "CHALLENGER" => 2800,
+            _ => -1
+        };
+
+        if (tierBase < 0)
+        {
+            return null;
+        }
+
+        if (tierBase >= 2800)
+        {
+            return tierBase + LeaguePoints;
+        }
+
+        var divOffset = Division.Trim().ToUpperInvariant() switch
+        {
+            "IV" or "4" => 0,
+            "III" or "3" => 100,
+            "II" or "2" => 200,
+            "I" or "1" => 300,
+            _ => -1
+        };
+
+        return divOffset >= 0 ? tierBase + divOffset + LeaguePoints : null;
+    }
+
     public static string ToTitleTier(string? tier)
     {
         if (string.IsNullOrWhiteSpace(tier))

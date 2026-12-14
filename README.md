@@ -1,40 +1,40 @@
 # RiftSwitch
 
-[Présentation et captures d’écran](https://victorcesiva.github.io/RiftSwitch/) · [Download for Windows](https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe)
+[Site FR / EN et captures d’écran](https://victorcesiva.github.io/RiftSwitch/) · [Download for Windows](https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe)
 
-Choose a saved League of Legends or VALORANT account and launch it from Windows or the system tray. RiftSwitch runs on Windows 10 and 11 x64 in English and French.
+Manage and switch between League of Legends and VALORANT accounts in seconds from Windows, the system tray, desktop shortcuts, or the centered Spotlight switcher (`Ctrl+Alt+R`). RiftSwitch runs on Windows 10 and 11 x64 in English and French.
 
-**En français** — Ajoutez un compte, choisissez le jeu et cliquez sur **Lancer**. Le Riot ID est facultatif pour jouer. Il sert à retrouver vos rangs. **En ligne** indique une correspondance unique avec le joueur du client League. **Dernier utilisé** indique un historique.
+**En français** — Ajoutez vos comptes (individuellement, par lot `username:motdepasse` ou depuis la session Riot active), associez League of Legends et VALORANT sur une même fiche Riot et lancez-les d’un clic ou via `Ctrl+Alt+R`. **En ligne** détecte le compte connecté dans League ou Riot Client / VALORANT.
 
 ## First launch
 
 1. Download `RiftSwitch-win-x64.exe` from [Releases](https://github.com/VictorCESIVA/RiftSwitch/releases). Quit any older copy from the tray first.
-2. Select **Add Account**. Choose a game, name the account and enter your Riot login. For League, select the server region.
-3. Optionally enter your public Riot ID (`Name#TAG`) for ranks. Your login username and Riot ID serve different purposes.
-4. Select **Launch**. Complete verification or click **Play** in [Riot Client](https://support.riotgames.com/en-us/riot/client/riot-client-faq) if prompted.
+2. Select **Add Account** (or **Bulk Import** for `username:password` lists, or **Pre-fill from active session**). Choose League of Legends, VALORANT, or both, and pick your default game.
+3. Optionally enter your public Riot ID (`Name#TAG`) for ranks, add tags, or pin favorites with `★`.
+4. Select **Launch** (or press `Ctrl+Alt+R` anywhere). Complete verification or click **Play** in [Riot Client](https://support.riotgames.com/en-us/riot/client/riot-client-faq) if prompted.
 
-RiftSwitch reuses a matching Riot session. When changing accounts, it can sign out through Riot Client and fill the sign-in form using Windows UI Automation and Unicode input. Run both apps as a normal Windows user. RiftSwitch asks before closing a running game. Riot manages [remembered verification](https://support.riotgames.com/en-us/riot/account/multi-factor-authentication-how-to-faq/).
+RiftSwitch reuses a matching Riot session. When changing accounts, it signs out cleanly via Riot Client while preserving Riot’s trusted session settings (`RiotGamesPrivateSettings.yaml`), then enters credentials with Windows UI Automation and Unicode input. Run both apps as a normal Windows user. RiftSwitch asks before closing a running game. Riot manages [remembered verification](https://support.riotgames.com/en-us/riot/account/multi-factor-authentication-how-to-faq/).
 
-## Choosing an account
+## Key features
 
-- **Live** means the League client reported a Riot ID matching exactly one saved League profile. A missing or duplicate ID leaves profiles untouched. **Last used** records history. A pending verification or Play prompt alone does not update it.
-- **Search** matches account names, Riot IDs, games, regions and notes. Sort by rank within each game, recent use, name or custom order. Move arrows appear in custom order.
-- **Ranks** refresh when saving a profile with a valid Riot ID or choosing Refresh. League shows Solo/Duo and Flex. Hover over the win rate for wins and losses, or the update time for the source. VALORANT shows the PC competitive tier when available.
-- **Tray** opens quick switch on click and the full window on double-click. Right-click for the menu. Quick switch is unavailable during a game.
+- **Spotlight Quick-Switch (`Ctrl+Alt+R`, configurable)** — Opens centered on the active monitor with instant search focus, `↑`/`↓` navigation, `Enter` launch (`Shift+Enter` for the 2nd game on multi-game accounts), and `Esc` dismiss. Tray click still opens near the taskbar.
+- **Multi-game accounts & live detection** — Associate League of Legends and VALORANT with one Riot login, show independent Solo/Flex and VALORANT ranks with discrete `+LP` / `+RR` deltas, and detect **Live** sessions for both League (LCU) and VALORANT / Riot Client.
+- **Favorites, filters, tags & drag-and-drop** — Pin favorite accounts on top across every sort mode, filter by game (**All · LoL · VALORANT**) or clickable tags, reorder via drag-and-drop (`Alt+↑`/`Alt+↓` on keyboard), and create Windows desktop `.lnk` shortcuts (`--launch <id> [--game lol|valorant]`) from the `⋯` menu.
+- **Streamer Mode (`Ctrl+Shift+H`)** — Hides Riot IDs (`••••#•••`), notes, and login usernames in the editor across the dashboard and Quick-Switch while keeping aliases and ranks visible.
+- **Main LoL settings sync** — Optionally designate a League account as **Main LoL**: RiftSwitch keeps `PersistedSettings.json` writable on your Main to capture your keybinds automatically, and locks it read-only on other League accounts (with `.bak` backup) so Riot cloud sync won’t overwrite them.
+- **Bulk import (`user:pass`) & duplicate alerts** — Paste lists or load `.txt`/`.csv` files (`username:password[:alias[:Name#TAG]]`) with live duplicate handling, batch tags, and immediate Windows DPAPI encryption; manual adds warn on matching usernames or Riot IDs.
 
-`Ctrl+N` adds an account, `Ctrl+F` focuses search, `Esc` clears it, `F5` refreshes ranks and `Ctrl+,` opens settings.
+## Data, backups, diagnostics & updates
 
-## Data and updates
-
-Windows encrypts passwords and API keys for the current Windows user with DPAPI. Account names, usernames, Riot IDs, ranks and notes are readable in `%APPDATA%\RiftSwitch`. Cache, updates and logs live in `%LOCALAPPDATA%\RiftSwitch`. Treat account files and backups as private.
-
-League can read the local client and optionally query Riot with your API key. Online lookups use public OP.GG pages for VALORANT and as the default or fallback for League. This sends the Riot ID and, for League, region to OP.GG. [OP.GG’s terms](https://op.gg/lol/policies/agreement) restrict automated collection. Review permission before distributing this integration.
-
-Automatic updates check GitHub Releases and verify SHA-256 before installation. See the [changelog](CHANGELOG.md). Use `--minimized` to start in the tray or `--data-dir <path>` for isolated data.
+- Windows encrypts passwords and API keys for the current Windows user with DPAPI (`%APPDATA%\RiftSwitch`). Cache, updates and logs live in `%LOCALAPPDATA%\RiftSwitch`.
+- **Portable encrypted backups (`.riftswitch`)** — Export and import accounts (and optionally settings + API key) encrypted with PBKDF2-SHA256 + AES-256-GCM under a master password (`Merge` or `Replace`).
+- **Anonymized diagnostics** — Inspect client/session status and copy or export a scrubbed diagnostic report from **Settings** (redacts user paths, JWTs, API keys, usernames, aliases, Riot IDs, and notes).
+- Online rank lookups use public OP.GG pages for VALORANT and as the default or fallback for League (or the official Riot API when a key is provided). [OP.GG’s terms](https://op.gg/lol/policies/agreement) restrict automated collection. Review permission before distributing this integration.
+- Automatic updates check GitHub Releases and verify SHA-256 before installation. See the [changelog](CHANGELOG.md). CLI flags: `--minimized`, `--data-dir <path>`, `--launch <id-or-alias> [--game lol|valorant]`.
 
 ## Build and test
 
-From a checkout on Windows with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), run
+From a checkout on Windows with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), run:
 
 ```powershell
 $env:RIFTSWITCH_SCREENSHOT_DIR = Join-Path $env:TEMP 'RiftSwitchVisualTests'

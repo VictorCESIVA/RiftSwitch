@@ -8,20 +8,24 @@ namespace RiftSwitch.Views;
 public partial class AccountEditorWindow : Window
 {
     private readonly AccountEditorViewModel _viewModel;
+    private readonly Func<AccountRecord, Window, bool>? _confirmBeforeSave;
     private bool _syncingPassword;
 
     public AccountRecord? ResultRecord { get; private set; }
 
-    public AccountEditorWindow(AccountEditorViewModel viewModel)
+    public AccountEditorWindow(
+        AccountEditorViewModel viewModel,
+        Func<AccountRecord, Window, bool>? confirmBeforeSave = null)
     {
         InitializeComponent();
         _viewModel = viewModel;
+        _confirmBeforeSave = confirmBeforeSave;
         DataContext = viewModel;
 
         SourceInitialized += (_, _) =>
         {
             Win32InputHelper.EnableDarkTitleBar(this);
-            MaxHeight = Math.Max(400, Win32InputHelper.GetMonitorWorkAreaHeightInDips(this) - 32);
+            MaxHeight = Math.Max(420, Win32InputHelper.GetMonitorWorkAreaHeightInDips(this) - 32);
         };
         Loaded += (_, _) => AliasBox.Focus();
     }
@@ -34,6 +38,16 @@ public partial class AccountEditorWindow : Window
         }
 
         _viewModel.Password = PasswordBoxControl.Password;
+    }
+
+    private void ToggleUsernameVisibility_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.ShowUsername = !_viewModel.ShowUsername;
+        if (_viewModel.ShowUsername)
+        {
+            UsernameBox.Focus();
+            UsernameBox.CaretIndex = UsernameBox.Text.Length;
+        }
     }
 
     private void TogglePasswordVisibility_Click(object sender, RoutedEventArgs e)
@@ -57,6 +71,11 @@ public partial class AccountEditorWindow : Window
     {
         var built = _viewModel.TryBuildRecord();
         if (built is null)
+        {
+            return;
+        }
+
+        if (_confirmBeforeSave is not null && !_confirmBeforeSave(built, this))
         {
             return;
         }

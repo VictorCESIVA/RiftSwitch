@@ -60,7 +60,15 @@ internal enum RiotSessionState
     SignedInUnknown
 }
 
-internal sealed record RiotSessionProbe(RiotSessionState State, string? Username = null);
+internal sealed record RiotSessionProbe(RiotSessionState State, string? Username = null, string? RiotId = null);
+
+public sealed record ActiveRiotSessionSnapshot(
+    bool IsRiotClientRunning,
+    bool IsValorantRunning,
+    bool IsSignedIn,
+    string? Username,
+    string? RiotId,
+    string SessionStateLabel);
 
 internal sealed record RiotLockfileInfo(int Pid, int Port, string Password, string Protocol);
 
@@ -255,6 +263,28 @@ public sealed class RiotClientAutomationService
     ];
 
     public bool IsGameMatchRunning() => _backend.IsGameMatchRunning();
+
+    public bool IsValorantRunning() => _backend.IsGameBootstrapping(RiotGame.Valorant) || _backend.IsGameStarted(RiotGame.Valorant);
+
+    public async Task<ActiveRiotSessionSnapshot> ProbeActiveSessionAsync(CancellationToken cancellationToken = default)
+    {
+        var riotRunning = _backend.IsAnyRiotClientProcessRunning();
+        var valorantRunning = IsValorantRunning();
+        if (!riotRunning && !valorantRunning)
+        {
+            return new ActiveRiotSessionSnapshot(false, false, false, null, null, "NotRunning");
+        }
+
+        var probe = await _backend.ProbeSessionAsync(cancellationToken);
+        var isSignedIn = probe.State is RiotSessionState.SignedInKnown or RiotSessionState.SignedInUnknown;
+        return new ActiveRiotSessionSnapshot(
+            riotRunning,
+            valorantRunning,
+            isSignedIn,
+            probe.Username,
+            probe.RiotId,
+            probe.State.ToString());
+    }
 
     public async Task<LoginResult> SwitchAndLaunchGameAsync(
         RiotGame game,
@@ -1062,6 +1092,96 @@ public sealed class RiotClientAutomationService
     internal static string? ReadSignedInUsername(string? json) =>
         ReadSignedInUsernameCore(json, depth: 0);
 
+    internal static string? ReadSignedInRiotId(string? payload) =>
+        ReadSignedInRiotIdCore(payload, depth: 0);
+
+    private static string? ReadSignedInRiotIdCore(string? payload, int depth)
+    {
+        if (depth > 3 || string.IsNullOrWhiteSpace(payload))
+        {
+            return null;
+        }
+
+        var trimmed = payload.Trim();
+        if (LooksLikeJwt(trimmed))
+        {
+            return TryDecodeJwtPayload(trimmed) is { } jwtJson
+                ? ReadSignedInRiotIdCore(jwtJson, depth + 1)
+                : null;
+        }
+
+        try
+        {
+            using var info = JsonDocument.Parse(trimmed);
+            return ReadRiotIdFromJsonElement(info.RootElement, depth);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadRiotIdFromJsonElement(JsonElement element, int depth)
+    {
+        if (depth > 3)
+        {
+            return null;
+        }
+
+        if (element.ValueKind == JsonValueKind.String)
+        {
+            return element.GetString() is { } nested && !string.IsNullOrWhiteSpace(nested)
+                ? ReadSignedInRiotIdCore(nested, depth + 1)
+                : null;
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        if (TryBuildRiotIdFromObject(element, out var direct))
+        {
+            return direct;
+        }
+
+        if (element.TryGetProperty("acct", out var acct) && acct.ValueKind == JsonValueKind.Object &&
+            TryBuildRiotIdFromObject(acct, out var acctRiotId))
+        {
+            return acctRiotId;
+        }
+
+        if (element.TryGetProperty("userInfo", out var userInfo))
+        {
+            if (userInfo.ValueKind == JsonValueKind.String)
+            {
+                return ReadSignedInRiotIdCore(userInfo.GetString(), depth + 1);
+            }
+
+            if (userInfo.ValueKind == JsonValueKind.Object)
+            {
+                return ReadRiotIdFromJsonElement(userInfo, depth + 1);
+            }
+        }
+
+        return null;
+    }
+
+    private static bool TryBuildRiotIdFromObject(JsonElement obj, out string riotId)
+    {
+        riotId = string.Empty;
+        if ((TryGetNonEmptyTrimmedString(obj, "game_name", out var gameName) ||
+             TryGetNonEmptyTrimmedString(obj, "gameName", out gameName)) &&
+            (TryGetNonEmptyTrimmedString(obj, "tag_line", out var tagLine) ||
+             TryGetNonEmptyTrimmedString(obj, "tagLine", out tagLine)))
+        {
+            riotId = $"{gameName}#{tagLine}";
+            return true;
+        }
+
+        return false;
+    }
+
     private static string? ReadSignedInUsernameCore(string? payload, int depth)
     {
         if (depth > 3 || string.IsNullOrWhiteSpace(payload))
@@ -1317,29 +1437,34 @@ public sealed class RiotClientAutomationService
 
             if (primary.IsSuccessStatusCode)
             {
+                var riotId = ReadSignedInRiotId(primary.Body);
                 if (ReadSignedInUsername(primary.Body) is { } username)
                 {
-                    return new RiotSessionProbe(RiotSessionState.SignedInKnown, username);
+                    return new RiotSessionProbe(RiotSessionState.SignedInKnown, username, riotId);
                 }
 
                 var fallback = await TrySendRiotClientRequestAsync(
                     HttpMethod.Get, "/rso-auth/v1/authorization/userinfo", cancellationToken, lockfile);
-                if (fallback is { IsSuccessStatusCode: true } &&
-                    ReadSignedInUsername(fallback.Body) is { } fallbackUsername)
+                if (fallback is { IsSuccessStatusCode: true })
                 {
-                    return new RiotSessionProbe(RiotSessionState.SignedInKnown, fallbackUsername);
+                    riotId ??= ReadSignedInRiotId(fallback.Body);
+                    if (ReadSignedInUsername(fallback.Body) is { } fallbackUsername)
+                    {
+                        return new RiotSessionProbe(RiotSessionState.SignedInKnown, fallbackUsername, riotId);
+                    }
                 }
 
-                return new RiotSessionProbe(RiotSessionState.SignedInUnknown);
+                return new RiotSessionProbe(RiotSessionState.SignedInUnknown, RiotId: riotId);
             }
 
             var secondary = await TrySendRiotClientRequestAsync(
                 HttpMethod.Get, "/rso-auth/v1/authorization/userinfo", cancellationToken, lockfile);
             if (secondary is { IsSuccessStatusCode: true })
             {
+                var riotId = ReadSignedInRiotId(secondary.Body);
                 return ReadSignedInUsername(secondary.Body) is { } secondaryUsername
-                    ? new RiotSessionProbe(RiotSessionState.SignedInKnown, secondaryUsername)
-                    : new RiotSessionProbe(RiotSessionState.SignedInUnknown);
+                    ? new RiotSessionProbe(RiotSessionState.SignedInKnown, secondaryUsername, riotId)
+                    : new RiotSessionProbe(RiotSessionState.SignedInUnknown, RiotId: riotId);
             }
 
             return new RiotSessionProbe(RiotSessionState.SignedOut);

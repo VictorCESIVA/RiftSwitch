@@ -1,7 +1,13 @@
 using System.ComponentModel;
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using System.Windows.Threading;
+using Microsoft.Win32;
+using RiftSwitch.Converters;
 using RiftSwitch.Localization;
 using RiftSwitch.Models;
 using RiftSwitch.Security;
@@ -9,8 +15,14 @@ using RiftSwitch.Services;
 using RiftSwitch.Services.Ranks;
 using RiftSwitch.Storage;
 using RiftSwitch.ViewModels;
+using WpfBrush = System.Windows.Media.Brush;
 using WpfButton = System.Windows.Controls.Button;
+using WpfContextMenu = System.Windows.Controls.ContextMenu;
+using WpfDragEventArgs = System.Windows.DragEventArgs;
 using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
+using WpfMouseButtonEventArgs = System.Windows.Input.MouseButtonEventArgs;
+using WpfMouseEventArgs = System.Windows.Input.MouseEventArgs;
+using WpfPoint = System.Windows.Point;
 
 namespace RiftSwitch.Views;
 
@@ -18,6 +30,7 @@ public partial class MainWindow : Window
 {
     private const double DefaultWindowWidth = 840;
     private const double DefaultWindowHeight = 680;
+    private static readonly WpfBrush DangerMenuBrush = FrozenBrushPalette.Freeze("#F87171");
 
     private readonly MainViewModel _viewModel;
     private readonly LocalizationService _localization;
@@ -26,12 +39,18 @@ public partial class MainWindow : Window
     private readonly SettingsStore _settingsStore;
     private readonly ITrayIconService _tray;
     private readonly AppUpdateService? _updateService;
+    private readonly LeagueSettingsSyncService? _leagueSettingsSync;
+    private readonly GlobalHotkeyService? _hotkeyService;
+    private readonly AppPaths? _paths;
+    private readonly RiotClientAutomationService? _automation;
+    private readonly LcuClientService? _lcuClient;
     private readonly DispatcherTimer _sizeSaveTimer;
 
     private bool _allowRealClose;
     private bool _hasShownOnce;
     private bool _sizeDirty;
     private bool _isModalOpen;
+    private WpfPoint? _dragStartPoint;
 
     public MainWindow(
         MainViewModel viewModel,
@@ -40,7 +59,12 @@ public partial class MainWindow : Window
         IconCacheService iconCache,
         SettingsStore settingsStore,
         ITrayIconService tray,
-        AppUpdateService? updateService = null)
+        AppUpdateService? updateService = null,
+        LeagueSettingsSyncService? leagueSettingsSync = null,
+        GlobalHotkeyService? hotkeyService = null,
+        AppPaths? paths = null,
+        RiotClientAutomationService? automation = null,
+        LcuClientService? lcuClient = null)
     {
         InitializeComponent();
         _viewModel = viewModel;
@@ -50,6 +74,11 @@ public partial class MainWindow : Window
         _settingsStore = settingsStore;
         _tray = tray;
         _updateService = updateService;
+        _leagueSettingsSync = leagueSettingsSync;
+        _hotkeyService = hotkeyService;
+        _paths = paths;
+        _automation = automation;
+        _lcuClient = lcuClient;
 
         _sizeSaveTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _sizeSaveTimer.Tick += SizeSaveTimer_Tick;
@@ -286,6 +315,35 @@ public partial class MainWindow : Window
         return ConfirmDialogWindow.Show(owner, title, message, confirmText, cancelText, isDanger);
     }
 
+    private bool ConfirmDuplicateBeforeSave(AccountRecord candidate, Window dialogOwner)
+    {
+        var dup = _viewModel.FindDuplicates(candidate);
+        if (!dup.HasDuplicates)
+        {
+            return true;
+        }
+
+        var details = new List<string>();
+        if (dup.UsernameMatches.Count > 0)
+        {
+            var fieldName = _localization.GetString("FieldUsername").TrimEnd('*', ' ');
+            details.Add($"{fieldName} ({dup.UsernameMatches[0].Alias})");
+        }
+
+        if (dup.RiotIdMatches.Count > 0)
+        {
+            details.Add($"Riot ID ({dup.RiotIdMatches[0].Alias})");
+        }
+
+        return ConfirmDialogWindow.Show(
+            dialogOwner,
+            _localization.GetString("ConfirmDuplicateTitle"),
+            _localization.GetString("ConfirmDuplicateMessage", string.Join(" · ", details)),
+            _localization.GetString("ConfirmDuplicateSaveAnyway"),
+            _localization.GetString("BtnCancel"),
+            isDanger: false);
+    }
+
     private void Window_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
         if (e.Key == Key.F5 && Keyboard.Modifiers == ModifierKeys.None)
@@ -296,6 +354,34 @@ public partial class MainWindow : Window
             }
             e.Handled = true;
             return;
+        }
+
+        if (Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.H)
+        {
+            _viewModel.ToggleStreamerModeCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (Keyboard.Modifiers == ModifierKeys.Alt)
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (key is Key.Up or Key.Down &&
+                _viewModel.IsCustomSort &&
+                GetFocusedAccountItem() is { } focusedAccount)
+            {
+                if (key == Key.Up)
+                {
+                    _viewModel.MoveUpCommand.Execute(focusedAccount);
+                }
+                else
+                {
+                    _viewModel.MoveDownCommand.Execute(focusedAccount);
+                }
+
+                e.Handled = true;
+                return;
+            }
         }
 
         if (Keyboard.Modifiers == ModifierKeys.Control)
@@ -330,8 +416,209 @@ public partial class MainWindow : Window
                 _viewModel.ClearSearchCommand.Execute(null);
                 e.Handled = true;
             }
+            else if (_viewModel.HasActiveTagFilter)
+            {
+                _viewModel.ClearTagFilterCommand.Execute(null);
+                e.Handled = true;
+            }
         }
     }
+
+    private static AccountItemViewModel? GetFocusedAccountItem() =>
+        Keyboard.FocusedElement is FrameworkElement { DataContext: AccountItemViewModel vm } ? vm : null;
+
+    #region Drag and Drop Reordering
+
+    private void AccountsListBox_PreviewMouseLeftButtonDown(object sender, WpfMouseButtonEventArgs e)
+    {
+        if (!_viewModel.IsCustomSort || IsInteractiveControl(e.OriginalSource as DependencyObject))
+        {
+            _dragStartPoint = null;
+            return;
+        }
+
+        _dragStartPoint = e.GetPosition(AccountsListBox);
+    }
+
+    private void AccountsListBox_PreviewMouseMove(object sender, WpfMouseEventArgs e)
+    {
+        if (_dragStartPoint is not { } start ||
+            e.LeftButton != MouseButtonState.Pressed ||
+            !_viewModel.IsCustomSort)
+        {
+            return;
+        }
+
+        var current = e.GetPosition(AccountsListBox);
+        if (Math.Abs(current.X - start.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(current.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance)
+        {
+            return;
+        }
+
+        _dragStartPoint = null;
+        if (FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) is { DataContext: AccountItemViewModel source })
+        {
+            DragDrop.DoDragDrop(AccountsListBox, source, DragDropEffects.Move);
+        }
+    }
+
+    private void AccountsListBox_DragOver(object sender, WpfDragEventArgs e)
+    {
+        if (!_viewModel.IsCustomSort ||
+            e.Data.GetData(typeof(AccountItemViewModel)) is not AccountItemViewModel source ||
+            FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) is not { DataContext: AccountItemViewModel target } ||
+            ReferenceEquals(source, target) ||
+            source.IsFavorite != target.IsFavorite)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            return;
+        }
+
+        e.Effects = DragDropEffects.Move;
+        e.Handled = true;
+    }
+
+    private async void AccountsListBox_Drop(object sender, WpfDragEventArgs e)
+    {
+        if (!_viewModel.IsCustomSort ||
+            e.Data.GetData(typeof(AccountItemViewModel)) is not AccountItemViewModel source ||
+            FindAncestor<ListBoxItem>(e.OriginalSource as DependencyObject) is not { DataContext: AccountItemViewModel target })
+        {
+            return;
+        }
+
+        await _viewModel.ReorderAccountAsync(source, target);
+    }
+
+    private static bool IsInteractiveControl(DependencyObject? source) =>
+        FindAncestor<ButtonBase>(source) is not null ||
+        FindAncestor<TextBoxBase>(source) is not null ||
+        FindAncestor<Thumb>(source) is not null;
+
+    private static T? FindAncestor<T>(DependencyObject? current) where T : DependencyObject
+    {
+        while (current is not null)
+        {
+            if (current is T match)
+            {
+                return match;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return null;
+    }
+
+    #endregion
+
+    #region Overflow & Row Context Menu
+
+    private void MoreAccountActions_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is not WpfButton { Tag: AccountItemViewModel item } button)
+        {
+            return;
+        }
+
+        var menu = new WpfContextMenu();
+        if (TryFindResource("DarkContextMenuStyle") is Style menuStyle)
+        {
+            menu.Style = menuStyle;
+        }
+
+        PopulateAccountContextMenu(menu, item);
+        menu.PlacementTarget = button;
+        menu.Placement = PlacementMode.Bottom;
+        menu.IsOpen = true;
+    }
+
+    private void AccountRow_ContextMenuOpening(object sender, ContextMenuEventArgs e)
+    {
+        if (sender is not Border { Tag: AccountItemViewModel item, ContextMenu: { } menu })
+        {
+            return;
+        }
+
+        PopulateAccountContextMenu(menu, item);
+    }
+
+    private void PopulateAccountContextMenu(WpfContextMenu menu, AccountItemViewModel item)
+    {
+        menu.Items.Clear();
+        var itemStyle = TryFindResource("DarkContextMenuItemStyle") as Style;
+        var sepStyle = TryFindResource("DarkContextMenuSeparatorStyle") as Style;
+
+        if (item.IsMultiGame)
+        {
+            menu.Items.Add(CreateMenuItem(
+                _localization.GetString("MenuCreateShortcutLeague"),
+                itemStyle,
+                () => _viewModel.CreateDesktopShortcut(item, RiotGame.LeagueOfLegends)));
+            menu.Items.Add(CreateMenuItem(
+                _localization.GetString("MenuCreateShortcutValorant"),
+                itemStyle,
+                () => _viewModel.CreateDesktopShortcut(item, RiotGame.Valorant)));
+        }
+        else
+        {
+            menu.Items.Add(CreateMenuItem(
+                _localization.GetString("MenuCreateShortcut"),
+                itemStyle,
+                () => _viewModel.CreateDesktopShortcut(item, item.DefaultGame)));
+        }
+
+        if (item.HasLeague)
+        {
+            var mainKey = item.IsLeagueMain ? "MenuUnsetLeagueMain" : "MenuSetLeagueMain";
+            menu.Items.Add(CreateMenuItem(
+                _localization.GetString(mainKey),
+                itemStyle,
+                () => _ = _viewModel.SetLeagueMainCommand.ExecuteAsync(item)));
+        }
+
+        if (item.HasOpGgProfile)
+        {
+            if (item.IsMultiGame)
+            {
+                menu.Items.Add(CreateMenuItem(
+                    _localization.GetString("MenuOpenOpGgLeague"),
+                    itemStyle,
+                    () => _viewModel.OpenOpGgForGame(item, RiotGame.LeagueOfLegends)));
+                menu.Items.Add(CreateMenuItem(
+                    _localization.GetString("MenuOpenOpGgValorant"),
+                    itemStyle,
+                    () => _viewModel.OpenOpGgForGame(item, RiotGame.Valorant)));
+            }
+            else
+            {
+                menu.Items.Add(CreateMenuItem(
+                    _localization.GetString("TooltipOpenOpGg"),
+                    itemStyle,
+                    () => _viewModel.OpenOpGgCommand.Execute(item)));
+            }
+        }
+
+        menu.Items.Add(new Separator { Style = sepStyle });
+
+        var deleteItem = CreateMenuItem(
+            _localization.GetString("BtnDelete"),
+            itemStyle,
+            () => _ = _viewModel.DeleteAccountCommand.ExecuteAsync(item));
+        deleteItem.Foreground = DangerMenuBrush;
+        menu.Items.Add(deleteItem);
+    }
+
+    private static MenuItem CreateMenuItem(string header, Style? style, Action onClick)
+    {
+        var mi = new MenuItem { Header = header, Style = style };
+        mi.Click += (_, _) => onClick();
+        return mi;
+    }
+
+    #endregion
 
     private async void AddAccount_Click(object sender, RoutedEventArgs e) => await OpenEditorAsync();
 
@@ -350,8 +637,17 @@ public partial class MainWindow : Window
         _isModalOpen = true;
         try
         {
-            var editorVm = new AccountEditorViewModel(_localization, _protector, existing);
-            var dlg = new AccountEditorWindow(editorVm) { Owner = this };
+            Func<CancellationToken, Task<ActiveSessionPrefill?>>? sessionProbe = _automation is not null
+                ? _viewModel.ProbeActiveSessionForEditorAsync
+                : null;
+
+            var editorVm = new AccountEditorViewModel(
+                _localization,
+                _protector,
+                existing,
+                sessionProbe,
+                _viewModel.IsStreamerModeEnabled);
+            var dlg = new AccountEditorWindow(editorVm, ConfirmDuplicateBeforeSave) { Owner = this };
             if (dlg.ShowDialog() == true && dlg.ResultRecord is not null)
             {
                 await _viewModel.SaveAccountAsync(dlg.ResultRecord);
@@ -360,6 +656,140 @@ public partial class MainWindow : Window
         finally
         {
             _isModalOpen = false;
+        }
+    }
+
+    private async void BulkImport_Click(object sender, RoutedEventArgs e) => await OpenBulkImportAsync(this);
+
+    private async Task OpenBulkImportAsync(Window owner)
+    {
+        if (_isModalOpen && ReferenceEquals(owner, this))
+        {
+            return;
+        }
+
+        var wasModal = _isModalOpen;
+        _isModalOpen = true;
+        try
+        {
+            var records = _viewModel.AllAccounts.Select(a => a.Record).ToList();
+            var bulkVm = new BulkImportViewModel(_localization, records);
+            var dlg = new BulkImportWindow(bulkVm) { Owner = owner };
+            if (dlg.ShowDialog() == true)
+            {
+                await _viewModel.ApplyBulkImportAsync(
+                    bulkVm.ParsedRows,
+                    bulkVm.EnableLeague,
+                    bulkVm.EnableValorant,
+                    bulkVm.DefaultGame,
+                    bulkVm.SelectedRegion.Region,
+                    bulkVm.BatchTag,
+                    bulkVm.DuplicatePolicy,
+                    bulkVm.LoadedFilePath);
+            }
+        }
+        finally
+        {
+            _isModalOpen = wasModal;
+        }
+    }
+
+    private void OpenExportBackup(Window owner, SettingsViewModel? settingsVm = null)
+    {
+        var passwordDlg = new BackupPasswordDialog(BackupDialogMode.Export) { Owner = owner };
+        if (passwordDlg.ShowDialog() != true)
+        {
+            return;
+        }
+
+        var saveDlg = new SaveFileDialog
+        {
+            Filter = "RiftSwitch Encrypted Backup (*.riftswitch)|*.riftswitch",
+            FileName = $"RiftSwitch-backup-{DateTime.Now:yyyyMMdd}.riftswitch"
+        };
+        if (saveDlg.ShowDialog(owner) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var accounts = _viewModel.AllAccounts.Select(a => a.Record).ToList();
+            var settingsPayload = passwordDlg.IncludeOrRestoreSettings ? _viewModel.Settings : null;
+            var json = EncryptedBackupService.ExportToJson(
+                accounts,
+                settingsPayload,
+                passwordDlg.MasterPassword,
+                _protector);
+            File.WriteAllText(saveDlg.FileName, json);
+
+            var msg = _localization.GetString("StatusBackupExported", Path.GetFileName(saveDlg.FileName));
+            if (settingsVm is not null)
+            {
+                settingsVm.FeedbackMessage = msg;
+            }
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(owner, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task OpenImportBackupAsync(Window owner, SettingsViewModel? settingsVm = null)
+    {
+        var openDlg = new OpenFileDialog
+        {
+            Filter = "RiftSwitch Encrypted Backup (*.riftswitch)|*.riftswitch|All files (*.*)|*.*"
+        };
+        if (openDlg.ShowDialog(owner) != true)
+        {
+            return;
+        }
+
+        var passwordDlg = new BackupPasswordDialog(BackupDialogMode.Import) { Owner = owner };
+        if (passwordDlg.ShowDialog() != true)
+        {
+            return;
+        }
+
+        try
+        {
+            var json = await File.ReadAllTextAsync(openDlg.FileName);
+            var bundle = EncryptedBackupService.ImportFromJson(json, passwordDlg.MasterPassword, _protector);
+            var summary = await _viewModel.ImportEncryptedBackupAsync(
+                bundle,
+                passwordDlg.ImportMode,
+                passwordDlg.IncludeOrRestoreSettings);
+
+            if (settingsVm is not null)
+            {
+                settingsVm.FeedbackMessage = _localization.GetString(
+                    "StatusBackupImported",
+                    summary.ImportedCount,
+                    summary.UpdatedCount);
+            }
+        }
+        catch (InvalidBackupPasswordException)
+        {
+            MessageBox.Show(
+                owner,
+                _localization.GetString("ErrBackupWrongPassword"),
+                Title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        catch (InvalidBackupFormatException)
+        {
+            MessageBox.Show(
+                owner,
+                _localization.GetString("ErrBackupInvalidFormat"),
+                Title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(owner, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
@@ -378,13 +808,43 @@ public partial class MainWindow : Window
         _isModalOpen = true;
         TryCaptureCurrentWindowSizeToSettings();
 
-        var settingsVm = new SettingsViewModel(_viewModel.Settings, _localization, _protector, _iconCache, _updateService);
+        var records = _viewModel.AllAccounts.Select(a => a.Record).ToList();
+        var settingsVm = new SettingsViewModel(
+            _viewModel.Settings,
+            _localization,
+            _protector,
+            _iconCache,
+            _updateService,
+            _leagueSettingsSync,
+            _hotkeyService,
+            _paths,
+            records,
+            _automation,
+            _lcuClient);
+
+        SettingsWindow? dlg = null;
         void OnCacheCleared(object? _, EventArgs __) => _viewModel.NotifyIconCacheCleared();
+        async void OnBulkImportRequested(object? _, EventArgs __)
+        {
+            if (dlg is not null) await OpenBulkImportAsync(dlg);
+        }
+        void OnExportBackupRequested(object? _, EventArgs __)
+        {
+            if (dlg is not null) OpenExportBackup(dlg, settingsVm);
+        }
+        async void OnImportBackupRequested(object? _, EventArgs __)
+        {
+            if (dlg is not null) await OpenImportBackupAsync(dlg, settingsVm);
+        }
+
         settingsVm.CacheCleared += OnCacheCleared;
+        settingsVm.BulkImportRequested += OnBulkImportRequested;
+        settingsVm.ExportBackupRequested += OnExportBackupRequested;
+        settingsVm.ImportBackupRequested += OnImportBackupRequested;
 
         try
         {
-            var dlg = new SettingsWindow(settingsVm) { Owner = this };
+            dlg = new SettingsWindow(settingsVm) { Owner = this };
             if (dlg.ShowDialog() == true && dlg.ResultSettings is not null)
             {
                 await _viewModel.ApplySettingsAsync(dlg.ResultSettings);
@@ -398,6 +858,9 @@ public partial class MainWindow : Window
         finally
         {
             settingsVm.CacheCleared -= OnCacheCleared;
+            settingsVm.BulkImportRequested -= OnBulkImportRequested;
+            settingsVm.ExportBackupRequested -= OnExportBackupRequested;
+            settingsVm.ImportBackupRequested -= OnImportBackupRequested;
             _isModalOpen = false;
         }
     }

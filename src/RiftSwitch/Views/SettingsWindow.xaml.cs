@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.IO;
 using System.Windows;
 using System.Windows.Automation;
+using System.Windows.Input;
 using System.Windows.Media;
 using Microsoft.Win32;
 using RiftSwitch.Converters;
@@ -11,6 +12,7 @@ using RiftSwitch.ViewModels;
 using WpfBrush = System.Windows.Media.Brush;
 using WpfBorder = System.Windows.Controls.Border;
 using WpfEllipse = System.Windows.Shapes.Ellipse;
+using WpfKeyEventArgs = System.Windows.Input.KeyEventArgs;
 using WpfTextBlock = System.Windows.Controls.TextBlock;
 
 namespace RiftSwitch.Views;
@@ -45,6 +47,7 @@ public partial class SettingsWindow : Window
         _initializing = false;
 
         _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        _viewModel.ExportDiagnosticsRequested += OnExportDiagnosticsRequested;
         UpdatePathStatusIndicators();
 
         SourceInitialized += (_, _) =>
@@ -52,7 +55,11 @@ public partial class SettingsWindow : Window
             Win32InputHelper.EnableDarkTitleBar(this);
             ClampMaxHeightToMonitor();
         };
-        Closed += (_, _) => _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+        Closed += (_, _) =>
+        {
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.ExportDiagnosticsRequested -= OnExportDiagnosticsRequested;
+        };
     }
 
     private void ClampMaxHeightToMonitor()
@@ -66,6 +73,54 @@ public partial class SettingsWindow : Window
         if (e.PropertyName is nameof(SettingsViewModel.RiotClientPath) or nameof(SettingsViewModel.LeagueInstallPath))
         {
             UpdatePathStatusIndicators();
+        }
+    }
+
+    private void OnExportDiagnosticsRequested(object? sender, string reportText)
+    {
+        var dlg = new SaveFileDialog
+        {
+            Filter = "Text report (*.txt)|*.txt",
+            FileName = $"RiftSwitch-diagnostic-{DateTime.Now:yyyyMMdd-HHmm}.txt"
+        };
+
+        if (dlg.ShowDialog(this) != true)
+        {
+            return;
+        }
+
+        try
+        {
+            File.WriteAllText(dlg.FileName, reportText);
+            _viewModel.FeedbackMessage = string.Format(
+                FindResource("StatusDiagnosticsExported") as string ?? "Saved to {0}",
+                Path.GetFileName(dlg.FileName));
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void HotkeyBox_PreviewKeyDown(object sender, WpfKeyEventArgs e)
+    {
+        if (e.Key == Key.Tab)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (key is Key.Back or Key.Delete && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            _viewModel.QuickSwitchHotkey = string.Empty;
+            return;
+        }
+
+        var formatted = GlobalHotkeyService.FormatHotkey(Keyboard.Modifiers, key);
+        if (!string.IsNullOrEmpty(formatted))
+        {
+            _viewModel.QuickSwitchHotkey = formatted;
         }
     }
 

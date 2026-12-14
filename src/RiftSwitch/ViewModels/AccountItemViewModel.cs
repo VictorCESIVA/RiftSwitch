@@ -15,6 +15,24 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     [NotifyPropertyChangedFor(nameof(IsLiveConnected), nameof(IsLastUsed), nameof(StatusLabel))]
     private AccountStatus _status;
 
+    [ObservableProperty]
+    private bool _isRefreshing;
+
+    [ObservableProperty]
+    private bool _canMoveUp;
+
+    [ObservableProperty]
+    private bool _canMoveDown;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(
+        nameof(RiotIdDisplay),
+        nameof(RiotIdTooltip),
+        nameof(NoteDisplay),
+        nameof(HasVisibleNote),
+        nameof(QuickSwitchDetail))]
+    private bool _isStreamerMode;
+
     public string StatusLabel => Status switch
     {
         AccountStatus.Live => localization.GetString("BadgeLive"),
@@ -25,32 +43,65 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     public bool IsLiveConnected => Status == AccountStatus.Live;
     public bool IsLastUsed => Status == AccountStatus.LastUsed;
 
-    [ObservableProperty]
-    private bool _isRefreshing;
-
-    [ObservableProperty]
-    private bool _canMoveUp;
-
-    [ObservableProperty]
-    private bool _canMoveDown;
-
     public Guid Id => Record.Id;
     public string Alias => Record.Alias;
     public string RiotId => Record.RiotId;
     public bool HasRiotId => !string.IsNullOrWhiteSpace(Record.RiotId);
-    public string RiotIdDisplay => HasRiotId
-        ? Record.RiotId
-        : localization.GetString("LabelNoRiotId");
-    public bool IsLeague => Record.Game == RiotGame.LeagueOfLegends;
-    public bool CanRefreshRank => (IsLeague || Record.Game == RiotGame.Valorant) && LoLRegionMetadata.TrySplitRiotId(RiotId, out _, out _);
-    public string GameDisplayName => IsLeague ? "League of Legends" : "VALORANT";
-    public string GameBadgeText => IsLeague ? $"LoL · {RegionCode}" : GameDisplayName;
-    public string RegionCode => IsLeague ? LoLRegionMetadata.Get(Record.Region).Code : string.Empty;
+    public string RiotIdDisplay => IsStreamerMode && HasRiotId
+        ? "••••#•••"
+        : (HasRiotId ? Record.RiotId : localization.GetString("LabelNoRiotId"));
+    public string RiotIdTooltip => IsStreamerMode && HasRiotId ? "••••#•••" : RiotIdDisplay;
+
+    public bool HasLeague => Record.HasGame(RiotGame.LeagueOfLegends);
+    public bool HasValorant => Record.HasGame(RiotGame.Valorant);
+    public bool IsMultiGame => Record.IsMultiGame;
+    public RiotGame DefaultGame => Record.Game;
+    public RiotGame? SecondaryGame => Record.SecondaryGame;
+    public bool IsLeague => HasLeague;
+
+    public bool CanRefreshRank => (HasLeague || HasValorant) && LoLRegionMetadata.TrySplitRiotId(RiotId, out _, out _);
+
+    public string GameDisplayName => IsMultiGame
+        ? "League of Legends · VALORANT"
+        : (HasLeague ? "League of Legends" : "VALORANT");
+
+    public string GameBadgeText => IsMultiGame
+        ? $"LoL · {RegionCode} + VALO"
+        : (HasLeague ? $"LoL · {RegionCode}" : "VALORANT");
+
+    public string PrimaryLaunchLabel => IsMultiGame
+        ? (DefaultGame == RiotGame.LeagueOfLegends ? "LoL" : "VALO")
+        : localization.GetString("BtnConnect");
+
+    public string SecondaryLaunchLabel => SecondaryGame == RiotGame.LeagueOfLegends ? "LoL" : "VALO";
+
+    public string PrimaryQuickLaunchLabel => IsMultiGame
+        ? (DefaultGame == RiotGame.LeagueOfLegends ? "LoL" : "VALO")
+        : string.Empty;
+
+    public string RegionCode => HasLeague ? LoLRegionMetadata.Get(Record.Region).Code : string.Empty;
     public string Note => Record.Note;
+    public string NoteDisplay => IsStreamerMode ? string.Empty : Record.Note;
+    public bool HasVisibleNote => !string.IsNullOrWhiteSpace(NoteDisplay);
+
+    public bool IsFavorite => Record.IsFavorite;
+    public bool IsLeagueMain => HasLeague && Record.IsLeagueMain;
+    public IReadOnlyList<string> Tags => Record.Tags;
+    public bool HasTags => Record.Tags.Count > 0;
+
     public bool HasOpGgProfile => CanRefreshRank;
-    public string OpGgUrl => IsLeague
-        ? LoLRegionMetadata.GetOpGgUrl(Record.Region, Record.RiotId)
-        : Record.Game == RiotGame.Valorant ? ValorantOpGg.GetProfileUrl(Record.RiotId) : string.Empty;
+    public string LeagueOpGgUrl => HasLeague ? LoLRegionMetadata.GetOpGgUrl(Record.Region, Record.RiotId) : string.Empty;
+    public string ValorantOpGgUrl => HasValorant ? ValorantOpGg.GetProfileUrl(Record.RiotId) : string.Empty;
+    public string OpGgUrl => DefaultGame == RiotGame.Valorant && HasValorant
+        ? ValorantOpGgUrl
+        : (HasLeague ? LeagueOpGgUrl : ValorantOpGgUrl);
+
+    public bool MatchesGameFilter(string gameFilter) => gameFilter switch
+    {
+        "lol" => HasLeague,
+        "valorant" => HasValorant,
+        _ => true
+    };
 
     public bool Matches(string query) =>
         query.Length == 0 ||
@@ -58,7 +109,12 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
         RiotId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
         Note.Contains(query, StringComparison.OrdinalIgnoreCase) ||
         GameDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase) ||
-        GameBadgeText.Contains(query, StringComparison.OrdinalIgnoreCase);
+        GameBadgeText.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+        Record.Tags.Any(t => t.Contains(query, StringComparison.OrdinalIgnoreCase)) ||
+        (HasLeague && ("lol".Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                       "league".Contains(query, StringComparison.OrdinalIgnoreCase))) ||
+        (HasValorant && ("valo".Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                         "valorant".Contains(query, StringComparison.OrdinalIgnoreCase)));
 
     public string Initials
     {
@@ -77,7 +133,7 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
         }
     }
 
-    private RankSnapshot? LeagueRank => IsLeague ? Record.RankSnapshot : null;
+    private RankSnapshot? LeagueRank => HasLeague ? Record.RankSnapshot : null;
 
     public string? CachedIconPath => Record.RankSnapshot?.CachedIconPath;
     public bool HasCachedIcon => !string.IsNullOrWhiteSpace(CachedIconPath) && File.Exists(CachedIconPath);
@@ -97,7 +153,13 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
         _ => localization.GetString("LabelUnranked")
     };
 
-    public ValorantRank? ValorantRank => !IsLeague ? Record.RankSnapshot?.ValorantRank : null;
+    public bool HasSoloLpDelta => HasLeague && Record.RankSnapshot?.SoloLpDelta is int d && d != 0;
+    public bool IsSoloLpDeltaPositive => (Record.RankSnapshot?.SoloLpDelta ?? 0) > 0;
+    public string SoloLpDeltaText => Record.RankSnapshot?.SoloLpDelta is int d && d != 0
+        ? (d > 0 ? $"+{d} LP" : $"{d} LP")
+        : string.Empty;
+
+    public ValorantRank? ValorantRank => HasValorant ? Record.RankSnapshot?.ValorantRank : null;
     public bool HasValorantRank => ValorantRank is not null;
     public string ValorantRankText => ValorantRank switch
     {
@@ -107,10 +169,34 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
         var rank => rank.TierName
     };
 
-    public string QuickSwitchDetail => HasRankData ? PrimaryRankText : RiotIdDisplay;
-    public bool HasRankData => SoloQueue is not null || HasFlexRank || HasValorantRank;
-    public bool HasPrimaryRank => HasSoloRank || HasValorantRank;
-    public string PrimaryRankText => IsLeague ? SoloRankText : ValorantRankText;
+    public bool HasValorantDelta => HasValorant && Record.RankSnapshot?.ValorantRatingDelta is int d && d != 0;
+    public bool IsValorantDeltaPositive => (Record.RankSnapshot?.ValorantRatingDelta ?? 0) > 0;
+    public string ValorantDeltaText => Record.RankSnapshot?.ValorantRatingDelta is int d && d != 0
+        ? (d > 0 ? $"+{d} RR" : $"{d} RR")
+        : string.Empty;
+
+    public bool HasLeagueRankData => HasLeague && (SoloQueue is not null || HasFlexRank);
+    public bool HasRankData => HasLeagueRankData || HasValorantRank;
+    public bool HasPrimaryRank => DefaultGame == RiotGame.Valorant
+        ? (HasValorantRank || HasSoloRank)
+        : (HasSoloRank || HasValorantRank);
+
+    public string PrimaryRankText => DefaultGame == RiotGame.Valorant
+        ? (HasValorantRank ? ValorantRankText : SoloRankText)
+        : (HasLeague ? (SoloQueue is not null ? SoloRankText : (HasValorantRank ? ValorantRankText : SoloRankText)) : ValorantRankText);
+
+    public string QuickSwitchDetail
+    {
+        get
+        {
+            if (HasLeagueRankData && HasValorantRank)
+            {
+                return $"{SoloRankText} · {ValorantRankText}";
+            }
+
+            return HasRankData ? PrimaryRankText : RiotIdDisplay;
+        }
+    }
 
     public bool HasWinRate => SoloQueue is { TotalGames: > 0 };
     public string SoloWinLossOnlyText => SoloQueue is { TotalGames: > 0 }
@@ -120,8 +206,10 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
         ? $"{SoloQueue.WinRatePercent}%"
         : string.Empty;
 
-    public RankSource RankSource => IsLeague || HasValorantRank
-        ? Record.RankSnapshot?.Source ?? RankSource.None
+    public RankSource RankSource => HasLeague || HasValorantRank
+        ? (DefaultGame == RiotGame.Valorant && Record.RankSnapshot?.ValorantSource is { } vs && vs != RankSource.None
+            ? vs
+            : Record.RankSnapshot?.Source ?? RankSource.None)
         : RankSource.None;
 
     public QueueRank? FlexQueue => LeagueRank?.FlexQueue;
@@ -135,7 +223,9 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     {
         get
         {
-            var updated = IsLeague || HasValorantRank ? Record.RankSnapshot?.LastUpdatedUtc : null;
+            var updated = HasLeague || HasValorantRank
+                ? (Record.RankSnapshot?.LastUpdatedUtc ?? Record.RankSnapshot?.ValorantLastUpdatedUtc)
+                : null;
             if (!updated.HasValue)
             {
                 return localization.GetString("LabelUpdatedNever");
@@ -157,6 +247,15 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
             return localization.GetString("LabelUpdatedDays", Math.Max(1, (int)age.TotalDays));
         }
     }
+
+    public int GetSortRankScore(string gameFilter) => gameFilter switch
+    {
+        "lol" => SoloQueue?.RankScore ?? 0,
+        "valorant" => ValorantRank is { } vr ? vr.TierId * 100_000 + (vr.Rating ?? 0) : 0,
+        _ => DefaultGame == RiotGame.Valorant
+            ? (ValorantRank is { } vr2 ? vr2.TierId * 100_000 + (vr2.Rating ?? 0) : (SoloQueue?.RankScore ?? 0))
+            : Math.Max(SoloQueue?.RankScore ?? 0, ValorantRank is { } vr3 ? vr3.TierId * 100_000 + (vr3.Rating ?? 0) : 0)
+    };
 
     public void NotifyRelativeTimeChanged() => OnPropertyChanged(nameof(LastUpdatedText));
 

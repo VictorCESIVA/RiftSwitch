@@ -27,6 +27,9 @@ public sealed class AppPaths
         StagedUpdateMetadataPath = Path.Combine(UpdatesDirectory, "staged.json");
         DiagnosticLogPath = Path.Combine(LocalRootDirectory, "last-login.log");
         CrashLogPath = Path.Combine(LocalRootDirectory, "crash.log");
+        LeagueMainProfileDirectory = Path.Combine(RootDirectory, "lol-main-profile");
+        LeagueMainPersistedSettingsPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.json");
+        LeagueOriginalBackupPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.original.bak");
     }
 
     public bool IsCustomDataDirectory { get; }
@@ -40,6 +43,9 @@ public sealed class AppPaths
     public string StagedUpdateMetadataPath { get; }
     public string DiagnosticLogPath { get; }
     public string CrashLogPath { get; }
+    public string LeagueMainProfileDirectory { get; }
+    public string LeagueMainPersistedSettingsPath { get; }
+    public string LeagueOriginalBackupPath { get; }
 
     public static AppPaths FromArgs(IReadOnlyList<string>? args) =>
         new(ParseDataDirectoryArg(args));

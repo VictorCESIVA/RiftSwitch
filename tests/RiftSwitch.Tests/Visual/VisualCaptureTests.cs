@@ -37,6 +37,22 @@ public sealed class VisualCaptureTests
     }
 
     [VisualFact]
+    public void CaptureMainPopulatedEn_RendersLeagueAndValorantAccounts()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "main-populated-en.png");
+        CaptureMainWindowScenario(
+            outputPath,
+            language: "en",
+            populateAccounts: true,
+            isClientLive: true,
+            markFirstAccountLive: true,
+            searchQuery: string.Empty,
+            sortMode: MainViewModel.SortModeCustom,
+            statusKind: StatusBannerKind.None,
+            statusMessage: string.Empty);
+    }
+
+    [VisualFact]
     public void MainWindow_CompactAndWide()
     {
         foreach (var (width, height) in new[] { (660, 480), (1280, 800) })
@@ -139,6 +155,76 @@ public sealed class VisualCaptureTests
     }
 
     [VisualFact]
+    public void CaptureTrayQuickSwitchSpotlightHotkeyFr_RendersCenteredKeyboardMode()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "tray-quickswitch-spotlight-fr.png");
+        CaptureTrayQuickSwitchScenario(outputPath, language: "fr", openSearch: true, searchQuery: string.Empty, spotlightMode: true);
+    }
+
+    [VisualFact]
+    public void CaptureTrayQuickSwitchSpotlightHotkeyEn_RendersCenteredKeyboardMode()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "tray-quickswitch-spotlight-en.png");
+        CaptureTrayQuickSwitchScenario(outputPath, language: "en", openSearch: true, searchQuery: string.Empty, spotlightMode: true);
+    }
+
+    [VisualFact]
+    public void CaptureMainStreamerModeFr_RendersMaskedSensitiveFields()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "main-streamer-fr.png");
+        CaptureMainWindowScenario(
+            outputPath,
+            language: "fr",
+            populateAccounts: true,
+            isClientLive: true,
+            markFirstAccountLive: true,
+            searchQuery: string.Empty,
+            sortMode: MainViewModel.SortModeCustom,
+            statusKind: StatusBannerKind.None,
+            streamerMode: true);
+    }
+
+    [VisualFact]
+    public void CaptureBulkImportFr_RendersPreviewAndOptionsCleanly()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "bulk-import-fr.png");
+        CaptureBulkImportScenario(outputPath, "fr");
+    }
+
+    [VisualFact]
+    public void CaptureBulkImportEn_RendersPreviewAndOptionsCleanly()
+    {
+        var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "bulk-import-en.png");
+        CaptureBulkImportScenario(outputPath, "en");
+    }
+
+    private static void CaptureBulkImportScenario(string outputPath, string language)
+    {
+        CapturedImageInfo? captured = null;
+
+        WpfVisualHarness.RunOnSta(() =>
+        {
+            var localization = new LocalizationService();
+            WpfVisualHarness.ApplyCleanLanguage(localization, language);
+
+            var existing = new List<AccountRecord>
+            {
+                new() { Alias = "Main Challenger", Username = "rift_main_euw" }
+            };
+            var vm = new BulkImportViewModel(localization, existing)
+            {
+                RawText = "smurf_one:Pass123!:EUW Smurf:Smurf#EUW\nrift_main_euw:NewPass999\nbadline\nsmurf_two:Pass456!",
+                BatchTag = "Smurf"
+            };
+
+            var window = new BulkImportWindow(vm);
+            captured = WpfVisualHarness.CaptureWindow(window, outputPath);
+        });
+
+        AssertCapturedImageValid(captured, minWidth: 580, minHeight: 450);
+    }
+
+    [VisualFact]
     public void CaptureTrayQuickSwitchEnSearch_RendersFilterAndCompactList()
     {
         var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "tray-quickswitch-en.png");
@@ -155,7 +241,7 @@ public sealed class VisualCaptureTests
         string sortMode,
         StatusBannerKind statusKind,
         string? statusMessage = null,
-        string? statusMessageKey = null, int width = 840, int height = 680)
+        string? statusMessageKey = null, int width = 840, int height = 680, bool streamerMode = false)
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchVisual_" + Guid.NewGuid().ToString("N"));
 
@@ -200,7 +286,8 @@ public sealed class VisualCaptureTests
                     Language = language,
                     SortMode = sortMode,
                     WindowWidth = 840,
-                    WindowHeight = 680
+                    WindowHeight = 680,
+                    StreamerModeEnabled = streamerMode
                 });
 
                 using var opGg = new OpGgRankProvider();
@@ -257,8 +344,15 @@ public sealed class VisualCaptureTests
                     Assert.Equal(populateAccounts, window.SearchBox.IsVisible);
                     Assert.Equal(populateAccounts, window.SortComboBox.IsVisible);
                     if (!populateAccounts) return;
+                    if (streamerMode)
+                    {
+                        Assert.True(vm.IsStreamerModeEnabled);
+                        Assert.Equal("••••#•••", vm.FilteredAccounts[0].RiotIdDisplay);
+                    }
                     window.SearchBox.Text = "  valoRant ";
-                    Assert.False(Assert.Single(vm.FilteredAccounts).IsLeague);
+                    Assert.Equal(2, vm.FilteredAccounts.Count);
+                    Assert.Contains(vm.FilteredAccounts, a => a.IsMultiGame);
+                    Assert.Contains(vm.FilteredAccounts, a => !a.IsLeague);
                     window.SearchBox.Text = "no such account";
                     Assert.True(vm.IsEmptyFiltered);
                     vm.ClearSearchCommand.Execute(null);
@@ -279,7 +373,8 @@ public sealed class VisualCaptureTests
         string language,
         bool openSearch,
         string searchQuery,
-        RiotGame spotlightGame = RiotGame.LeagueOfLegends)
+        RiotGame spotlightGame = RiotGame.LeagueOfLegends,
+        bool spotlightMode = false)
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "RiftSwitchTrayVisual_" + Guid.NewGuid().ToString("N"));
 
@@ -344,11 +439,13 @@ public sealed class VisualCaptureTests
                 await vm.ReloadAccountsAsync();
 
                 var window = new TrayQuickSwitchWindow(vm, localization, isGameRunning: () => false, enableAutoHide: false);
+                window.ViewModel.IsSpotlightMode = spotlightMode;
                 if (openSearch)
                 {
                     window.ViewModel.IsSearchOpen = true;
                     window.ViewModel.SearchQuery = searchQuery;
                 }
+                window.ViewModel.EnsureValidSelection();
 
                 captured = WpfVisualHarness.CaptureWindow(window, outputPath);
             });
@@ -469,40 +566,48 @@ public sealed class VisualCaptureTests
     {
         var encrypted = protector.Protect("SampleSecret!123");
 
+        var mainAcc = new AccountRecord
+        {
+            Alias = "Main Challenger",
+            Username = "rift_main_euw",
+            ProtectedPasswordBase64 = encrypted,
+            RiotId = "Hextech Prodigy#EUW",
+            Region = LoLRegion.EUW,
+            Note = "Mid / Control Mages — Peak 1,142 LP",
+            Tags = ["Main", "Tryhard"],
+            IsFavorite = true,
+            IsLeagueMain = true,
+            SortOrder = 0,
+            LastUsedUtc = now.AddHours(-1),
+            RankSnapshot = new RankSnapshot
+            {
+                SummonerLevel = 412,
+                CachedIconPath = challengerIcon,
+                LastUpdatedUtc = now.AddMinutes(-4),
+                Source = RankSource.Lcu,
+                SoloLpDelta = 24,
+                SoloQueue = new QueueRank
+                {
+                    Tier = "CHALLENGER",
+                    LeaguePoints = 1084,
+                    Wins = 312,
+                    Losses = 241
+                },
+                FlexQueue = new QueueRank
+                {
+                    Tier = "MASTER",
+                    LeaguePoints = 215,
+                    Wins = 48,
+                    Losses = 31
+                },
+                ValorantRank = new ValorantRank(22, "Ascendant 2", 45),
+                ValorantRatingDelta = 18
+            }
+        };
+        mainAcc.SetEnabledGames(true, true, RiotGame.LeagueOfLegends);
         return
         [
-            new AccountRecord
-            {
-                Alias = "Main Challenger",
-                Username = "rift_main_euw",
-                ProtectedPasswordBase64 = encrypted,
-                RiotId = "Hextech Prodigy#EUW",
-                Region = LoLRegion.EUW,
-                Note = "Mid / Control Mages — Peak 1,142 LP",
-                SortOrder = 0,
-                LastUsedUtc = now.AddHours(-1),
-                RankSnapshot = new RankSnapshot
-                {
-                    SummonerLevel = 412,
-                    CachedIconPath = challengerIcon,
-                    LastUpdatedUtc = now.AddMinutes(-4),
-                    Source = RankSource.Lcu,
-                    SoloQueue = new QueueRank
-                    {
-                        Tier = "CHALLENGER",
-                        LeaguePoints = 1084,
-                        Wins = 312,
-                        Losses = 241
-                    },
-                    FlexQueue = new QueueRank
-                    {
-                        Tier = "MASTER",
-                        LeaguePoints = 215,
-                        Wins = 48,
-                        Losses = 31
-                    }
-                }
-            },
+            mainAcc,
             new AccountRecord
             {
                 Alias = "KR Bootcamp",

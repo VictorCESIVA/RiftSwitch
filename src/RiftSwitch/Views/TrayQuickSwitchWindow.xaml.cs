@@ -1,8 +1,10 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Threading;
 using RiftSwitch.Localization;
+using RiftSwitch.Models;
 using RiftSwitch.Services;
 using RiftSwitch.ViewModels;
 using WpfButton = System.Windows.Controls.Button;
@@ -19,6 +21,7 @@ public partial class TrayQuickSwitchWindow : Window
 
     private bool _allowRealClose;
     private bool _positionedInteractive;
+    private bool _isCenteredMode;
     private DateTimeOffset _lastDeactivatedUtc = DateTimeOffset.MinValue;
 
     public event EventHandler? OpenDashboardRequested;
@@ -26,6 +29,7 @@ public partial class TrayQuickSwitchWindow : Window
     public event EventHandler? RefreshRequested;
     public event EventHandler? QuitRequested;
     public event EventHandler<Guid>? SwitchAccountRequested;
+    public event EventHandler<(Guid AccountId, RiotGame? GameOverride)>? SwitchAccountGameRequested;
 
     public TrayQuickSwitchViewModel ViewModel => _viewModel;
 
@@ -57,7 +61,7 @@ public partial class TrayQuickSwitchWindow : Window
         {
             if (_positionedInteractive && IsVisible)
             {
-                PositionBottomRight();
+                PositionCurrentWindow();
             }
         };
     }
@@ -81,14 +85,60 @@ public partial class TrayQuickSwitchWindow : Window
             return true;
         }
 
+        _isCenteredMode = false;
+        _viewModel.IsSpotlightMode = false;
         _positionedInteractive = true;
         _viewModel.RefreshFromMain();
 
         Show();
         UpdateLayout();
-        PositionBottomRight();
+        PositionCurrentWindow();
         Activate();
         Focus();
+
+        if (_enableAutoHide)
+        {
+            _gameWatchTimer.Start();
+        }
+
+        return true;
+    }
+
+    public bool ShowCenteredForHotkey()
+    {
+        if (!TrayQuickSwitchViewModel.ShouldAllowOpen(_isGameRunning()))
+        {
+            HidePopover();
+            return false;
+        }
+
+        if (IsVisible && _isCenteredMode)
+        {
+            HidePopover();
+            return true;
+        }
+
+        _isCenteredMode = true;
+        _viewModel.IsSpotlightMode = true;
+        _positionedInteractive = true;
+        _viewModel.IsSearchOpen = true;
+        _viewModel.RefreshFromMain();
+        _viewModel.EnsureValidSelection();
+
+        Show();
+        UpdateLayout();
+        PositionCurrentWindow();
+
+        var hwnd = new WindowInteropHelper(this).Handle;
+        Win32InputHelper.BringWindowToFront(hwnd);
+        Activate();
+        Focus();
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            QuickSearchBox.Focus();
+            QuickSearchBox.SelectAll();
+        }, DispatcherPriority.Input);
 
         if (_enableAutoHide)
         {
@@ -102,6 +152,8 @@ public partial class TrayQuickSwitchWindow : Window
     {
         _gameWatchTimer.Stop();
         _positionedInteractive = false;
+        _isCenteredMode = false;
+        _viewModel.IsSpotlightMode = false;
         _viewModel.IsSearchOpen = false;
         if (IsVisible)
         {
@@ -123,6 +175,24 @@ public partial class TrayQuickSwitchWindow : Window
         if (e.PropertyName == nameof(TrayQuickSwitchViewModel.IsSearchOpen) && _viewModel.IsSearchOpen && IsVisible)
         {
             Dispatcher.BeginInvoke(() => QuickSearchBox.Focus());
+        }
+        else if (e.PropertyName == nameof(TrayQuickSwitchViewModel.SelectedAccount) &&
+                 _viewModel.SelectedAccount is { } selected &&
+                 _viewModel.OtherAccounts.Contains(selected))
+        {
+            OtherAccountsListBox.ScrollIntoView(selected);
+        }
+    }
+
+    private void PositionCurrentWindow()
+    {
+        if (_isCenteredMode)
+        {
+            Win32InputHelper.PositionWindowCenteredOnActiveMonitor(this);
+        }
+        else
+        {
+            PositionBottomRight();
         }
     }
 
@@ -157,21 +227,58 @@ public partial class TrayQuickSwitchWindow : Window
 
     private void Window_PreviewKeyDown(object sender, WpfKeyEventArgs e)
     {
-        if (e.Key != Key.Escape || Keyboard.Modifiers != ModifierKeys.None)
+        switch (e.Key)
         {
-            return;
-        }
+            case Key.Up:
+                _viewModel.MoveSelection(-1);
+                e.Handled = true;
+                return;
 
-        if (_viewModel.IsSearchOpen)
+            case Key.Down:
+                _viewModel.MoveSelection(1);
+                e.Handled = true;
+                return;
+
+            case Key.Enter:
+                if (_viewModel.SelectedAccount is { } selected)
+                {
+                    var gameOverride = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift)
+                        ? selected.SecondaryGame
+                        : null;
+                    DispatchSwitch(selected.Id, gameOverride);
+                    e.Handled = true;
+                }
+                return;
+
+            case Key.Escape when Keyboard.Modifiers == ModifierKeys.None:
+                if (_isCenteredMode && _viewModel.HasSearchQuery)
+                {
+                    _viewModel.ClearSearchCommand.Execute(null);
+                }
+                else if (!_isCenteredMode && _viewModel.IsSearchOpen)
+                {
+                    _viewModel.IsSearchOpen = false;
+                }
+                else
+                {
+                    HidePopover();
+                }
+                e.Handled = true;
+                return;
+        }
+    }
+
+    private void DispatchSwitch(Guid accountId, RiotGame? gameOverride = null)
+    {
+        HidePopover();
+        if (SwitchAccountGameRequested is not null)
         {
-            _viewModel.IsSearchOpen = false;
+            SwitchAccountGameRequested.Invoke(this, (accountId, gameOverride));
         }
         else
         {
-            HidePopover();
+            SwitchAccountRequested?.Invoke(this, accountId);
         }
-
-        e.Handled = true;
     }
 
     private void CopySpotlightRiotId_Click(object sender, RoutedEventArgs e) =>
@@ -179,25 +286,34 @@ public partial class TrayQuickSwitchWindow : Window
 
     private void SwitchSpotlight_Click(object sender, RoutedEventArgs e)
     {
-        var spotlight = _viewModel.SpotlightAccount;
-        if (spotlight is null)
+        if (_viewModel.SpotlightAccount is { } spotlight)
         {
-            return;
+            DispatchSwitch(spotlight.Id, spotlight.DefaultGame);
         }
+    }
 
-        HidePopover();
-        SwitchAccountRequested?.Invoke(this, spotlight.Id);
+    private void SwitchSpotlightSecondary_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SpotlightAccount is { SecondaryGame: { } sec } spotlight)
+        {
+            DispatchSwitch(spotlight.Id, sec);
+        }
     }
 
     private void SwitchAccount_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not WpfButton { Tag: AccountItemViewModel account })
+        if (sender is WpfButton { Tag: AccountItemViewModel account })
         {
-            return;
+            DispatchSwitch(account.Id, account.DefaultGame);
         }
+    }
 
-        HidePopover();
-        SwitchAccountRequested?.Invoke(this, account.Id);
+    private void SwitchAccountSecondary_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is WpfButton { Tag: AccountItemViewModel { SecondaryGame: { } sec } account })
+        {
+            DispatchSwitch(account.Id, sec);
+        }
     }
 
     private void OpenDashboard_Click(object sender, RoutedEventArgs e)

@@ -175,4 +175,125 @@
 
     <sys:String x:Key="BtnYes">Yes</sys:String>
     <sys:String x:Key="BtnNo">No</sys:String>
+
+    <sys:String x:Key="FilterAll">All</sys:String>
+    <sys:String x:Key="FilterLeague">LoL</sys:String>
+    <sys:String x:Key="FilterValorant">VALORANT</sys:String>
+    <sys:String x:Key="FilterClearTag">Clear tag filter</sys:String>
+
+    <sys:String x:Key="BtnLaunchLeagueShort">LoL</sys:String>
+    <sys:String x:Key="BtnLaunchValorantShort">VALO</sys:String>
+    <sys:String x:Key="TooltipFavorite">Pin as favorite</sys:String>
+    <sys:String x:Key="TooltipUnfavorite">Unpin favorite</sys:String>
+    <sys:String x:Key="BadgeMain">MAIN</sys:String>
+
+    <sys:String x:Key="MenuMoreActions">More actions</sys:String>
+    <sys:String x:Key="MenuSetLeagueMain">Set as League Main (settings sync)</sys:String>
+    <sys:String x:Key="MenuUnsetLeagueMain">Unset League Main</sys:String>
+    <sys:String x:Key="MenuCreateShortcut">Create desktop shortcut</sys:String>
+    <sys:String x:Key="MenuCreateShortcutLeague">Desktop shortcut (LoL)</sys:String>
+    <sys:String x:Key="MenuCreateShortcutValorant">Desktop shortcut (VALORANT)</sys:String>
+    <sys:String x:Key="MenuOpenOpGgLeague">Open OP.GG (LoL)</sys:String>
+    <sys:String x:Key="MenuOpenOpGgValorant">Open OP.GG (VALORANT)</sys:String>
+
+    <sys:String x:Key="FieldEnabledGames">Games *</sys:String>
+    <sys:String x:Key="FieldDefaultGame">Default game</sys:String>
+    <sys:String x:Key="FieldTags">Tags (optional, comma-separated)</sys:String>
+    <sys:String x:Key="FieldTagsHint">e.g. Main, Smurf, Duo</sys:String>
+    <sys:String x:Key="FieldFavorite">Pin as favorite at top of list</sys:String>
+    <sys:String x:Key="FieldLeagueMain">Designate as Main League account (settings source)</sys:String>
+    <sys:String x:Key="ErrGameRequired">Select at least one game for this account.</sys:String>
+    <sys:String x:Key="StatusLeagueMainAssigned">{0} is now the Main League account.</sys:String>
+    <sys:String x:Key="StatusLeagueMainCleared">{0} is no longer the Main League account.</sys:String>
+
+    <sys:String x:Key="TooltipStreamerMode">Streamer Mode (Ctrl+Shift+H): hide Riot IDs, notes &amp; logins</sys:String>
+    <sys:String x:Key="StatusStreamerModeOn">Streamer Mode enabled — Riot IDs and notes are hidden.</sys:String>
+    <sys:String x:Key="StatusStreamerModeOff">Streamer Mode disabled.</sys:String>
+    <sys:String x:Key="StatusRiotIdCopiedMasked">Riot ID copied to clipboard (hidden).</sys:String>
+
+    <sys:String x:Key="BtnPrefillSession">Pre-fill from active session</sys:String>
+    <sys:String x:Key="StatusSessionPrefilled">Detected active Riot/League session details filled in.</sys:String>
+    <sys:String x:Key="StatusSessionNotDetected">No signed-in Riot or League session detected.</sys:String>
+
+    <sys:String x:Key="ConfirmDuplicateTitle">Duplicate account detected</sys:String>
+    <sys:String x:Key="ConfirmDuplicateMessage">An existing account already uses {0}. Save anyway?</sys:String>
+    <sys:String x:Key="ConfirmDuplicateSaveAnyway">Save anyway</sys:String>
+
+    <sys:String x:Key="BtnBulkImport">Bulk Import</sys:String>
+    <sys:String x:Key="BulkImportTitle">Bulk Account Import</sys:String>
+    <sys:String x:Key="BulkImportSubtitle">Paste lines or load a .txt/.csv file. All passwords are encrypted immediately via Windows DPAPI.</sys:String>
+    <sys:String x:Key="BulkImportInputLabel">Accounts list (username:password[:alias[:Name#TAG]])</sys:String>
+    <sys:String x:Key="BulkImportInputHint">account1:password123&#x0a;account2:password456:My Smurf:Smurf#EUW</sys:String>
+    <sys:String x:Key="BulkImportLoadFile">Load .txt / .csv...</sys:String>
+    <sys:String x:Key="BulkImportStrictMode">Strict username:password only (allow ':' inside passwords)</sys:String>
+    <sys:String x:Key="BulkImportDuplicatePolicy">When username already exists:</sys:String>
+    <sys:String x:Key="BulkImportSkip">Skip duplicates</sys:String>
+    <sys:String x:Key="BulkImportUpdatePassword">Update existing password</sys:String>
+    <sys:String x:Key="BulkImportBatchTag">Batch tag (optional)</sys:String>
+    <sys:String x:Key="BulkImportBatchTagHint">e.g. Smurf, Batch</sys:String>
+    <sys:String x:Key="BulkImportPreviewLabel">Preview</sys:String>
+    <sys:String x:Key="BulkImportPreviewSummary">{0} new · {1} duplicate(s) · {2} invalid</sys:String>
+    <sys:String x:Key="BulkImportAction">Import accounts</sys:String>
+    <sys:String x:Key="BulkStatusNew">Ready</sys:String>
+    <sys:String x:Key="BulkStatusDuplicate">Duplicate ({0})</sys:String>
+    <sys:String x:Key="StatusBulkImported">Imported {0} account(s), updated {1}, skipped {2}.</sys:String>
+    <sys:String x:Key="StatusBulkImportedFileReminder">Imported {0} account(s), updated {1}, skipped {2}. Remember to delete the plaintext file if no longer needed.</sys:String>
+    <sys:String x:Key="ErrBulkLineInvalid">Invalid format (expected username:password)</sys:String>
+    <sys:String x:Key="ErrBulkInvalidRiotId">Invalid Riot ID (expected Name#TAG)</sys:String>
+
+    <sys:String x:Key="BtnExportEncrypted">Export encrypted backup</sys:String>
+    <sys:String x:Key="BtnImportEncrypted">Import encrypted backup</sys:String>
+    <sys:String x:Key="BackupExportTitle">Export Encrypted Backup (.riftswitch)</sys:String>
+    <sys:String x:Key="BackupImportTitle">Import Encrypted Backup (.riftswitch)</sys:String>
+    <sys:String x:Key="BackupExportSubtitle">Protect your portable backup with a master password (AES-256-GCM + PBKDF2).</sys:String>
+    <sys:String x:Key="BackupImportSubtitle">Enter the master password used when creating this backup archive.</sys:String>
+    <sys:String x:Key="BackupMasterPassword">Master password *</sys:String>
+    <sys:String x:Key="BackupConfirmPassword">Confirm password *</sys:String>
+    <sys:String x:Key="BackupIncludeSettings">Include preferences &amp; Riot API key</sys:String>
+    <sys:String x:Key="BackupImportModeLabel">Import mode</sys:String>
+    <sys:String x:Key="BackupImportModeMerge">Merge with existing accounts (recommended)</sys:String>
+    <sys:String x:Key="BackupImportModeReplace">Replace all existing accounts</sys:String>
+    <sys:String x:Key="ErrBackupPasswordShort">Master password must be at least 6 characters.</sys:String>
+    <sys:String x:Key="ErrBackupPasswordMismatch">Passwords do not match.</sys:String>
+    <sys:String x:Key="ErrBackupWrongPassword">Incorrect master password or corrupted archive.</sys:String>
+    <sys:String x:Key="ErrBackupInvalidFormat">This file is not a valid RiftSwitch backup archive.</sys:String>
+    <sys:String x:Key="StatusBackupExported">Encrypted backup exported to {0}.</sys:String>
+    <sys:String x:Key="StatusBackupImported">Backup restored: {0} imported, {1} updated.</sys:String>
+    <sys:String x:Key="BtnExportAction">Export</sys:String>
+    <sys:String x:Key="BtnImportAction">Import</sys:String>
+
+    <sys:String x:Key="SettingsHotkey">Global Quick-Switch shortcut</sys:String>
+    <sys:String x:Key="SettingsHotkeyHint">Click the field and press a key combination (default: Ctrl+Alt+R) to open Spotlight Quick-Switch anywhere.</sys:String>
+    <sys:String x:Key="SettingsHotkeyPlaceholder">Press a shortcut (e.g. Ctrl+Alt+R)…</sys:String>
+    <sys:String x:Key="SettingsHotkeyConflict">Shortcut {0} is already used by another app.</sys:String>
+    <sys:String x:Key="SettingsHotkeyInvalid">Include at least one modifier key (Ctrl, Alt, Shift, Win) plus a key.</sys:String>
+    <sys:String x:Key="SettingsHotkeyDisabled">Global shortcut disabled.</sys:String>
+    <sys:String x:Key="BtnClearHotkey">Disable</sys:String>
+    <sys:String x:Key="BtnResetHotkey">Default</sys:String>
+
+    <sys:String x:Key="SettingsSyncLeagueMain">Sync League in-game settings from Main account</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainHint">Keeps PersistedSettings.json writable on your Main account to capture changes automatically, and locks it read-only on other League accounts.</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainActive">Main: {0} ({1})</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainNone">No Main League account designated yet (use the ⋯ menu on a League account).</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainCaptured">profile captured</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainPending">waiting for capture</sys:String>
+    <sys:String x:Key="BtnCaptureMainNow">Capture now</sys:String>
+    <sys:String x:Key="StatusMainProfileCaptured">Captured current League PersistedSettings.json as Main profile.</sys:String>
+    <sys:String x:Key="StatusMainProfileCaptureFailed">Could not find Config\PersistedSettings.json in the League folder.</sys:String>
+
+    <sys:String x:Key="StatusShortcutCreated">Desktop shortcut created: {0}</sys:String>
+    <sys:String x:Key="StatusShortcutFailed">Could not create desktop shortcut: {0}</sys:String>
+    <sys:String x:Key="StatusCliAccountNotFound">No saved account matched "{0}".</sys:String>
+
+    <sys:String x:Key="SettingsSectionBackupDiagnostics">BACKUP &amp; DIAGNOSTICS</sys:String>
+    <sys:String x:Key="SettingsDiagnosticsLabel">Anonymized environment check</sys:String>
+    <sys:String x:Key="SettingsDiagnosticsSummaryFormat">Riot: {0} · League: {1} · Session: {2} · Hotkey: {3}</sys:String>
+    <sys:String x:Key="BtnRefreshDiagnostics">Scan</sys:String>
+    <sys:String x:Key="BtnCopyDiagnostics">Copy report</sys:String>
+    <sys:String x:Key="BtnExportDiagnostics">Export .txt</sys:String>
+    <sys:String x:Key="StatusDiagnosticsCopied">Anonymized diagnostic report copied to clipboard.</sys:String>
+    <sys:String x:Key="StatusDiagnosticsExported">Anonymized diagnostic report saved to {0}.</sys:String>
+
+    <sys:String x:Key="BtnClear">Clear</sys:String>
+    <sys:String x:Key="TrayQuickSwitchKeyboardHint">↑↓ Navigate · ↵ Launch · Shift+↵ 2nd game · Esc Close</sys:String>
 </ResourceDictionary>

@@ -1,0 +1,303 @@
+<Window x:Class="RiftSwitch.Views.BulkImportWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:RiftSwitch.Converters"
+        xmlns:models="clr-namespace:RiftSwitch.Models"
+        xmlns:services="clr-namespace:RiftSwitch.Services"
+        xmlns:vm="clr-namespace:RiftSwitch.ViewModels"
+        Title="{DynamicResource BulkImportTitle}"
+        Width="640"
+        SizeToContent="Height"
+        ResizeMode="NoResize"
+        Foreground="{StaticResource TextPrimaryBrush}"
+        Background="{StaticResource BgPrimaryBrush}"
+        WindowStartupLocation="CenterOwner"
+        Icon="pack://application:,,,/RiftSwitch;component/Assets/app.ico">
+
+    <Window.Resources>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
+        <conv:NullOrEmptyToVisibilityConverter x:Key="NullToVis" />
+    </Window.Resources>
+
+    <Border Padding="22,18,22,20" Background="{StaticResource BgPrimaryBrush}">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <StackPanel Grid.Row="0" Margin="0,0,0,12">
+                <TextBlock Text="{DynamicResource BulkImportTitle}"
+                           FontSize="19"
+                           FontWeight="SemiBold"
+                           Foreground="{StaticResource TextPrimaryBrush}" />
+                <TextBlock Text="{DynamicResource BulkImportSubtitle}"
+                           Margin="0,3,0,0"
+                           FontSize="11.5"
+                           TextWrapping="Wrap"
+                           Foreground="{StaticResource TextSecondaryBrush}" />
+            </StackPanel>
+
+            <ScrollViewer Grid.Row="1"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel>
+                    <!-- Input header -->
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0"
+                                   Text="{DynamicResource BulkImportInputLabel}"
+                                   FontWeight="SemiBold"
+                                   TextTrimming="CharacterEllipsis"
+                                   Margin="0,0,10,0"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Grid.Column="1" Orientation="Horizontal">
+                            <Button Content="{DynamicResource BulkImportLoadFile}"
+                                    Click="LoadFile_Click"
+                                    Padding="10,4.5"
+                                    FontSize="11.5"
+                                    Style="{StaticResource SecondaryButtonStyle}"
+                                    Margin="0,0,6,0" />
+                            <Button Command="{Binding ClearTextCommand}"
+                                    Visibility="{Binding HasAnyPreview, Converter={StaticResource BoolToVis}}"
+                                    Content="{DynamicResource BtnClear}"
+                                    Padding="9,4.5"
+                                    FontSize="11.5"
+                                    Style="{StaticResource SecondaryButtonStyle}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <Grid Margin="0,0,0,8">
+                        <TextBox x:Name="BulkTextBox"
+                                 Text="{Binding RawText, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True"
+                                 TextWrapping="NoWrap"
+                                 Height="104"
+                                 FontFamily="Consolas"
+                                 FontSize="12"
+                                 Padding="10,8"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto"
+                                 Style="{StaticResource DarkTextBoxStyle}" />
+                        <TextBlock Text="{DynamicResource BulkImportInputHint}"
+                                   IsHitTestVisible="False"
+                                   Margin="12,9,12,0"
+                                   FontFamily="Consolas"
+                                   FontSize="11.5"
+                                   Foreground="{StaticResource TextMutedBrush}"
+                                   Visibility="{Binding Text.IsEmpty, ElementName=BulkTextBox, Converter={StaticResource BoolToVis}}" />
+                    </Grid>
+
+                    <CheckBox IsChecked="{Binding StrictUserPassColon}"
+                              Style="{StaticResource DarkCheckBoxStyle}"
+                              Margin="0,0,0,12">
+                        <TextBlock Text="{DynamicResource BulkImportStrictMode}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </CheckBox>
+
+                    <!-- Batch Defaults Card -->
+                    <Border Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="12,10"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="{DynamicResource FieldEnabledGames}"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,12,0"
+                                               VerticalAlignment="Center" />
+                                    <CheckBox IsChecked="{Binding EnableLeague}"
+                                              Style="{StaticResource DarkCheckBoxStyle}"
+                                              Margin="0,0,14,0">
+                                        <TextBlock Text="{DynamicResource GameLeagueOfLegends}" FontSize="12" />
+                                    </CheckBox>
+                                    <CheckBox IsChecked="{Binding EnableValorant}"
+                                              Style="{StaticResource DarkCheckBoxStyle}">
+                                        <TextBlock Text="{DynamicResource GameValorant}" FontSize="12" />
+                                    </CheckBox>
+                                </StackPanel>
+
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Visibility="{Binding ShowDefaultGameSelector, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{DynamicResource FieldDefaultGame}"
+                                               FontSize="11.5"
+                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                               VerticalAlignment="Center"
+                                               Margin="0,0,6,0" />
+                                    <ComboBox SelectedValue="{Binding DefaultGame}"
+                                              SelectedValuePath="Tag"
+                                              MinWidth="115"
+                                              Style="{StaticResource DarkComboBoxStyle}">
+                                        <ComboBoxItem Tag="{x:Static models:RiotGame.LeagueOfLegends}"
+                                                      Content="{DynamicResource BtnLaunchLeagueShort}" />
+                                        <ComboBoxItem Tag="{x:Static models:RiotGame.Valorant}"
+                                                      Content="{DynamicResource BtnLaunchValorantShort}" />
+                                    </ComboBox>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="150" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0"
+                                            Margin="0,0,10,0"
+                                            Visibility="{Binding ShowLeagueRegion, Converter={StaticResource BoolToVis}}">
+                                    <TextBlock Text="{DynamicResource FieldRegion}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,4" />
+                                    <ComboBox ItemsSource="{Binding Regions}"
+                                              SelectedItem="{Binding SelectedRegion}"
+                                              DisplayMemberPath="Code"
+                                              Style="{StaticResource DarkComboBoxStyle}" />
+                                </StackPanel>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{DynamicResource BulkImportBatchTag}"
+                                               FontSize="11.5"
+                                               FontWeight="SemiBold"
+                                               Margin="0,0,0,4" />
+                                    <Grid>
+                                        <TextBox x:Name="BatchTagBox"
+                                                 Text="{Binding BatchTag, UpdateSourceTrigger=PropertyChanged}"
+                                                 Style="{StaticResource DarkTextBoxStyle}" />
+                                        <TextBlock Text="{DynamicResource BulkImportBatchTagHint}"
+                                                   IsHitTestVisible="False"
+                                                   Margin="12,0,10,0"
+                                                   FontSize="11.5"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{StaticResource TextMutedBrush}"
+                                                   Visibility="{Binding Text.IsEmpty, ElementName=BatchTagBox, Converter={StaticResource BoolToVis}}" />
+                                    </Grid>
+                                </StackPanel>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Duplicate policy -->
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                        <TextBlock Text="{DynamicResource BulkImportDuplicatePolicy}"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center"
+                                   Margin="0,0,12,0" />
+                        <RadioButton GroupName="DupPolicy"
+                                     IsChecked="{Binding IsSkipDuplicates}"
+                                     Style="{StaticResource DarkRadioButtonStyle}"
+                                     Margin="0,0,14,0">
+                            <TextBlock Text="{DynamicResource BulkImportSkip}" FontSize="12" />
+                        </RadioButton>
+                        <RadioButton GroupName="DupPolicy"
+                                     IsChecked="{Binding IsUpdateDuplicatePasswords}"
+                                     Style="{StaticResource DarkRadioButtonStyle}">
+                            <TextBlock Text="{DynamicResource BulkImportUpdatePassword}" FontSize="12" />
+                        </RadioButton>
+                    </StackPanel>
+
+                    <!-- Live Preview -->
+                    <DockPanel Margin="0,0,0,6">
+                        <TextBlock DockPanel.Dock="Right"
+                                   Text="{Binding PreviewSummaryText}"
+                                   FontSize="11.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource AccentBrush}" />
+                        <TextBlock Text="{DynamicResource BulkImportPreviewLabel}"
+                                   FontWeight="SemiBold"
+                                   FontSize="12" />
+                    </DockPanel>
+
+                    <Border Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Margin="0,0,0,14"
+                            Visibility="{Binding HasAnyPreview, Converter={StaticResource BoolToVis}}">
+                        <ListBox ItemsSource="{Binding PreviewItems}"
+                                 MaxHeight="135"
+                                 Style="{StaticResource VirtualizedCardListBoxStyle}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate DataType="{x:Type vm:BulkImportPreviewItem}">
+                                    <Border BorderThickness="0,0,0,1"
+                                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                                            Padding="10,5.5">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="34" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0"
+                                                       Text="{Binding LineNumber}"
+                                                       FontSize="11"
+                                                       Foreground="{StaticResource TextMutedBrush}"
+                                                       VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding RawPreview}"
+                                                           FontFamily="Consolas"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource TextPrimaryBrush}" />
+                                                <TextBlock Text="{Binding Alias, StringFormat=' → {0}'}"
+                                                           FontSize="11.5"
+                                                           Foreground="{StaticResource TextSecondaryBrush}"
+                                                           Visibility="{Binding Alias, Converter={StaticResource NullToVis}}" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2"
+                                                       Text="{Binding StatusText}"
+                                                       FontSize="11"
+                                                       FontWeight="SemiBold"
+                                                       VerticalAlignment="Center">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#F87171" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Status}" Value="{x:Static services:BulkImportRowStatus.New}">
+                                                                <Setter Property="Foreground" Value="#6EE787" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="{x:Static services:BulkImportRowStatus.DuplicateUsername}">
+                                                                <Setter Property="Foreground" Value="#E6B759" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- Sticky Actions -->
+            <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right">
+                <Button Content="{DynamicResource BtnCancel}"
+                        Click="Cancel_Click"
+                        IsCancel="True"
+                        MinWidth="96"
+                        Style="{StaticResource SecondaryButtonStyle}"
+                        Margin="0,0,10,0" />
+                <Button Content="{DynamicResource BulkImportAction}"
+                        IsEnabled="{Binding CanImport}"
+                        Click="Import_Click"
+                        IsDefault="True"
+                        MinWidth="128"
+                        Style="{StaticResource PrimaryButtonStyle}" />
+            </StackPanel>
+        </Grid>
+    </Border>
+</Window>

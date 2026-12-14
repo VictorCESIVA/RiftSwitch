@@ -159,6 +159,27 @@ public sealed class AccountStore : IDisposable
         var accounts = await JsonSerializer.DeserializeAsync<List<AccountRecord>>(stream, JsonOptions, cancellationToken)
             ?? throw new JsonException("Accounts JSON deserialized to null.");
 
+        var mainAssigned = false;
+        foreach (var acc in accounts)
+        {
+            acc.Tags = AccountRecord.NormalizeTags(acc.Tags);
+            if (!acc.HasGame(RiotGame.LeagueOfLegends))
+            {
+                acc.IsLeagueMain = false;
+            }
+            else if (acc.IsLeagueMain)
+            {
+                if (mainAssigned)
+                {
+                    acc.IsLeagueMain = false;
+                }
+                else
+                {
+                    mainAssigned = true;
+                }
+            }
+        }
+
         return accounts
             .OrderBy(a => a.SortOrder)
             .ThenBy(a => a.Alias, StringComparer.OrdinalIgnoreCase)

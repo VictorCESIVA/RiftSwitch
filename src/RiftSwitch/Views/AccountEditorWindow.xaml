@@ -25,55 +25,84 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0"
-                       Text="{Binding WindowTitle}"
-                       FontSize="20"
-                       FontWeight="SemiBold"
-                       Foreground="{StaticResource TextPrimaryBrush}" />
+            <DockPanel Grid.Row="0" LastChildFill="True">
+                <Button DockPanel.Dock="Right"
+                        Command="{Binding PrefillFromActiveSessionCommand}"
+                        Visibility="{Binding CanPrefillSession, Converter={StaticResource BoolToVis}}"
+                        IsEnabled="{Binding IsDetectingSession, Converter={StaticResource InvBoolToVis}}"
+                        Padding="10,5"
+                        FontSize="11.5"
+                        VerticalAlignment="Center"
+                        Style="{StaticResource SecondaryButtonStyle}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Path Data="{StaticResource IconRefresh}"
+                              Width="11.5"
+                              Height="11.5"
+                              Margin="0,0,6,0"
+                              Stretch="Uniform"
+                              VerticalAlignment="Center"
+                              Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                        <TextBlock Text="{DynamicResource BtnPrefillSession}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <TextBlock Text="{Binding WindowTitle}"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Foreground="{StaticResource TextPrimaryBrush}" />
+            </DockPanel>
 
             <ScrollViewer Grid.Row="1"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled">
                 <StackPanel>
-            <!-- DPAPI Security Notice -->
-            <Border Background="{StaticResource BgSurfaceBrush}"
-                    BorderBrush="{StaticResource BorderSubtleBrush}"
-                    BorderThickness="1"
-                    CornerRadius="5"
-                    Padding="10,8"
-                    Margin="0,10,0,16">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0"
-                          Data="{StaticResource IconShield}"
-                          Width="16"
-                          Height="16"
-                          Margin="0,0,9,0"
-                          Stretch="Uniform"
-                          VerticalAlignment="Center"
-                          Fill="{StaticResource TextSecondaryBrush}" />
-                    <TextBlock Grid.Column="1"
-                               Text="{DynamicResource SecurityNoteDpapi}"
-                               FontSize="11.5"
-                               LineHeight="16"
-                               TextWrapping="Wrap"
-                               VerticalAlignment="Center"
-                               Foreground="{StaticResource TextSecondaryBrush}" />
-                </Grid>
-            </Border>
+                    <!-- DPAPI Security Notice -->
+                    <Border Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="5"
+                            Padding="10,8"
+                            Margin="0,10,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0"
+                                  Data="{StaticResource IconShield}"
+                                  Width="16"
+                                  Height="16"
+                                  Margin="0,0,9,0"
+                                  Stretch="Uniform"
+                                  VerticalAlignment="Center"
+                                  Fill="{StaticResource TextSecondaryBrush}" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{DynamicResource SecurityNoteDpapi}"
+                                       FontSize="11.5"
+                                       LineHeight="16"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource TextSecondaryBrush}" />
+                        </Grid>
+                    </Border>
 
-            <!-- Alias and game -->
-            <Grid Margin="0,0,0,13">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="172" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
+                    <!-- Session prefill feedback -->
+                    <Border Background="{StaticResource AccentSoftBrush}"
+                            BorderBrush="{StaticResource AccentBorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,6.5"
+                            Margin="0,0,0,12"
+                            Visibility="{Binding HasSessionDetectFeedback, Converter={StaticResource BoolToVis}}">
+                        <TextBlock Text="{Binding SessionDetectFeedback}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{StaticResource TextPrimaryBrush}" />
+                    </Border>
+
+                    <!-- Alias -->
                     <TextBlock Text="{DynamicResource FieldAlias}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                    <Grid>
+                    <Grid Margin="0,0,0,12">
                         <TextBox x:Name="AliasBox"
                                  AutomationProperties.Name="{DynamicResource FieldAlias}"
                                  Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
@@ -86,192 +115,317 @@
                                    Foreground="{StaticResource TextMutedBrush}"
                                    Visibility="{Binding Text.IsEmpty, ElementName=AliasBox, Converter={StaticResource BoolToVis}}" />
                     </Grid>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Margin="12,0,0,0">
-                    <TextBlock x:Name="GameLabel"
-                               Text="{DynamicResource FieldGame}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                    <ComboBox SelectedValue="{Binding SelectedGame}"
-                              SelectedValuePath="Tag"
-                              AutomationProperties.LabeledBy="{Binding ElementName=GameLabel}"
-                              Style="{StaticResource DarkComboBoxStyle}">
-                        <ComboBoxItem Tag="{x:Static models:RiotGame.LeagueOfLegends}"
-                                      Content="{DynamicResource GameLeagueOfLegends}" />
-                        <ComboBoxItem Tag="{x:Static models:RiotGame.Valorant}"
-                                      Content="{DynamicResource GameValorant}" />
-                    </ComboBox>
-                </StackPanel>
-            </Grid>
 
-            <!-- Username -->
-            <TextBlock Text="{DynamicResource FieldUsername}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,13">
-                <TextBox x:Name="UsernameBox"
-                         AutomationProperties.Name="{DynamicResource FieldUsername}"
-                         Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
-                         Style="{StaticResource DarkTextBoxStyle}" />
-                <TextBlock Text="{DynamicResource FieldUsernameHint}"
-                           IsHitTestVisible="False"
-                           Margin="12,0,12,0"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{StaticResource TextMutedBrush}"
-                           Visibility="{Binding Text.IsEmpty, ElementName=UsernameBox, Converter={StaticResource BoolToVis}}" />
-            </Grid>
+                    <!-- Enabled Games & Default Game -->
+                    <Border Background="{StaticResource BgSurfaceBrush}"
+                            BorderBrush="{StaticResource BorderSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="12,9"
+                            Margin="0,0,0,12">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <TextBlock Text="{DynamicResource FieldEnabledGames}"
+                                           FontWeight="SemiBold"
+                                           FontSize="12"
+                                           Margin="0,0,0,7" />
+                                <StackPanel Orientation="Horizontal">
+                                    <CheckBox IsChecked="{Binding IsLeagueEnabled}"
+                                              AutomationProperties.Name="{DynamicResource GameLeagueOfLegends}"
+                                              Style="{StaticResource DarkCheckBoxStyle}"
+                                              Margin="0,0,16,0">
+                                        <TextBlock Text="{DynamicResource GameLeagueOfLegends}" FontSize="12.5" />
+                                    </CheckBox>
+                                    <CheckBox IsChecked="{Binding IsValorantEnabled}"
+                                              AutomationProperties.Name="{DynamicResource GameValorant}"
+                                              Style="{StaticResource DarkCheckBoxStyle}">
+                                        <TextBlock Text="{DynamicResource GameValorant}" FontSize="12.5" />
+                                    </CheckBox>
+                                </StackPanel>
+                            </StackPanel>
 
-            <!-- Password -->
-            <TextBlock Text="{DynamicResource FieldPassword}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,13">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid Grid.Column="0">
-                    <PasswordBox x:Name="PasswordBoxControl"
-                                 AutomationProperties.Name="{DynamicResource FieldPassword}"
-                                 PasswordChanged="PasswordBoxControl_OnPasswordChanged"
-                                 Style="{StaticResource DarkPasswordBoxStyle}"
-                                 Visibility="{Binding ShowPassword, Converter={StaticResource InvBoolToVis}}" />
-                    <TextBox x:Name="PasswordPlainBox"
-                             AutomationProperties.Name="{DynamicResource FieldPassword}"
-                             Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
-                             Style="{StaticResource DarkTextBoxStyle}"
-                             Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
-                    <TextBlock Text="{DynamicResource FieldPasswordEditHint}"
-                               IsHitTestVisible="False"
-                               Margin="12,0,12,0"
-                               VerticalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               Foreground="{StaticResource TextMutedBrush}">
-                        <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                                <Style.Triggers>
-                                    <MultiDataTrigger>
-                                        <MultiDataTrigger.Conditions>
-                                            <Condition Binding="{Binding IsEditMode}" Value="True" />
-                                            <Condition Binding="{Binding Password}" Value="" />
-                                        </MultiDataTrigger.Conditions>
-                                        <Setter Property="Visibility" Value="Visible" />
-                                    </MultiDataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </TextBlock.Style>
-                    </TextBlock>
-                </Grid>
+                            <StackPanel Grid.Column="1"
+                                        Width="148"
+                                        Margin="12,0,0,0"
+                                        Visibility="{Binding ShowDefaultGameSelector, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="{DynamicResource FieldDefaultGame}"
+                                           FontWeight="SemiBold"
+                                           FontSize="11.5"
+                                           Margin="0,0,0,4" />
+                                <ComboBox SelectedValue="{Binding DefaultGame}"
+                                          SelectedValuePath="Tag"
+                                          Style="{StaticResource DarkComboBoxStyle}">
+                                    <ComboBoxItem Tag="{x:Static models:RiotGame.LeagueOfLegends}"
+                                                  Content="{DynamicResource BtnLaunchLeagueShort}" />
+                                    <ComboBoxItem Tag="{x:Static models:RiotGame.Valorant}"
+                                                  Content="{DynamicResource BtnLaunchValorantShort}" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
 
-                <Button Grid.Column="1"
-                        Width="38"
-                        Padding="0"
-                        Margin="8,0,0,0"
-                        Click="TogglePasswordVisibility_Click">
-                    <Button.Style>
-                        <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
-                            <Setter Property="ToolTip" Value="{DynamicResource BtnShowPassword}" />
-                            <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnShowPassword}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding ShowPassword}" Value="True">
-                                    <Setter Property="ToolTip" Value="{DynamicResource BtnHidePassword}" />
-                                    <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnHidePassword}" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Button.Style>
-                    <Path Width="16"
-                          Height="16"
-                          Stretch="Uniform"
-                          Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
-                        <Path.Style>
-                            <Style TargetType="Path">
-                                <Setter Property="Data" Value="{StaticResource IconEye}" />
-                                <Style.Triggers>
-                                    <DataTrigger Binding="{Binding ShowPassword}" Value="True">
-                                        <Setter Property="Data" Value="{StaticResource IconEyeOff}" />
-                                    </DataTrigger>
-                                </Style.Triggers>
-                            </Style>
-                        </Path.Style>
-                    </Path>
-                </Button>
-            </Grid>
-
-            <!-- Riot ID + Region -->
-            <Grid Margin="0,0,0,13">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <StackPanel>
-                    <TextBlock Text="{DynamicResource FieldRiotId}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                    <Grid>
-                        <TextBox x:Name="RiotIdBox"
-                                 AutomationProperties.Name="{DynamicResource FieldRiotId}"
-                                 Text="{Binding RiotId, UpdateSourceTrigger=PropertyChanged}"
-                                 Style="{StaticResource DarkTextBoxStyle}" />
-                        <TextBlock Text="{DynamicResource FieldRiotIdHint}"
-                                   IsHitTestVisible="False"
-                                   Margin="12,0,10,0"
-                                   FontSize="12"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"
-                                   Foreground="{StaticResource TextMutedBrush}"
-                                   Visibility="{Binding Text.IsEmpty, ElementName=RiotIdBox, Converter={StaticResource BoolToVis}}" />
+                    <!-- Username (masked when Streamer Mode is active) -->
+                    <TextBlock Text="{DynamicResource FieldUsername}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0">
+                            <TextBox x:Name="UsernameBox"
+                                     AutomationProperties.Name="{DynamicResource FieldUsername}"
+                                     Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource DarkTextBoxStyle}"
+                                     Visibility="{Binding ShowUsername, Converter={StaticResource BoolToVis}}" />
+                            <TextBox Text="••••••••"
+                                     IsReadOnly="True"
+                                     Style="{StaticResource DarkTextBoxStyle}"
+                                     Foreground="{StaticResource TextMutedBrush}"
+                                     Visibility="{Binding ShowUsername, Converter={StaticResource InvBoolToVis}}" />
+                            <TextBlock Text="{DynamicResource FieldUsernameHint}"
+                                       IsHitTestVisible="False"
+                                       Margin="12,0,12,0"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource TextMutedBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding ShowUsername}" Value="True" />
+                                                    <Condition Binding="{Binding Text.IsEmpty, ElementName=UsernameBox}" Value="True" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
+                        <Button Grid.Column="1"
+                                Width="38"
+                                Padding="0"
+                                Margin="8,0,0,0"
+                                Visibility="{Binding IsStreamerMode, Converter={StaticResource BoolToVis}}"
+                                Click="ToggleUsernameVisibility_Click"
+                                Style="{StaticResource SecondaryButtonStyle}">
+                            <Path Width="16"
+                                  Height="16"
+                                  Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Data" Value="{StaticResource IconEye}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowUsername}" Value="True">
+                                                <Setter Property="Data" Value="{StaticResource IconEyeOff}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Button>
                     </Grid>
-                </StackPanel>
-                <StackPanel Grid.Column="1" Width="160" Margin="12,0,0,0"
-                            Visibility="{Binding ShowLeagueRegion, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{DynamicResource FieldRegion}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                    <ComboBox ItemsSource="{Binding Regions}"
-                              AutomationProperties.Name="{DynamicResource FieldRegion}"
-                              SelectedItem="{Binding SelectedRegion}"
-                              DisplayMemberPath="Code"
-                              Style="{StaticResource DarkComboBoxStyle}" />
-                </StackPanel>
-            </Grid>
 
-            <!-- Note -->
-            <TextBlock Text="{DynamicResource FieldNote}" FontWeight="SemiBold" Margin="0,0,0,5" />
-            <Grid Margin="0,0,0,16">
-                <TextBox x:Name="NoteBox"
-                         AutomationProperties.Name="{DynamicResource FieldNote}"
-                         Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
-                         Style="{StaticResource DarkTextBoxStyle}" />
-                <TextBlock Text="{DynamicResource FieldNoteHint}"
-                           IsHitTestVisible="False"
-                           Margin="12,0,12,0"
-                           VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis"
-                           Foreground="{StaticResource TextMutedBrush}"
-                           Visibility="{Binding Text.IsEmpty, ElementName=NoteBox, Converter={StaticResource BoolToVis}}" />
-            </Grid>
+                    <!-- Password -->
+                    <TextBlock Text="{DynamicResource FieldPassword}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Grid Grid.Column="0">
+                            <PasswordBox x:Name="PasswordBoxControl"
+                                         AutomationProperties.Name="{DynamicResource FieldPassword}"
+                                         PasswordChanged="PasswordBoxControl_OnPasswordChanged"
+                                         Style="{StaticResource DarkPasswordBoxStyle}"
+                                         Visibility="{Binding ShowPassword, Converter={StaticResource InvBoolToVis}}" />
+                            <TextBox x:Name="PasswordPlainBox"
+                                     AutomationProperties.Name="{DynamicResource FieldPassword}"
+                                     Text="{Binding Password, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource DarkTextBoxStyle}"
+                                     Visibility="{Binding ShowPassword, Converter={StaticResource BoolToVis}}" />
+                            <TextBlock Text="{DynamicResource FieldPasswordEditHint}"
+                                       IsHitTestVisible="False"
+                                       Margin="12,0,12,0"
+                                       VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis"
+                                       Foreground="{StaticResource TextMutedBrush}">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                        <Style.Triggers>
+                                            <MultiDataTrigger>
+                                                <MultiDataTrigger.Conditions>
+                                                    <Condition Binding="{Binding IsEditMode}" Value="True" />
+                                                    <Condition Binding="{Binding Password}" Value="" />
+                                                </MultiDataTrigger.Conditions>
+                                                <Setter Property="Visibility" Value="Visible" />
+                                            </MultiDataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                        </Grid>
 
-            <!-- Validation Error -->
-            <Border Background="#36161B"
-                    BorderBrush="#991B1B"
-                    BorderThickness="1"
-                    CornerRadius="6"
-                    Padding="11,8"
-                    Margin="0,0,0,16"
-                    Visibility="{Binding HasValidationError, Converter={StaticResource BoolToVis}}">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="Auto" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Path Grid.Column="0"
-                          Data="{StaticResource IconAlertTriangle}"
-                          Width="15"
-                          Height="15"
-                          Margin="0,0,9,0"
-                          Stretch="Uniform"
-                          VerticalAlignment="Center"
-                          Fill="#F87171" />
-                    <TextBlock Grid.Column="1"
-                               Text="{Binding ValidationError}"
-                               Foreground="#FCA5A5"
-                               TextWrapping="Wrap"
-                               VerticalAlignment="Center" />
-                </Grid>
-            </Border>
+                        <Button Grid.Column="1"
+                                Width="38"
+                                Padding="0"
+                                Margin="8,0,0,0"
+                                Click="TogglePasswordVisibility_Click">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource SecondaryButtonStyle}">
+                                    <Setter Property="ToolTip" Value="{DynamicResource BtnShowPassword}" />
+                                    <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnShowPassword}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding ShowPassword}" Value="True">
+                                            <Setter Property="ToolTip" Value="{DynamicResource BtnHidePassword}" />
+                                            <Setter Property="AutomationProperties.Name" Value="{DynamicResource BtnHidePassword}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                            <Path Width="16"
+                                  Height="16"
+                                  Stretch="Uniform"
+                                  Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}">
+                                <Path.Style>
+                                    <Style TargetType="Path">
+                                        <Setter Property="Data" Value="{StaticResource IconEye}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding ShowPassword}" Value="True">
+                                                <Setter Property="Data" Value="{StaticResource IconEyeOff}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                        </Button>
+                    </Grid>
+
+                    <!-- Riot ID + Region -->
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel>
+                            <TextBlock Text="{DynamicResource FieldRiotId}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <Grid>
+                                <TextBox x:Name="RiotIdBox"
+                                         AutomationProperties.Name="{DynamicResource FieldRiotId}"
+                                         Text="{Binding RiotId, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource DarkTextBoxStyle}" />
+                                <TextBlock Text="{DynamicResource FieldRiotIdHint}"
+                                           IsHitTestVisible="False"
+                                           Margin="12,0,10,0"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Visibility="{Binding Text.IsEmpty, ElementName=RiotIdBox, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Width="156" Margin="12,0,0,0"
+                                    Visibility="{Binding ShowLeagueRegion, Converter={StaticResource BoolToVis}}">
+                            <TextBlock Text="{DynamicResource FieldRegion}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <ComboBox ItemsSource="{Binding Regions}"
+                                      AutomationProperties.Name="{DynamicResource FieldRegion}"
+                                      SelectedItem="{Binding SelectedRegion}"
+                                      DisplayMemberPath="Code"
+                                      Style="{StaticResource DarkComboBoxStyle}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Note & Tags -->
+                    <Grid Margin="0,0,0,12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+                            <TextBlock Text="{DynamicResource FieldNote}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <Grid>
+                                <TextBox x:Name="NoteBox"
+                                         AutomationProperties.Name="{DynamicResource FieldNote}"
+                                         Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource DarkTextBoxStyle}" />
+                                <TextBlock Text="{DynamicResource FieldNoteHint}"
+                                           IsHitTestVisible="False"
+                                           Margin="12,0,12,0"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Visibility="{Binding Text.IsEmpty, ElementName=NoteBox, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                        </StackPanel>
+                        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                            <TextBlock Text="{DynamicResource FieldTags}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            <Grid>
+                                <TextBox x:Name="TagsBox"
+                                         AutomationProperties.Name="{DynamicResource FieldTags}"
+                                         Text="{Binding TagsText, UpdateSourceTrigger=PropertyChanged}"
+                                         Style="{StaticResource DarkTextBoxStyle}" />
+                                <TextBlock Text="{DynamicResource FieldTagsHint}"
+                                           IsHitTestVisible="False"
+                                           Margin="12,0,12,0"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{StaticResource TextMutedBrush}"
+                                           Visibility="{Binding Text.IsEmpty, ElementName=TagsBox, Converter={StaticResource BoolToVis}}" />
+                            </Grid>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Favorite & League Main -->
+                    <StackPanel Margin="0,0,0,14">
+                        <CheckBox IsChecked="{Binding IsFavorite}"
+                                  Style="{StaticResource DarkCheckBoxStyle}">
+                            <TextBlock Text="{DynamicResource FieldFavorite}" FontSize="12.5" TextWrapping="Wrap" />
+                        </CheckBox>
+
+                        <CheckBox IsChecked="{Binding IsLeagueMain}"
+                                  Visibility="{Binding ShowLeagueMainOption, Converter={StaticResource BoolToVis}}"
+                                  Style="{StaticResource DarkCheckBoxStyle}"
+                                  Margin="0,7,0,0">
+                            <TextBlock Text="{DynamicResource FieldLeagueMain}" FontSize="12.5" TextWrapping="Wrap" />
+                        </CheckBox>
+                    </StackPanel>
+
+                    <!-- Validation Error -->
+                    <Border Background="#36161B"
+                            BorderBrush="#991B1B"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="11,8"
+                            Margin="0,0,0,14"
+                            Visibility="{Binding HasValidationError, Converter={StaticResource BoolToVis}}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Path Grid.Column="0"
+                                  Data="{StaticResource IconAlertTriangle}"
+                                  Width="15"
+                                  Height="15"
+                                  Margin="0,0,9,0"
+                                  Stretch="Uniform"
+                                  VerticalAlignment="Center"
+                                  Fill="#F87171" />
+                            <TextBlock Grid.Column="1"
+                                       Text="{Binding ValidationError}"
+                                       Foreground="#FCA5A5"
+                                       TextWrapping="Wrap"
+                                       VerticalAlignment="Center" />
+                        </Grid>
+                    </Border>
                 </StackPanel>
             </ScrollViewer>
 

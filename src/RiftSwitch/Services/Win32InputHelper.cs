@@ -323,6 +323,44 @@ public static class Win32InputHelper
     }
 
     /// <summary>
+    /// Centers a window in physical screen coordinates on the active monitor (foreground window monitor,
+    /// falling back to the cursor monitor) for Spotlight-style global hotkey invocation.
+    /// </summary>
+    public static void PositionWindowCenteredOnActiveMonitor(Window window)
+    {
+        var hwnd = new WindowInteropHelper(window).Handle;
+        if (hwnd != IntPtr.Zero &&
+            GetWindowRect(hwnd, out var winRect) &&
+            winRect.Width > 0 &&
+            winRect.Height > 0)
+        {
+            var fg = GetForegroundWindow();
+            var hMon = fg != IntPtr.Zero && fg != hwnd
+                ? MonitorFromWindow(fg, MonitorDefaultToNearest)
+                : (GetCursorPos(out var cursor) ? MonitorFromPoint(cursor, MonitorDefaultToNearest) : MonitorFromWindow(hwnd, MonitorDefaultToNearest));
+
+            var mi = new MONITORINFO { CbSize = Marshal.SizeOf<MONITORINFO>() };
+            if (hMon != IntPtr.Zero && GetMonitorInfo(hMon, ref mi))
+            {
+                var work = mi.RcWork;
+                var targetX = work.Left + Math.Max(0, (work.Width - winRect.Width) / 2);
+                var targetY = work.Top + Math.Max(0, (work.Height - winRect.Height) / 2);
+                targetX = Math.Clamp(targetX, work.Left, Math.Max(work.Left, work.Right - winRect.Width));
+                targetY = Math.Clamp(targetY, work.Top, Math.Max(work.Top, work.Bottom - winRect.Height));
+
+                _ = SetWindowPos(hwnd, IntPtr.Zero, targetX, targetY, 0, 0, SwpNoSize | SwpNoZOrder | SwpNoActivate);
+                return;
+            }
+        }
+
+        var workArea = SystemParameters.WorkArea;
+        var width = window.ActualWidth > 0 ? window.ActualWidth : window.Width;
+        var height = window.ActualHeight > 0 ? window.ActualHeight : window.Height;
+        window.Left = workArea.Left + Math.Max(0, (workArea.Width - width) / 2);
+        window.Top = workArea.Top + Math.Max(0, (workArea.Height - height) / 2);
+    }
+
+    /// <summary>
     /// Returns the usable monitor work-area height in WPF DIPs for clamping modal dialogs on high-DPI / small screens.
     /// </summary>
     public static double GetMonitorWorkAreaHeightInDips(Window window)

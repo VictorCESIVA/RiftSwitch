@@ -27,9 +27,16 @@ public sealed class LcuClientService : IDisposable
 {
     private readonly HttpClient _httpClient;
     private readonly bool _ownsHttpClient;
+    private readonly Func<bool> _isLeagueClientProcessRunning;
 
     public LcuClientService(HttpMessageHandler? messageHandler = null)
+        : this(messageHandler, () => Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx"))
     {
+    }
+
+    internal LcuClientService(HttpMessageHandler? messageHandler, Func<bool> isLeagueClientProcessRunning)
+    {
+        _isLeagueClientProcessRunning = isLeagueClientProcessRunning;
         if (messageHandler is not null)
         {
             _httpClient = new HttpClient(messageHandler, disposeHandler: false)
@@ -62,7 +69,7 @@ public sealed class LcuClientService : IDisposable
     }
 
     public bool IsLeagueClientProcessRunning() =>
-        Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx");
+        _isLeagueClientProcessRunning();
 
     public bool IsLeagueRunning() =>
         Win32InputHelper.IsAnyProcessRunning("LeagueClient", "LeagueClientUx", "League of Legends");

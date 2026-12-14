@@ -175,4 +175,125 @@
 
     <sys:String x:Key="BtnYes">Oui</sys:String>
     <sys:String x:Key="BtnNo">Non</sys:String>
+
+    <sys:String x:Key="FilterAll">Tous</sys:String>
+    <sys:String x:Key="FilterLeague">LoL</sys:String>
+    <sys:String x:Key="FilterValorant">VALORANT</sys:String>
+    <sys:String x:Key="FilterClearTag">Retirer le filtre tag</sys:String>
+
+    <sys:String x:Key="BtnLaunchLeagueShort">LoL</sys:String>
+    <sys:String x:Key="BtnLaunchValorantShort">VALO</sys:String>
+    <sys:String x:Key="TooltipFavorite">Épingler en favori</sys:String>
+    <sys:String x:Key="TooltipUnfavorite">Retirer des favoris</sys:String>
+    <sys:String x:Key="BadgeMain">MAIN</sys:String>
+
+    <sys:String x:Key="MenuMoreActions">Plus d’actions</sys:String>
+    <sys:String x:Key="MenuSetLeagueMain">Définir comme Main LoL (synchro réglages)</sys:String>
+    <sys:String x:Key="MenuUnsetLeagueMain">Retirer le statut Main LoL</sys:String>
+    <sys:String x:Key="MenuCreateShortcut">Créer un raccourci bureau</sys:String>
+    <sys:String x:Key="MenuCreateShortcutLeague">Raccourci bureau (LoL)</sys:String>
+    <sys:String x:Key="MenuCreateShortcutValorant">Raccourci bureau (VALORANT)</sys:String>
+    <sys:String x:Key="MenuOpenOpGgLeague">Ouvrir OP.GG (LoL)</sys:String>
+    <sys:String x:Key="MenuOpenOpGgValorant">Ouvrir OP.GG (VALORANT)</sys:String>
+
+    <sys:String x:Key="FieldEnabledGames">Jeux *</sys:String>
+    <sys:String x:Key="FieldDefaultGame">Jeu par défaut</sys:String>
+    <sys:String x:Key="FieldTags">Tags (facultatif, séparés par des virgules)</sys:String>
+    <sys:String x:Key="FieldTagsHint">ex. Main, Smurf, Duo</sys:String>
+    <sys:String x:Key="FieldFavorite">Épingler en favori tout en haut</sys:String>
+    <sys:String x:Key="FieldLeagueMain">Définir comme compte Main LoL (référence des réglages)</sys:String>
+    <sys:String x:Key="ErrGameRequired">Sélectionnez au moins un jeu pour ce compte.</sys:String>
+    <sys:String x:Key="StatusLeagueMainAssigned">{0} est désormais le compte Main LoL.</sys:String>
+    <sys:String x:Key="StatusLeagueMainCleared">{0} n’est plus le compte Main LoL.</sys:String>
+
+    <sys:String x:Key="TooltipStreamerMode">Mode Streamer (Ctrl+Shift+H) : masquer Riot ID, notes et identifiants</sys:String>
+    <sys:String x:Key="StatusStreamerModeOn">Mode Streamer activé — Riot ID et notes masqués.</sys:String>
+    <sys:String x:Key="StatusStreamerModeOff">Mode Streamer désactivé.</sys:String>
+    <sys:String x:Key="StatusRiotIdCopiedMasked">Riot ID copié dans le presse-papiers (masqué).</sys:String>
+
+    <sys:String x:Key="BtnPrefillSession">Importer la session active</sys:String>
+    <sys:String x:Key="StatusSessionPrefilled">Session Riot / League détectée et pré-remplie.</sys:String>
+    <sys:String x:Key="StatusSessionNotDetected">Aucune session Riot ou League connectée détectée.</sys:String>
+
+    <sys:String x:Key="ConfirmDuplicateTitle">Doublon détecté</sys:String>
+    <sys:String x:Key="ConfirmDuplicateMessage">Un compte existant utilise déjà {0}. Enregistrer quand même ?</sys:String>
+    <sys:String x:Key="ConfirmDuplicateSaveAnyway">Enregistrer quand même</sys:String>
+
+    <sys:String x:Key="BtnBulkImport">Import par lot</sys:String>
+    <sys:String x:Key="BulkImportTitle">Import de comptes par lot</sys:String>
+    <sys:String x:Key="BulkImportSubtitle">Collez vos lignes ou chargez un fichier .txt/.csv. Tous les mots de passe sont chiffrés aussitôt via DPAPI.</sys:String>
+    <sys:String x:Key="BulkImportInputLabel">Liste des comptes (username:motdepasse[:alias[:Pseudo#TAG]])</sys:String>
+    <sys:String x:Key="BulkImportInputHint">compte1:motdepasse123&#x0a;compte2:motdepasse456:Mon Smurf:Smurf#EUW</sys:String>
+    <sys:String x:Key="BulkImportLoadFile">Charger .txt / .csv...</sys:String>
+    <sys:String x:Key="BulkImportStrictMode">Mode strict username:motdepasse uniquement (autorise ':' dans les mots de passe)</sys:String>
+    <sys:String x:Key="BulkImportDuplicatePolicy">Si l’identifiant existe déjà :</sys:String>
+    <sys:String x:Key="BulkImportSkip">Ignorer les doublons</sys:String>
+    <sys:String x:Key="BulkImportUpdatePassword">Mettre à jour le mot de passe</sys:String>
+    <sys:String x:Key="BulkImportBatchTag">Tag du lot (facultatif)</sys:String>
+    <sys:String x:Key="BulkImportBatchTagHint">ex. Smurf, Lot</sys:String>
+    <sys:String x:Key="BulkImportPreviewLabel">Aperçu</sys:String>
+    <sys:String x:Key="BulkImportPreviewSummary">{0} nouveau(x) · {1} doublon(s) · {2} invalide(s)</sys:String>
+    <sys:String x:Key="BulkImportAction">Importer les comptes</sys:String>
+    <sys:String x:Key="BulkStatusNew">Prêt</sys:String>
+    <sys:String x:Key="BulkStatusDuplicate">Doublon ({0})</sys:String>
+    <sys:String x:Key="StatusBulkImported">{0} compte(s) importé(s), {1} mis à jour, {2} ignoré(s).</sys:String>
+    <sys:String x:Key="StatusBulkImportedFileReminder">{0} compte(s) importé(s), {1} mis à jour, {2} ignoré(s). Pensez à supprimer le fichier en clair s’il ne sert plus.</sys:String>
+    <sys:String x:Key="ErrBulkLineInvalid">Format invalide (attendu : username:motdepasse)</sys:String>
+    <sys:String x:Key="ErrBulkInvalidRiotId">Riot ID invalide (attendu : Pseudo#TAG)</sys:String>
+
+    <sys:String x:Key="BtnExportEncrypted">Exporter (chiffré)</sys:String>
+    <sys:String x:Key="BtnImportEncrypted">Importer (chiffré)</sys:String>
+    <sys:String x:Key="BackupExportTitle">Exporter une sauvegarde chiffrée (.riftswitch)</sys:String>
+    <sys:String x:Key="BackupImportTitle">Importer une sauvegarde chiffrée (.riftswitch)</sys:String>
+    <sys:String x:Key="BackupExportSubtitle">Protégez votre archive portable avec un mot de passe maître (AES-256-GCM + PBKDF2).</sys:String>
+    <sys:String x:Key="BackupImportSubtitle">Saisissez le mot de passe maître utilisé lors de la création de cette archive.</sys:String>
+    <sys:String x:Key="BackupMasterPassword">Mot de passe maître *</sys:String>
+    <sys:String x:Key="BackupConfirmPassword">Confirmer le mot de passe *</sys:String>
+    <sys:String x:Key="BackupIncludeSettings">Inclure les préférences et la clé API Riot</sys:String>
+    <sys:String x:Key="BackupImportModeLabel">Mode d’import</sys:String>
+    <sys:String x:Key="BackupImportModeMerge">Fusionner avec les comptes existants (recommandé)</sys:String>
+    <sys:String x:Key="BackupImportModeReplace">Remplacer tous les comptes existants</sys:String>
+    <sys:String x:Key="ErrBackupPasswordShort">Le mot de passe maître doit contenir au moins 6 caractères.</sys:String>
+    <sys:String x:Key="ErrBackupPasswordMismatch">Les mots de passe ne correspondent pas.</sys:String>
+    <sys:String x:Key="ErrBackupWrongPassword">Mot de passe maître incorrect ou archive corrompue.</sys:String>
+    <sys:String x:Key="ErrBackupInvalidFormat">Ce fichier n’est pas une sauvegarde RiftSwitch valide.</sys:String>
+    <sys:String x:Key="StatusBackupExported">Sauvegarde chiffrée exportée vers {0}.</sys:String>
+    <sys:String x:Key="StatusBackupImported">Sauvegarde restaurée : {0} importé(s), {1} mis à jour.</sys:String>
+    <sys:String x:Key="BtnExportAction">Exporter</sys:String>
+    <sys:String x:Key="BtnImportAction">Importer</sys:String>
+
+    <sys:String x:Key="SettingsHotkey">Raccourci global Quick-Switch</sys:String>
+    <sys:String x:Key="SettingsHotkeyHint">Cliquez dans le champ et appuyez sur une combinaison (par défaut : Ctrl+Alt+R) pour ouvrir le Quick-Switch centré partout sous Windows.</sys:String>
+    <sys:String x:Key="SettingsHotkeyPlaceholder">Appuyez sur un raccourci (ex. Ctrl+Alt+R)…</sys:String>
+    <sys:String x:Key="SettingsHotkeyConflict">Le raccourci {0} est déjà utilisé par une autre application.</sys:String>
+    <sys:String x:Key="SettingsHotkeyInvalid">Incluez au moins une touche de modification (Ctrl, Alt, Shift, Win) + une touche.</sys:String>
+    <sys:String x:Key="SettingsHotkeyDisabled">Raccourci global désactivé.</sys:String>
+    <sys:String x:Key="BtnClearHotkey">Désactiver</sys:String>
+    <sys:String x:Key="BtnResetHotkey">Par défaut</sys:String>
+
+    <sys:String x:Key="SettingsSyncLeagueMain">Synchroniser les réglages LoL depuis le compte Main</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainHint">Garde PersistedSettings.json modifiable sur votre compte Main pour capturer vos réglages automatiquement, et le verrouille en lecture seule sur les autres comptes.</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainActive">Main : {0} ({1})</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainNone">Aucun compte Main LoL défini (utilisez le menu ⋯ sur un compte League).</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainCaptured">profil capturé</sys:String>
+    <sys:String x:Key="SettingsSyncLeagueMainPending">en attente de capture</sys:String>
+    <sys:String x:Key="BtnCaptureMainNow">Capturer</sys:String>
+    <sys:String x:Key="StatusMainProfileCaptured">Fichier PersistedSettings.json capturé comme profil Main.</sys:String>
+    <sys:String x:Key="StatusMainProfileCaptureFailed">Config\PersistedSettings.json introuvable dans le dossier League.</sys:String>
+
+    <sys:String x:Key="StatusShortcutCreated">Raccourci bureau créé : {0}</sys:String>
+    <sys:String x:Key="StatusShortcutFailed">Impossible de créer le raccourci bureau : {0}</sys:String>
+    <sys:String x:Key="StatusCliAccountNotFound">Aucun compte enregistré ne correspond à « {0} ».</sys:String>
+
+    <sys:String x:Key="SettingsSectionBackupDiagnostics">SAUVEGARDE &amp; DIAGNOSTIC</sys:String>
+    <sys:String x:Key="SettingsDiagnosticsLabel">Vérification anonymisée</sys:String>
+    <sys:String x:Key="SettingsDiagnosticsSummaryFormat">Riot : {0} · League : {1} · Session : {2} · Raccourci : {3}</sys:String>
+    <sys:String x:Key="BtnRefreshDiagnostics">Analyser</sys:String>
+    <sys:String x:Key="BtnCopyDiagnostics">Copier le rapport</sys:String>
+    <sys:String x:Key="BtnExportDiagnostics">Exporter .txt</sys:String>
+    <sys:String x:Key="StatusDiagnosticsCopied">Rapport de diagnostic anonymisé copié dans le presse-papiers.</sys:String>
+    <sys:String x:Key="StatusDiagnosticsExported">Rapport de diagnostic anonymisé enregistré dans {0}.</sys:String>
+
+    <sys:String x:Key="BtnClear">Effacer</sys:String>
+    <sys:String x:Key="TrayQuickSwitchKeyboardHint">↑↓ Naviguer · ↵ Lancer · Shift+↵ 2e jeu · Échap Fermer</sys:String>
 </ResourceDictionary>
