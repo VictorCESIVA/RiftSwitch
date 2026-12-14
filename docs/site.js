@@ -1,6 +1,6 @@
 // Both links use GitHub's latest redirect even when its public API is unavailable.
 const version = document.querySelector(".release span");
-const fallback = version.textContent;
+let releaseTag;
 let lastCheck = 0;
 async function updateVersion() {
   if (document.hidden || Date.now() - lastCheck < 300000) return;
@@ -11,31 +11,29 @@ async function updateVersion() {
     });
     if (!response.ok) throw new Error();
     const { tag_name, draft, prerelease } = await response.json();
-    version.textContent = !draft && !prerelease && /^v?\d+(?:\.\d+){1,3}$/.test(tag_name)
-      ? tag_name : fallback;
+    releaseTag = !draft && !prerelease && /^v?\d+(?:\.\d+){1,3}$/.test(tag_name)
+      ? tag_name : null;
   } catch {
-    version.textContent = fallback;
+    releaseTag = null;
   }
+  version.textContent = releaseTag || TRANSLATIONS[currentLang].releaseFallback;
 }
-updateVersion();
-document.addEventListener("visibilitychange", updateVersion);
+
 
 const TRANSLATIONS = {
   fr: {
     pageTitle: "RiftSwitch — Gestionnaire de comptes Riot pour Windows",
-    pageDescription: "Changez de compte League of Legends ou VALORANT en un instant sur Windows : raccourci Spotlight Ctrl+Alt+R, comptes multi-jeux, mode Streamer, import par lot et sauvegarde chiffrée.",
+    pageDescription: "Gérez vos comptes League of Legends et VALORANT depuis Windows. Comparez vos rangs et changez de compte au clavier avec RiftSwitch.",
     menuToggle: "Menu",
     navLabel: "Navigation principale",
-    navFeatures: "Fonctionnalités",
     navInterface: "Interface",
     navInstall: "Installation",
     navFaq: "FAQ",
-    langGroupLabel: "Langue",
     heroTitle: "Changez de<br>compte Riot",
-    heroSubtitle: "Choisissez votre compte, consultez ses rangs et lancez <strong>League of Legends</strong> ou <strong>VALORANT</strong> depuis la barre des tâches ou avec <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>.",
+    heroSubtitle: "Retrouvez vos rangs et lancez <strong>League of Legends</strong> ou <strong>VALORANT</strong> depuis la barre des tâches. Un même compte peut servir aux deux jeux.",
     heroDownload: "Télécharger pour Windows",
     releaseTitle: "Notes de la dernière version",
-    heroMeta: "Windows 10 et 11 x64 <span>·</span> Gratuit, local et open source",
+    heroMeta: "Windows 10 et 11 x64 · Gratuit et open source",
     demoLabel: "Démonstration du changement de compte, avec des profils fictifs",
     demoTitle: "Changement rapide",
     demoSearchAria: "Chercher parmi les comptes fictifs",
@@ -46,55 +44,47 @@ const TRANSLATIONS = {
     demoHintInitial: "Exemple avec trois comptes fictifs",
     demoHintInteractive: "Démo interactive · Choisissez un compte",
     demoHintSelected: "Démo · Dernier compte utilisé — ",
-    featuresTitle: "Nouveautés v1.5",
-    featuresSub: "Pensé pour changer de compte en trois actions, sans sacrifier la sobriété ni la sécurité locale.",
-    feat1Title: "Quick-Switch Spotlight",
-    feat1Desc: "Ouvrez le sélecteur centré depuis n’importe où sous Windows. Naviguez avec <kbd>↑</kbd><kbd>↓</kbd>, lancez avec <kbd>Entrée</kbd> (ou <kbd>Shift</kbd>+<kbd>Entrée</kbd> pour le 2e jeu) et fermez avec <kbd>Échap</kbd>.",
-    feat2Title: "Comptes multi-jeux & rangs",
-    feat2Desc: "Un seul identifiant Riot pour League of Legends et VALORANT, avec jeu par défaut, double bouton de lancement, suivi « En ligne » sur les deux jeux et delta LP / RR.",
-    feat3Title: "Favoris, tags & raccourcis",
-    feat3Desc: "Épinglez vos favoris en tête, filtrez par jeu ou par tags, réorganisez par glisser-déposer et créez des raccourcis bureau directs via <code>--launch</code>.",
-    feat4Title: "Mode Streamer",
-    feat4Desc: "Masquez instantanément les Riot IDs, notes et identifiants lors d’un partage d’écran ou d’un stream, tout en gardant vos alias et rangs visibles.",
-    feat5Title: "Synchro des réglages LoL",
-    feat5Desc: "Capture automatiquement <code>PersistedSettings.json</code> depuis votre compte Main LoL modifiable et le verrouille en lecture seule sur vos autres comptes.",
-    feat6Title: "Import par lot & sauvegarde chiffrée",
-    feat6Desc: "Importez des listes <code>user:pass</code> avec aperçu des doublons, transférez vos comptes entre PC en archive <code>.riftswitch</code> et copiez un diagnostic anonymisé.",
     interfaceTitle: "L’interface",
     choicesLabel: "Choisir une capture d’écran",
     tab1Title: "Comptes et rangs",
-    tab1Desc: "Filtrez par jeu, tag ou recherche, épinglez vos favoris et lancez LoL ou VALORANT. <kbd>F5</kbd> actualise les rangs et deltas.",
-    tab2Title: "Spotlight & barre des tâches",
-    tab2Desc: "Appuyez sur <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> ou cliquez dans la barre des tâches pour changer de compte au clavier en un clin d’œil.",
-    tab3Title: "Ajout & session active",
-    tab3Desc: "Ouvrez la fiche avec <kbd>Ctrl</kbd>+<kbd>N</kbd>, pré-remplissez depuis le client ouvert et activez un ou deux jeux sur la même fiche.",
+    tab1Desc: "Épinglez vos favoris et filtrez par jeu ou par tag. Appuyez sur <kbd>F5</kbd> pour voir l’évolution de vos LP et RR.",
+    tab2Title: "Changement rapide",
+    tab2Desc: "Ouvrez le sélecteur avec <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>. Cherchez un compte, puis appuyez sur <kbd>Entrée</kbd> pour jouer.",
+    tab3Title: "Ajout de compte",
+    tab3Desc: "Importez la session ouverte ou saisissez vos identifiants. Cochez les deux jeux pour les lancer depuis la même fiche.",
     tab4Title: "Import par lot",
-    tab4Desc: "Collez une liste <code>user:pass</code> ou chargez un fichier <code>.txt</code> : aperçu instantané des doublons et chiffrement DPAPI immédiat.",
+    tab4Desc: "Importez un fichier texte ou CSV. Vérifiez les doublons dans l’aperçu avant d’enregistrer les comptes.",
     previewExpandPrefix: "Agrandir — ",
     installTitle: "Installation",
-    installSub: "Un exécutable portable pour Windows 10 et 11 x64, en français et en anglais.",
-    installStep1: "<a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe\">Téléchargez RiftSwitch</a> et ouvrez <code>RiftSwitch-win-x64.exe</code>. Si une ancienne version tourne, quittez-la d’abord depuis la barre des tâches.",
-    installStep2: "Cliquez sur <strong>Ajouter</strong> (ou utilisez l’<strong>Import par lot</strong> / la sauvegarde <code>.riftswitch</code>), choisissez LoL, VALORANT ou les deux, et renseignez votre Riot ID <code>Pseudo#TAG</code> pour les rangs.",
-    installStep3: "Cliquez sur <strong>Lancer</strong>, créez des raccourcis bureau ou utilisez <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> depuis n’importe où. RiftSwitch réutilise la session Riot active ou saisit vos identifiants automatiquement.",
+    installSub: "RiftSwitch est portable. Vous pouvez l’ouvrir directement après le téléchargement.",
+    installStep1: "<a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe\">Téléchargez RiftSwitch</a> et ouvrez <code>RiftSwitch-win-x64.exe</code>. Si une ancienne version est ouverte, quittez-la d’abord depuis la barre des tâches.",
+    installStep2: "Cliquez sur <strong>Ajouter</strong>, choisissez vos jeux et saisissez vos identifiants Riot. Pour afficher vos rangs, renseignez aussi votre Riot ID <code>Pseudo#TAG</code>.",
+    installStep3: "Choisissez un compte et cliquez sur <strong>Lancer</strong> ou sur le jeu souhaité. Si Riot demande une vérification, terminez-la dans le client.",
     faqTitle: "Questions fréquentes",
-    faq1Q: "Où sont enregistrés mes identifiants et comment changer de PC ?",
-    faq1A: "Vos comptes restent localement dans <code>%APPDATA%\\RiftSwitch</code> et Windows chiffre les mots de passe et clés API via DPAPI pour votre session Windows. Pour transférer votre configuration sur un autre PC, exportez une archive chiffrée <code>.riftswitch</code> (AES-256-GCM + mot de passe maître) depuis <strong>Paramètres</strong>.",
-    faq2Q: "Comment fonctionne la synchro des réglages LoL (PersistedSettings.json) ?",
-    faq2A: "Désignez un compte comme <strong>Main LoL</strong> (via le menu <code>⋯</code>) et activez l’option dans <strong>Paramètres</strong>. Ce compte reste modifiable pour capturer automatiquement vos touches et réglages, tandis que les autres comptes reçoivent une copie verrouillée en lecture seule afin d’empêcher le cloud Riot de les écraser.",
-    faq3Q: "Riot peut-il encore demander un code 2FA ?",
-    faq3A: "Oui. RiftSwitch réutilise la session ouverte si elle correspond au compte choisi et préserve le fichier de confiance Riot lors de la déconnexion. Si Riot demande tout de même une vérification, vous la terminez dans le Riot Client.",
-    faq4Q: "D’où viennent les rangs et les deltas LP / RR ?",
-    faq4A: "Pour League, RiftSwitch lit le client local lorsque votre Riot ID correspond à un seul compte, ou interroge l’API Riot (si configurée) puis OP.GG. Pour VALORANT, les rangs utilisent OP.GG (profil public requis). Les deltas affichent la variation depuis la dernière synchronisation réussie avec <kbd>F5</kbd>.",
-    faq5Q: "Puis-je changer de compte en partie ou en plein stream ?",
-    faq5A: "Le sélecteur rapide est bloqué pendant une partie active, et la fenêtre principale demande confirmation avant de fermer un jeu. En partage d’écran, activez le <strong>Mode Streamer</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) pour masquer Riot IDs, notes et logins.",
-    faq6Q: "Comment fonctionnent les mises à jour et le diagnostic ?",
-    faq6A: "RiftSwitch vérifie automatiquement les nouvelles versions sur GitHub Releases avec contrôle SHA-256. Le bouton de téléchargement de cette page pointe toujours vers la <a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest\">dernière version stable</a>. En cas de souci, vous pouvez exporter un rapport de diagnostic nettoyé de toute donnée sensible depuis <strong>Paramètres</strong>.",
+    faq1Q: "Où sont stockés mes comptes ?",
+    faq1A: "Vos comptes sont enregistrés dans <code>%APPDATA%\\RiftSwitch</code>. Windows chiffre les mots de passe et les clés API pour votre session. Les noms, Riot ID, notes et rangs restent lisibles. Pour changer de PC, exportez une sauvegarde <code>.riftswitch</code> protégée par mot de passe depuis les <strong>Paramètres</strong>.",
+    faq2Q: "Puis-je conserver mes réglages League d’un compte à l’autre ?",
+    faq2A: "Oui. Dans le menu <strong>⋯</strong>, désignez votre compte principal League, puis activez la synchronisation dans les <strong>Paramètres</strong>. Modifiez vos touches et préférences sur le compte principal. RiftSwitch applique une copie en lecture seule aux autres comptes.",
+    faq3Q: "Riot peut-il encore demander un code ?",
+    faq3A: "Oui. RiftSwitch réutilise la session ouverte si elle correspond au compte choisi. Riot décide quand une nouvelle vérification est nécessaire.",
+    faq4Q: "D’où viennent les rangs ?",
+    faq4A: "Pour League, RiftSwitch peut lire le client local si le Riot ID correspond à un seul compte, ou interroger l’API Riot si vous avez ajouté une clé. Les recherches sur OP.GG transmettent votre Riot ID et, pour League, votre région. Le profil VALORANT doit être public.",
+    faq5Q: "Comment masquer mes identifiants en stream ?",
+    faq5A: "Appuyez sur <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>H</kbd> pour masquer les Riot ID, les identifiants et les notes. Les alias et les rangs restent visibles.",
+    faq6Q: "Comment mettre RiftSwitch à jour ?",
+    faq6A: "RiftSwitch vérifie les mises à jour sur GitHub et contrôle l’empreinte SHA-256 avant l’installation. Vous pouvez aussi télécharger la <a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest\">dernière version stable</a>.",
     footerNote: "Projet indépendant, sans affiliation avec Riot Games.",
     footerIssue: "Signaler un problème",
     footerLicense: "Licence MIT",
     dialogLabel: "Capture de RiftSwitch",
     dialogOpenFull: "Ouvrir en taille réelle",
     dialogClose: "Fermer",
+    watch: "Voir la vidéo",
+    videoTitle: "Découvrir RiftSwitch",
+    videoFile: "Ouvrir la vidéo",
+    releaseFallback: "Versions",
+    faq7Q: "Puis-je changer de compte pendant une partie ?",
+    faq7A: "Le sélecteur rapide est désactivé pendant une partie. La fenêtre principale demande confirmation avant de fermer un jeu en cours.",
     images: {
       comptes: { src: "assets/comptes.png", alt: "Liste des comptes RiftSwitch avec favoris, multi-jeux, tags, deltas LP/RR et bouton Lancer" },
       raccourci: { src: "assets/raccourci.png", alt: "Sélecteur rapide Spotlight centré avec filtres par jeu et navigation clavier" },
@@ -104,19 +94,17 @@ const TRANSLATIONS = {
   },
   en: {
     pageTitle: "RiftSwitch — Riot Account Manager for Windows",
-    pageDescription: "Switch League of Legends or VALORANT accounts in seconds on Windows: Ctrl+Alt+R Spotlight launcher, multi-game accounts, Streamer Mode, bulk import, and encrypted backups.",
+    pageDescription: "Manage your League of Legends and VALORANT accounts on Windows. Compare ranks and switch accounts from your keyboard with RiftSwitch.",
     menuToggle: "Menu",
     navLabel: "Main navigation",
-    navFeatures: "Features",
-    navInterface: "Interface",
-    navInstall: "Install",
+    navInterface: "App preview",
+    navInstall: "Get started",
     navFaq: "FAQ",
-    langGroupLabel: "Language",
-    heroTitle: "Switch Riot<br>accounts fast",
-    heroSubtitle: "Pick an account, check live ranks, and launch <strong>League of Legends</strong> or <strong>VALORANT</strong> from the system tray or with <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>.",
+    heroTitle: "Switch Riot<br>accounts",
+    heroSubtitle: "Check your ranks and launch <strong>League of Legends</strong> or <strong>VALORANT</strong> from the Windows system tray. Use one Riot account for both games.",
     heroDownload: "Download for Windows",
     releaseTitle: "Latest release notes",
-    heroMeta: "Windows 10 &amp; 11 x64 <span>·</span> Free, local &amp; open source",
+    heroMeta: "Windows 10 and 11 x64 · Free and open source",
     demoLabel: "Interactive account switcher demo with sample profiles",
     demoTitle: "Quick Switch",
     demoSearchAria: "Filter sample accounts",
@@ -127,55 +115,47 @@ const TRANSLATIONS = {
     demoHintInitial: "Sample with three demo accounts",
     demoHintInteractive: "Interactive demo · Select an account",
     demoHintSelected: "Demo · Last selected — ",
-    featuresTitle: "What’s new in v1.5",
-    featuresSub: "Built to switch accounts in three keystrokes while keeping the interface minimal and strictly local.",
-    feat1Title: "Spotlight Quick-Switch",
-    feat1Desc: "Open the centered switcher from anywhere on Windows. Navigate with <kbd>↑</kbd><kbd>↓</kbd>, launch with <kbd>Enter</kbd> (or <kbd>Shift</kbd>+<kbd>Enter</kbd> for the 2nd game), and dismiss with <kbd>Esc</kbd>.",
-    feat2Title: "Multi-game accounts & ranks",
-    feat2Desc: "One Riot login for both League of Legends and VALORANT with a default game, split launch buttons, live status for both games, and LP / RR deltas.",
-    feat3Title: "Favorites, tags & shortcuts",
-    feat3Desc: "Pin favorites at the top, filter by game or custom tags, reorder via drag & drop, and create Windows desktop shortcuts using <code>--launch</code>.",
-    feat4Title: "Streamer Mode",
-    feat4Desc: "Instantly mask Riot IDs, notes, and login usernames while sharing your screen or streaming, keeping aliases and ranks clearly visible.",
-    feat5Title: "Main LoL settings sync",
-    feat5Desc: "Automatically captures <code>PersistedSettings.json</code> from your writable Main League account and locks it read-only on other accounts to prevent Riot cloud overwrites.",
-    feat6Title: "Bulk import & encrypted backup",
-    feat6Desc: "Import <code>user:pass</code> batches with live duplicate detection, move accounts between PCs with AES-256-GCM <code>.riftswitch</code> archives, and export anonymized diagnostics.",
-    interfaceTitle: "The interface",
+    interfaceTitle: "Inside RiftSwitch",
     choicesLabel: "Choose a screenshot",
-    tab1Title: "Accounts & ranks",
-    tab1Desc: "Filter by game, tag, or search, pin favorites, and launch LoL or VALORANT. Press <kbd>F5</kbd> to refresh ranks and LP/RR deltas.",
-    tab2Title: "Spotlight & system tray",
-    tab2Desc: "Press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> anywhere or click the tray icon to switch accounts at the speed of thought.",
-    tab3Title: "Add & active session",
-    tab3Desc: "Open the editor with <kbd>Ctrl</kbd>+<kbd>N</kbd>, pre-fill from a running Riot/League session, and enable one or both games on one card.",
+    tab1Title: "Accounts and ranks",
+    tab1Desc: "Pin your favorites and filter by game or tag. Press <kbd>F5</kbd> to see changes to your LP and RR.",
+    tab2Title: "Quick switch",
+    tab2Desc: "Press <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd> to open the switcher. Find your account and press <kbd>Enter</kbd> to play.",
+    tab3Title: "Add an account",
+    tab3Desc: "Import your active session or enter your login details. Select both games to launch either one from the same profile.",
     tab4Title: "Bulk import",
-    tab4Desc: "Paste a <code>user:pass</code> list or load a <code>.txt</code> file: live duplicate preview and immediate Windows DPAPI encryption.",
+    tab4Desc: "Load a text or CSV file. Review duplicates in the preview before saving your accounts.",
     previewExpandPrefix: "Expand — ",
-    installTitle: "Installation",
-    installSub: "A single portable executable for Windows 10 and 11 x64, in English and French.",
-    installStep1: "<a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe\">Download RiftSwitch</a> and run <code>RiftSwitch-win-x64.exe</code>. If an older version is running, quit it from the tray first.",
-    installStep2: "Click <strong>Add Account</strong> (or use <strong>Bulk Import</strong> / a <code>.riftswitch</code> backup), choose LoL, VALORANT, or both, and optionally enter your <code>Name#TAG</code> for ranks.",
-    installStep3: "Click <strong>Launch</strong>, create desktop shortcuts, or press <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> anywhere. RiftSwitch reuses matching Riot sessions or types your credentials cleanly.",
+    installTitle: "Getting started",
+    installSub: "RiftSwitch is portable. Open the downloaded file to get started.",
+    installStep1: "<a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe\">Download RiftSwitch</a> and open <code>RiftSwitch-win-x64.exe</code>. If an older version is running, quit it from the system tray first.",
+    installStep2: "Select <strong>Add Account</strong>, choose your games and enter your Riot login. Add your Riot ID <code>Name#TAG</code> to see your ranks.",
+    installStep3: "Pick an account and click <strong>Launch</strong> or choose the game you want to play. Complete any verification in the Riot Client.",
     faqTitle: "Frequently asked questions",
-    faq1Q: "Where are my credentials stored and how do I move to another PC?",
-    faq1A: "Accounts stay locally in <code>%APPDATA%\\RiftSwitch</code>, and Windows DPAPI encrypts all passwords and API keys for your Windows user. To migrate to another PC, export an AES-256-GCM <code>.riftswitch</code> archive protected by a master password in <strong>Settings</strong>.",
-    faq2Q: "How does Main LoL settings sync (PersistedSettings.json) work?",
-    faq2A: "Designate a League account as <strong>Main LoL</strong> (via the <code>⋯</code> menu) and enable the option in <strong>Settings</strong>. That account stays writable so your keybinds and HUD settings are captured automatically, while other accounts receive a read-only copy so Riot’s cloud doesn’t overwrite them.",
-    faq3Q: "Can Riot still ask for a 2FA code?",
-    faq3A: "Yes. RiftSwitch reuses the signed-in session when it matches the selected account and preserves Riot’s trusted session file on sign-out. When Riot still requests verification, you complete it in Riot Client.",
-    faq4Q: "Where do ranks and LP / RR deltas come from?",
-    faq4A: "For League, RiftSwitch reads the local client when your Riot ID uniquely matches an account, or queries the Riot API (if configured) and OP.GG. For VALORANT, ranks use public OP.GG profiles. Deltas track changes since your last successful sync with <kbd>F5</kbd>.",
-    faq5Q: "Can I switch accounts mid-game or while streaming?",
-    faq5A: "Quick Switch is blocked during an active match, and the main window asks before closing a running game. While screen-sharing or streaming, toggle <strong>Streamer Mode</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) to hide Riot IDs, notes, and usernames.",
-    faq6Q: "How do updates and diagnostics work?",
-    faq6A: "RiftSwitch checks GitHub Releases automatically and verifies SHA-256 hashes before installing. The download button on this page always links to the <a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest\">latest stable release</a>. For troubleshooting, export an anonymized diagnostic report from <strong>Settings</strong>.",
+    faq1Q: "Where are my accounts stored?",
+    faq1A: "Your accounts are stored in <code>%APPDATA%\\RiftSwitch</code>. Windows encrypts passwords and API keys for your Windows user. Names, Riot IDs, notes and ranks remain readable. To move to another PC, export a password-protected <code>.riftswitch</code> backup from <strong>Settings</strong>.",
+    faq2Q: "Can I keep my League settings across accounts?",
+    faq2A: "Yes. Set your main League account in the <strong>⋯</strong> menu and enable sync in <strong>Settings</strong>. Change key bindings and preferences on your main account. RiftSwitch applies a read-only copy to the others.",
+    faq3Q: "Can Riot still ask for a verification code?",
+    faq3A: "Yes. RiftSwitch reuses the active session if it matches the account you selected. Riot decides when verification is required.",
+    faq4Q: "Where do ranks come from?",
+    faq4A: "For League, RiftSwitch can read the local client if the Riot ID matches exactly one account, or use the Riot API if you provide a key. OP.GG lookups send your Riot ID and, for League, your region. VALORANT profiles must be public.",
+    faq5Q: "How do I hide my details on stream?",
+    faq5A: "Press <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>H</kbd> to hide Riot IDs, usernames and notes. Your aliases and ranks stay visible.",
+    faq6Q: "How do I update RiftSwitch?",
+    faq6A: "RiftSwitch checks GitHub for updates and verifies the SHA-256 checksum before installation. You can also download the <a href=\"https://github.com/VictorCESIVA/RiftSwitch/releases/latest\">latest stable release</a>.",
     footerNote: "Independent project, not affiliated with Riot Games.",
     footerIssue: "Report an issue",
     footerLicense: "MIT License",
     dialogLabel: "RiftSwitch screenshot",
     dialogOpenFull: "Open full size",
     dialogClose: "Close",
+    watch: "Watch video",
+    videoTitle: "Meet RiftSwitch",
+    videoFile: "Open video",
+    releaseFallback: "Releases",
+    faq7Q: "Can I switch accounts during a match?",
+    faq7A: "Quick Switch is disabled during a match. The main window asks for confirmation before closing a running game.",
     images: {
       comptes: { src: "assets/comptes-en.png", alt: "RiftSwitch account list with favorites, multi-game, tags, LP/RR deltas, and Launch button" },
       raccourci: { src: "assets/raccourci-en.png", alt: "Centered Spotlight Quick Switch with game filter pills and keyboard navigation" },
@@ -209,6 +189,7 @@ menu.hidden = false;
 menu.addEventListener("click", () => menu.setAttribute("aria-expanded", menu.getAttribute("aria-expanded") !== "true"));
 document.querySelector("nav").addEventListener("click", () => menu.setAttribute("aria-expanded", "false"));
 document.addEventListener("keydown", event => {
+  if (document.querySelector('dialog[open]')) return;
   if (event.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
     menu.setAttribute("aria-expanded", "false");
     menu.focus();
@@ -253,6 +234,15 @@ field.addEventListener("keydown", event => {
   if (event.key === "Enter") profiles.find(profile => !profile.hidden)?.click();
 });
 
+document.querySelector(".demo").addEventListener("keydown", event => {
+  if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return;
+  event.preventDefault();
+  const matches = profiles.filter(p => !p.hidden);
+  const index = matches.indexOf(document.activeElement);
+  const next = event.key === "ArrowDown" ? index + 1 : (index < 0 ? -1 : index - 1);
+  matches.at(next % matches.length)?.focus();
+});
+
 for (const profile of profiles) {
   profile.disabled = false;
   profile.addEventListener("click", () => {
@@ -273,7 +263,12 @@ for (const profile of profiles) {
 
 const choices = document.querySelectorAll("[data-image]");
 const preview = document.querySelector(".preview");
-const dialog = document.querySelector("dialog");
+const dialog = document.getElementById("capture");
+const film = document.getElementById("film");
+const video = film.querySelector("video");
+const watch = document.querySelector(".watch");
+const language = document.querySelector(".language");
+language.hidden = false;
 let activeCaptureChoice = choices[0];
 
 function selectCapture(choice) {
@@ -287,7 +282,9 @@ function selectCapture(choice) {
   choice.setAttribute("aria-current", "true");
   preview.href = activeImg.getAttribute("src");
   preview.setAttribute("aria-label", dict.previewExpandPrefix + choice.querySelector("strong").textContent.trim());
-  document.querySelector(".caption").textContent = choice.querySelector("span").textContent;
+  document.querySelector(".caption").replaceChildren(...Array.from(
+    choice.querySelector("strong + span").childNodes, node => node.cloneNode(true)
+  ));
 }
 
 function onPlainClick(link, action) {
@@ -299,6 +296,22 @@ function onPlainClick(link, action) {
 }
 
 for (const choice of choices) onPlainClick(choice, () => selectCapture(choice));
+if (film.showModal) {
+  onPlainClick(watch, () => {
+    film.querySelector("a").href = watch.href;
+    video.src = watch.href;
+    film.showModal();
+    video.play().catch(() => { /* Keep native controls available if playback is blocked. */ });
+  });
+  film.addEventListener("click", event => {
+    if (event.target === film) film.close();
+  });
+  film.addEventListener("close", () => {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  });
+}
 if (dialog.showModal) {
   onPlainClick(preview, () => {
     const image = dialog.querySelector("img");
@@ -338,9 +351,14 @@ function applyLanguage(lang, persist = false) {
     if (dict[key] !== undefined) el.setAttribute("title", dict[key]);
   }
 
-  for (const btn of document.querySelectorAll(".lang-btn")) {
-    btn.setAttribute("aria-pressed", String(btn.dataset.lang === currentLang));
-  }
+  const alternate = currentLang === "fr" ? "en" : "fr";
+  language.lang = alternate;
+  language.querySelector("span").textContent = alternate === "en" ? "English" : "Français";
+  watch.href = `assets/intro-${currentLang}.mp4`;
+  version.textContent = releaseTag || dict.releaseFallback;
+  document.querySelector('[property="og:title"]').content = dict.pageTitle;
+  document.querySelector('[property="og:description"]').content = dict.pageDescription;
+  document.querySelector('[property="og:image"]').content = new URL(dict.images.comptes.src, location.href).href;
 
   field.setAttribute("aria-label", dict.demoSearchAria);
   field.setAttribute("placeholder", dict.demoSearchPlaceholder);
@@ -375,8 +393,7 @@ function applyLanguage(lang, persist = false) {
   }
 }
 
-for (const btn of document.querySelectorAll(".lang-btn")) {
-  btn.addEventListener("click", () => applyLanguage(btn.dataset.lang, true));
-}
-
-applyLanguage(currentLang, false);
+language.addEventListener("click", () => applyLanguage(language.lang, true));
+applyLanguage(currentLang);
+updateVersion();
+document.addEventListener("visibilitychange", updateVersion);

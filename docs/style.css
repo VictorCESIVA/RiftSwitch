@@ -22,31 +22,30 @@
 * { box-sizing: border-box }
 [hidden] { display: none !important }
 body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.6 Manrope, sans-serif }
-p, h1, h2, h3, ol, figure { margin: 0 }
+p, h1, h2, ol, figure { margin: 0 }
 strong { font-weight: 600; color: var(--text) }
 a { color: inherit; text-decoration: none }
 button, input { color: inherit; font: inherit; border: 0; padding: 0; background: none }
 button:enabled, summary { cursor: pointer }
-a, button, summary, .state, .choices strong, .lang-btn { transition: color .16s, background-color .16s, border-color .16s; transition-timing-function: var(--ease) }
+a, button, summary, .state, .choices strong { transition: color .16s, background-color .16s, border-color .16s; transition-timing-function: var(--ease) }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 4px }
 svg { flex: none; width: 18px; height: 18px }
 .icon { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round }
 .wrap { width: min(86%, 1160px); margin-inline: auto }
-header, .brand, nav, .header-actions, .lang-switch, .github, .actions, .download, .release, .toolbar, .window-title, .hint, footer, footer a {
+header, .brand, nav, .header-actions, .language, .github, .actions, .download, .release, .toolbar, .window-title, .hint, footer, footer a {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 header, footer, .section { border-color: var(--line); border-style: solid; border-width: 0 }
-header { height: 84px; border-bottom-width: 1px; justify-content: space-between }
+header { display: grid; grid-template-columns: 1fr auto 1fr; height: 84px; border-bottom-width: 1px; justify-content: space-between }
 .brand { font-size: 22px; font-weight: 600; letter-spacing: -.03em; color: var(--text) }
 nav { gap: 28px; font-size: 15px; color: var(--secondary); font-weight: 500 }
-nav a, .release, footer a { padding-block: 8px }
-.header-actions { gap: 10px }
-.lang-switch { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 3px; gap: 2px }
-.lang-btn { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 9px; border-radius: 5px; letter-spacing: .02em }
-.lang-btn:hover { color: var(--text) }
-.lang-btn[aria-pressed="true"] { background: var(--raised); color: var(--text) }
+nav a, footer a { padding-block: 8px }
+.header-actions { justify-self: end; gap: 20px }
+header .brand { justify-self: start }
+.language { min-height: 40px; font-size: 14px; font-weight: 500; color: var(--secondary) }
+.language:hover, .watch:hover { color: white }
 .github, .tool, .expand, .state { background: var(--panel); border: 1px solid var(--line); border-radius: 8px }
 .github { padding: 8px 12px; font-size: 14px; font-weight: 500 }
 .out { color: var(--muted) }
@@ -63,10 +62,14 @@ h1 { font-size: clamp(54px, 5.6vw, 78px); font-weight: 500; line-height: 1.04; l
 .download { background: var(--text); color: var(--bg); font-size: 15px; font-weight: 600; min-height: 52px; padding: 0 20px; border-radius: 8px; gap: 12px; justify-content: center }
 .download:hover { background: #dcdcdc }
 .download:active, .tool:active { transform: scale(.98) }
-.release { font-size: 14px; color: var(--secondary); font-variant-numeric: tabular-nums; gap: 4px }
-.release .tag { margin-right: 4px }
-.intro small { display: block; color: var(--muted); font-size: 13px; margin-top: 16px }
-.intro small span { margin-inline: 4px }
+.watch { display: inline-flex; align-items: center; gap: 8px; color: var(--secondary); font-size: 15px; font-weight: 500; min-height: 44px }
+.watch svg { width: 20px; height: 20px }
+.intro small { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; color: var(--muted); font-size: 13px; margin-top: 16px }
+.release { gap: 2px; color: var(--secondary); font-variant-numeric: tabular-nums }
+.release .out { width: 14px; height: 14px }
+.release::after { content: ""; height: 12px; width: 1px; margin-left: 6px; background: #ffffff36 }
+#film { width: min(96vw, 1240px, (100dvh - 96px) * 16 / 9) }
+video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 12px; background: #111 }
 
 /* Original pixel sprites perch on the edge of the switcher. */
 .demo { width: min(100%, 496px); justify-self: center; margin-top: -24px; min-width: 0 }
@@ -105,20 +108,13 @@ h1 { font-size: clamp(54px, 5.6vw, 78px); font-weight: 500; line-height: 1.04; l
 .empty { color: var(--secondary); text-align: center; padding: 40px 8px }
 .hint { color: var(--muted); font-size: 13px; min-height: 24px; margin-top: 16px; justify-content: center }
 
-/* Real app captures, features, first run and questions. */
+/* Real app captures, first run and questions. */
 .section { display: grid; grid-template-columns: 34% 1fr; gap: 0 9%; padding-block: 80px; border-top-width: 1px }
 h2 { font-size: clamp(32px, 3vw, 44px); font-weight: 500; letter-spacing: -.035em; line-height: 1.15; text-wrap: balance }
-.section-sub { color: var(--secondary); margin-top: 14px; font-size: 15.5px }
-.features-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px }
-.feature-card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 20px 22px }
-.feature-card h3 { font-size: 17px; font-weight: 600; color: var(--text); display: flex; align-items: center; justify-content: space-between; gap: 10px }
-.feature-card p { margin-top: 10px; font-size: 14.5px; line-height: 1.58; color: var(--secondary) }
-.badge-key { font: 600 11.5px/1.2 Consolas, monospace; color: var(--accent); background: #24365080; border: 1px solid #49699480; border-radius: 5px; padding: 3px 6px; white-space: nowrap }
-
 .choices { margin-top: 28px }
 .choices a { display: block; border-top: 1px solid var(--line); padding-block: 16px }
 .choices strong { display: flex; align-items: center; justify-content: space-between; color: var(--secondary); font-weight: 500; font-size: 18px }
-.choices span, #installation p { display: block; color: var(--secondary); margin-top: 10px }
+.choices a > span, #installation p { display: block; color: var(--secondary); margin-top: 10px }
 .choices [aria-current] strong { color: var(--text) }
 .choices [aria-current] svg { color: var(--accent) }
 .choices a:not([aria-current]) svg { color: var(--muted) }
@@ -176,7 +172,9 @@ footer p { margin-right: auto }
 @media (max-width: 920px) {
   .hero { grid-template-columns: 1fr 1.12fr; padding-block: 64px }
   h1 { font-size: 5.8vw }
-  .release .tag { display: none }
+  .header-actions { gap: 12px }
+  .github .out { display: none }
+  .watch { font-size: 14px; gap: 4px }
   .actions { gap: 8px }
   .download { font-size: 14px; gap: 8px; padding-inline: 12px }
   .profile { display: grid; grid-template-columns: auto 1fr auto; gap: 0 12px; height: 88px }
@@ -186,7 +184,6 @@ footer p { margin-right: auto }
   .identity { align-self: end }
   .identity strong { margin-bottom: 0 }
   .rank { grid-column: 2; align-self: start; text-align: left }
-  .features-grid { grid-template-columns: minmax(0, 1fr) }
   footer p { order: 1; width: 100% }
   .section { padding-block: 56px }
   .preview { height: 380px }
@@ -194,10 +191,11 @@ footer p { margin-right: auto }
 }
 @media (max-width: 760px) {
   .wrap { width: min(100% - 40px, 520px) }
-  header { height: auto; min-height: 72px; flex-wrap: wrap; gap: 10px; padding-block: 12px }
+  header { display: flex; height: auto; min-height: 72px; flex-wrap: wrap; gap: 10px; padding-block: 12px }
   header .brand { margin-right: auto; font-size: 20px }
   .brand img { width: 28px; height: auto }
-  .github { padding: 8px; min-height: 38px }
+  .github { padding: 0; width: 40px; height: 40px; justify-content: center }
+  .github span { display: none }
   .github .out { display: none }
   .menu-toggle { display: grid; order: 2; width: 38px; height: 38px }
   nav { order: 3; width: 100%; justify-content: space-between }
@@ -210,11 +208,11 @@ footer p { margin-right: auto }
   .demo { margin-top: 0 }
   .toolbar { padding: 8px 12px }
   .hint { margin-top: 12px }
-  .choices { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px 18px; border-bottom: 1px solid var(--line) }
-  .choices a { border: 0; padding-block: 10px; display: grid; align-items: center }
-  .choices a[aria-current] { box-shadow: inset 0 -2px var(--accent) }
+  .choices { margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--panel); padding: 4px; border-radius: 12px }
+  .choices a { border: 0; padding: 8px; display: grid; place-items: center; text-align: center; min-height: 48px; border-radius: 8px }
+  .choices a[aria-current] { background: var(--raised); box-shadow: inset 0 0 0 1px #ffffff20 }
   .choices a strong { font-size: 14px; line-height: 1.4 }
-  .choices svg, .choices span { display: none }
+  .choices svg, .choices a > span { display: none }
   #apercu { gap: 20px }
   .preview { height: min(92vw, 460px) }
   .preview img { max-width: 98%; max-height: 96% }
@@ -225,12 +223,26 @@ footer p { margin-right: auto }
 }
 @media (max-width: 390px) {
   .wrap { width: calc(100% - 32px) }
-  .actions { gap: 4px 8px }
-  .release { font-size: 13px }
+  .actions { gap: 4px 12px }
+  .header-actions { gap: 8px }
+  .language { font-size: 13px; gap: 4px }
   .download { font-size: 13px }
   .profile { gap: 0 8px }
-  .choices { gap: 6px 12px }
+  .choices a { padding-inline: 4px }
   .choices a strong { font-size: 13px }
+}
+@media (min-width: 761px) and (max-width: 845px), (max-width: 379px) {
+  .actions { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 4px }
+  .download { width: 100% }
+  .intro small { justify-content: center; margin-top: 4px }
+}
+@media (max-width: 355px) {
+  .language svg { display: none }
+  header .brand { font-size: 18px; gap: 4px }
+  header { gap: 8px }
+  .intro small { font-size: 11px; gap: 4px }
+  .toolbar { padding-inline: 8px }
+  .window-title { gap: 8px; font-size: 15px }
 }
 @media (prefers-reduced-motion: reduce) {
   :root { scroll-behavior: auto }

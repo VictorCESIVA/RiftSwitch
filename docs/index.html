@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RiftSwitch — Gestionnaire de comptes Riot pour Windows</title>
-  <meta name="description" content="Changez de compte League of Legends ou VALORANT en un instant sur Windows : raccourci Spotlight Ctrl+Alt+R, comptes multi-jeux, mode Streamer, import par lot et sauvegarde chiffrée.">
+  <meta name="description" content="Gérez vos comptes League of Legends et VALORANT depuis Windows. Comparez vos rangs et changez de compte au clavier avec RiftSwitch.">
   <meta name="theme-color" content="#111112">
   <meta property="og:title" content="RiftSwitch — Changez de compte Riot">
   <meta property="og:description" content="Choisissez votre compte League of Legends ou VALORANT depuis Windows, la barre des tâches ou Ctrl+Alt+R.">
@@ -18,21 +18,20 @@
 <body id="haut">
   <header class="wrap">
     <a class="brand" href="#haut"><img src="assets/rift.svg" width="32" height="36" alt="">RiftSwitch</a>
-    <button type="button" class="tool menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-i18n-aria="menuToggle"><svg aria-hidden="true" class="icon menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    <button type="button" class="tool menu-toggle" hidden aria-controls="navigation" aria-expanded="false" aria-label="Menu" data-i18n-aria="menuToggle"><svg aria-hidden="true" class="icon menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     <nav id="navigation" aria-label="Navigation principale" data-i18n-aria="navLabel">
-      <a href="#fonctionnalites" data-i18n="navFeatures">Fonctionnalités</a>
       <a href="#apercu" data-i18n="navInterface">Interface</a>
       <a href="#installation" data-i18n="navInstall">Installation</a>
       <a href="#faq" data-i18n="navFaq">FAQ</a>
     </nav>
     <div class="header-actions">
-      <div class="lang-switch" role="group" aria-label="Langue" data-i18n-aria="langGroupLabel">
-        <button type="button" class="lang-btn" data-lang="fr" aria-pressed="true">FR</button>
-        <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-      </div>
-      <a class="github" href="https://github.com/VictorCESIVA/RiftSwitch">
+      <button type="button" class="language" lang="en" hidden>
+        <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 4 5 14 0 18-5-4-5-14 0-18Z"/></svg>
+        <span>English</span>
+      </button>
+      <a class="github" aria-label="GitHub" href="https://github.com/VictorCESIVA/RiftSwitch">
         <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.38.96.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.6.24 2.78.12 3.07a4.48 4.48 0 0 1 1.19 3.11c0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.07.79 2.15v3.2c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
-        GitHub <svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg>
+        <span>GitHub</span> <svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg>
       </a>
     </div>
   </header>
@@ -41,17 +40,23 @@
     <section class="hero" aria-labelledby="titre">
       <div class="intro">
         <h1 id="titre" data-i18n-html="heroTitle">Changez de<br>compte Riot</h1>
-        <p data-i18n-html="heroSubtitle">Choisissez votre compte, consultez ses rangs et lancez <strong>League of Legends</strong> ou <strong>VALORANT</strong> depuis la barre des tâches ou avec <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd>.</p>
+        <p data-i18n-html="heroSubtitle">Retrouvez vos rangs et lancez <strong>League of Legends</strong> ou <strong>VALORANT</strong> depuis la barre des tâches. Un même compte peut servir aux deux jeux.</p>
         <div class="actions">
           <a class="download" href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">
             <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/></svg>
             <span data-i18n="heroDownload">Télécharger pour Windows</span>
           </a>
-          <a class="release" href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest" title="Notes de la dernière version" data-i18n-title="releaseTitle">
-            <svg aria-hidden="true" class="icon tag" viewBox="0 0 24 24"><path d="M3 3h9l9 9-9 9-9-9zM8 8h.01"/></svg><span>v1.5.0</span><svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg>
+          <a class="watch" href="assets/intro-fr.mp4">
+            <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path fill="currentColor" stroke="none" d="M10 7.5 17 12l-7 4.5Z"/></svg>
+            <span data-i18n="watch">Voir la vidéo</span>
           </a>
         </div>
-        <small data-i18n-html="heroMeta">Windows 10 et 11 x64 <span>·</span> Gratuit, local et open source</small>
+        <small>
+          <a class="release" href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest" title="Notes de la dernière version" data-i18n-title="releaseTitle">
+            <span>Versions</span><svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg>
+          </a>
+          <span data-i18n="heroMeta">Windows 10 et 11 x64 · Gratuit et open source</span>
+        </small>
       </div>
       <div class="demo" role="group" aria-label="Démonstration du changement de compte, avec des profils fictifs" data-i18n-aria="demoLabel">
         <div class="duo" aria-hidden="true">
@@ -66,10 +71,10 @@
             <button type="button" class="tool search" aria-label="Rechercher un compte" aria-expanded="false" aria-controls="recherche" hidden><svg aria-hidden="true" class="icon loupe" viewBox="0 0 24 24"><path d="M17 17l4 4 M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 0 1 15 0"/></svg><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
           </div>
           <div class="profiles">
-            <button type="button" class="profile solstice" data-search="lol valo euw favorite" aria-pressed="true" disabled>
+            <button type="button" class="profile solstice" data-search="lol league of legends valorant euw favorite favori" aria-pressed="true" disabled>
               <span class="portrait"><img src="assets/solstice.svg" alt=""></span>
-              <span class="identity"><strong><span class="fav-star" aria-hidden="true">★</span> Solstice</strong> <span>LoL · EUW + VALO</span></span>
-              <span class="rank">Gold II · Ascendant 1</span>
+              <span class="identity"><strong><span class="fav-star" aria-hidden="true">★</span> Solstice</strong> <span>LoL · EUW / VALORANT</span></span>
+              <span class="rank">Challenger · Ascendant 2</span>
               <span class="state"><svg aria-hidden="true" class="icon tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg><svg class="play" aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5a1 1 0 0 1 1.5-.85l8.25 5.5a1 1 0 0 1 0 1.7l-8.25 5.5A1 1 0 0 1 4 13.5Z"/></svg></span>
             </button>
             <button type="button" class="profile mistral" data-search="valo" aria-pressed="false" disabled>
@@ -81,7 +86,7 @@
             <button type="button" class="profile vesper" data-search="lol kr" aria-pressed="false" disabled>
               <span class="portrait"><img src="assets/vesper.svg" alt=""></span>
               <span class="identity"><strong>Vesper</strong> <span>League of Legends · KR</span></span>
-              <span class="rank">Master</span>
+              <span class="rank">Emerald III</span>
               <span class="state"><svg aria-hidden="true" class="icon tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg><svg class="play" aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5a1 1 0 0 1 1.5-.85l8.25 5.5a1 1 0 0 1 0 1.7l-8.25 5.5A1 1 0 0 1 4 13.5Z"/></svg></span>
             </button>
             <p class="empty" hidden data-i18n="demoEmpty">Aucun compte trouvé</p>
@@ -91,58 +96,25 @@
       </div>
     </section>
 
-    <section id="fonctionnalites" class="section" aria-labelledby="features-title">
-      <div>
-        <h2 id="features-title" data-i18n="featuresTitle">Nouveautés v1.5</h2>
-        <p class="section-sub" data-i18n="featuresSub">Pensé pour changer de compte en trois actions, sans sacrifier la sobriété ni la sécurité locale.</p>
-      </div>
-      <div class="features-grid">
-        <article class="feature-card">
-          <h3><span data-i18n="feat1Title">Quick-Switch Spotlight</span><span class="badge-key">Ctrl+Alt+R</span></h3>
-          <p data-i18n-html="feat1Desc">Ouvrez le sélecteur centré depuis n’importe où sous Windows. Naviguez avec <kbd>↑</kbd><kbd>↓</kbd>, lancez avec <kbd>Entrée</kbd> (ou <kbd>Shift</kbd>+<kbd>Entrée</kbd> pour le 2e jeu) et fermez avec <kbd>Échap</kbd>.</p>
-        </article>
-        <article class="feature-card">
-          <h3><span data-i18n="feat2Title">Comptes multi-jeux &amp; rangs</span><span class="badge-key">LoL + VALO</span></h3>
-          <p data-i18n="feat2Desc">Un seul identifiant Riot pour League of Legends et VALORANT, avec jeu par défaut, double bouton de lancement, suivi « En ligne » sur les deux jeux et delta LP / RR.</p>
-        </article>
-        <article class="feature-card">
-          <h3><span data-i18n="feat3Title">Favoris, tags &amp; raccourcis</span><span class="badge-key">.lnk</span></h3>
-          <p data-i18n-html="feat3Desc">Épinglez vos favoris en tête, filtrez par jeu ou par tags, réorganisez par glisser-déposer et créez des raccourcis bureau directs via <code>--launch</code>.</p>
-        </article>
-        <article class="feature-card">
-          <h3><span data-i18n="feat4Title">Mode Streamer</span><span class="badge-key">Ctrl+Shift+H</span></h3>
-          <p data-i18n="feat4Desc">Masquez instantanément les Riot IDs, notes et identifiants lors d’un partage d’écran ou d’un stream, tout en gardant vos alias et rangs visibles.</p>
-        </article>
-        <article class="feature-card">
-          <h3><span data-i18n="feat5Title">Synchro des réglages LoL</span><span class="badge-key">Main LoL</span></h3>
-          <p data-i18n-html="feat5Desc">Capture automatiquement <code>PersistedSettings.json</code> depuis votre compte Main LoL modifiable et le verrouille en lecture seule sur vos autres comptes.</p>
-        </article>
-        <article class="feature-card">
-          <h3><span data-i18n="feat6Title">Import par lot &amp; sauvegarde chiffrée</span><span class="badge-key">AES-256</span></h3>
-          <p data-i18n-html="feat6Desc">Importez des listes <code>user:pass</code> avec aperçu des doublons, transférez vos comptes entre PC en archive <code>.riftswitch</code> et copiez un diagnostic anonymisé.</p>
-        </article>
-      </div>
-    </section>
-
     <section id="apercu" class="section" aria-labelledby="interface-title">
       <div>
         <h2 id="interface-title" data-i18n="interfaceTitle">L’interface</h2>
         <div class="choices" role="group" aria-label="Choisir une capture d’écran" data-i18n-aria="choicesLabel">
           <a href="assets/comptes.png" data-image="comptes">
             <strong><span data-i18n="tab1Title">Comptes et rangs</span> <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
-            <span data-i18n-html="tab1Desc">Filtrez par jeu, tag ou recherche, épinglez vos favoris et lancez LoL ou VALORANT. <kbd>F5</kbd> actualise les rangs et deltas.</span>
+            <span data-i18n-html="tab1Desc">Épinglez vos favoris et filtrez par jeu ou par tag. Appuyez sur <kbd>F5</kbd> pour voir l’évolution de vos LP et RR.</span>
           </a>
           <a href="assets/raccourci.png" data-image="raccourci">
-            <strong><span data-i18n="tab2Title">Spotlight &amp; barre des tâches</span> <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
-            <span data-i18n-html="tab2Desc">Appuyez sur <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> ou cliquez dans la barre des tâches pour changer de compte au clavier en un clin d’œil.</span>
+            <strong><span data-i18n="tab2Title">Changement rapide</span> <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
+            <span data-i18n-html="tab2Desc">Ouvrez le sélecteur avec <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>R</kbd>. Cherchez un compte, puis appuyez sur <kbd>Entrée</kbd> pour jouer.</span>
           </a>
           <a href="assets/ajout.png" data-image="ajout">
-            <strong><span data-i18n="tab3Title">Ajout &amp; session active</span> <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
-            <span data-i18n-html="tab3Desc">Ouvrez la fiche avec <kbd>Ctrl</kbd>+<kbd>N</kbd>, pré-remplissez depuis le client ouvert et activez un ou deux jeux sur la même fiche.</span>
+            <strong><span data-i18n="tab3Title">Ajout de compte</span> <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
+            <span data-i18n-html="tab3Desc">Importez la session ouverte ou saisissez vos identifiants. Cochez les deux jeux pour les lancer depuis la même fiche.</span>
           </a>
           <a href="assets/import.png" data-image="import">
             <strong><span data-i18n="tab4Title">Import par lot</span> <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
-            <span data-i18n-html="tab4Desc">Collez une liste <code>user:pass</code> ou chargez un fichier <code>.txt</code> : aperçu instantané des doublons et chiffrement DPAPI immédiat.</span>
+            <span data-i18n-html="tab4Desc">Importez un fichier texte ou CSV. Vérifiez les doublons dans l’aperçu avant d’enregistrer les comptes.</span>
           </a>
         </div>
       </div>
@@ -161,35 +133,38 @@
     <section id="installation" class="section">
       <div>
         <h2 data-i18n="installTitle">Installation</h2>
-        <p data-i18n="installSub">Un exécutable portable pour Windows 10 et 11 x64, en français et en anglais.</p>
+        <p data-i18n="installSub">RiftSwitch est portable. Vous pouvez l’ouvrir directement après le téléchargement.</p>
       </div>
       <ol>
-        <li><div data-i18n-html="installStep1"><a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">Téléchargez RiftSwitch</a> et ouvrez <code>RiftSwitch-win-x64.exe</code>. Si une ancienne version tourne, quittez-la d’abord depuis la barre des tâches.</div></li>
-        <li><div data-i18n-html="installStep2">Cliquez sur <strong>Ajouter</strong> (ou utilisez l’<strong>Import par lot</strong> / la sauvegarde <code>.riftswitch</code>), choisissez LoL, VALORANT ou les deux, et renseignez votre Riot ID <code>Pseudo#TAG</code> pour les rangs.</div></li>
-        <li><div data-i18n-html="installStep3">Cliquez sur <strong>Lancer</strong>, créez des raccourcis bureau ou utilisez <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>R</kbd> depuis n’importe où. RiftSwitch réutilise la session Riot active ou saisit vos identifiants automatiquement.</div></li>
+        <li><div data-i18n-html="installStep1"><a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">Téléchargez RiftSwitch</a> et ouvrez <code>RiftSwitch-win-x64.exe</code>. Si une ancienne version est ouverte, quittez-la d’abord depuis la barre des tâches.</div></li>
+        <li><div data-i18n-html="installStep2">Cliquez sur <strong>Ajouter</strong>, choisissez vos jeux et saisissez vos identifiants Riot. Pour afficher vos rangs, renseignez aussi votre Riot ID <code>Pseudo#TAG</code>.</div></li>
+        <li><div data-i18n-html="installStep3">Choisissez un compte et cliquez sur <strong>Lancer</strong> ou sur le jeu souhaité. Si Riot demande une vérification, terminez-la dans le client.</div></li>
       </ol>
     </section>
 
     <section id="faq" class="section">
       <h2 data-i18n="faqTitle">Questions fréquentes</h2>
       <div>
-        <details><summary data-i18n="faq1Q">Où sont enregistrés mes identifiants et comment changer de PC ?</summary>
-          <p data-i18n-html="faq1A">Vos comptes restent localement dans <code>%APPDATA%\RiftSwitch</code> et Windows chiffre les mots de passe et clés API via DPAPI pour votre session Windows. Pour transférer votre configuration sur un autre PC, exportez une archive chiffrée <code>.riftswitch</code> (AES-256-GCM + mot de passe maître) depuis <strong>Paramètres</strong>.</p>
+        <details><summary data-i18n="faq1Q">Où sont stockés mes comptes ?</summary>
+          <p data-i18n-html="faq1A">Vos comptes sont enregistrés dans <code>%APPDATA%\RiftSwitch</code>. Windows chiffre les mots de passe et les clés API pour votre session. Les noms, Riot ID, notes et rangs restent lisibles. Pour changer de PC, exportez une sauvegarde <code>.riftswitch</code> protégée par mot de passe depuis les <strong>Paramètres</strong>.</p>
         </details>
-        <details><summary data-i18n="faq2Q">Comment fonctionne la synchro des réglages LoL (PersistedSettings.json) ?</summary>
-          <p data-i18n-html="faq2A">Désignez un compte comme <strong>Main LoL</strong> (via le menu <code>⋯</code>) et activez l’option dans <strong>Paramètres</strong>. Ce compte reste modifiable pour capturer automatiquement vos touches et réglages, tandis que les autres comptes reçoivent une copie verrouillée en lecture seule afin d’empêcher le cloud Riot de les écraser.</p>
+        <details><summary data-i18n="faq2Q">Puis-je conserver mes réglages League d’un compte à l’autre ?</summary>
+          <p data-i18n-html="faq2A">Oui. Dans le menu <strong>⋯</strong>, désignez votre compte principal League, puis activez la synchronisation dans les <strong>Paramètres</strong>. Modifiez vos touches et préférences sur le compte principal. RiftSwitch applique une copie en lecture seule aux autres comptes.</p>
         </details>
-        <details><summary data-i18n="faq3Q">Riot peut-il encore demander un code 2FA ?</summary>
-          <p data-i18n="faq3A">Oui. RiftSwitch réutilise la session ouverte si elle correspond au compte choisi et préserve le fichier de confiance Riot lors de la déconnexion. Si Riot demande tout de même une vérification, vous la terminez dans le Riot Client.</p>
+        <details><summary data-i18n="faq3Q">Riot peut-il encore demander un code ?</summary>
+          <p data-i18n="faq3A">Oui. RiftSwitch réutilise la session ouverte si elle correspond au compte choisi. Riot décide quand une nouvelle vérification est nécessaire.</p>
         </details>
-        <details><summary data-i18n="faq4Q">D’où viennent les rangs et les deltas LP / RR ?</summary>
-          <p data-i18n-html="faq4A">Pour League, RiftSwitch lit le client local lorsque votre Riot ID correspond à un seul compte, ou interroge l’API Riot (si configurée) puis OP.GG. Pour VALORANT, les rangs utilisent OP.GG (profil public requis). Les deltas affichent la variation depuis la dernière synchronisation réussie avec <kbd>F5</kbd>.</p>
+        <details><summary data-i18n="faq4Q">D’où viennent les rangs ?</summary>
+          <p data-i18n-html="faq4A">Pour League, RiftSwitch peut lire le client local si le Riot ID correspond à un seul compte, ou interroger l’API Riot si vous avez ajouté une clé. Les recherches sur OP.GG transmettent votre Riot ID et, pour League, votre région. Le profil VALORANT doit être public.</p>
         </details>
-        <details><summary data-i18n="faq5Q">Puis-je changer de compte en partie ou en plein stream ?</summary>
-          <p data-i18n-html="faq5A">Le sélecteur rapide est bloqué pendant une partie active, et la fenêtre principale demande confirmation avant de fermer un jeu. En partage d’écran, activez le <strong>Mode Streamer</strong> (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>H</kbd>) pour masquer Riot IDs, notes et logins.</p>
+        <details><summary data-i18n="faq5Q">Comment masquer mes identifiants en stream ?</summary>
+          <p data-i18n-html="faq5A">Appuyez sur <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>H</kbd> pour masquer les Riot ID, les identifiants et les notes. Les alias et les rangs restent visibles.</p>
         </details>
-        <details><summary data-i18n="faq6Q">Comment fonctionnent les mises à jour et le diagnostic ?</summary>
-          <p data-i18n-html="faq6A">RiftSwitch vérifie automatiquement les nouvelles versions sur GitHub Releases avec contrôle SHA-256. Le bouton de téléchargement de cette page pointe toujours vers la <a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest">dernière version stable</a>. En cas de souci, vous pouvez exporter un rapport de diagnostic nettoyé de toute donnée sensible depuis <strong>Paramètres</strong>.</p>
+        <details><summary data-i18n="faq7Q">Puis-je changer de compte pendant une partie ?</summary>
+          <p data-i18n="faq7A">Le sélecteur rapide est désactivé pendant une partie. La fenêtre principale demande confirmation avant de fermer un jeu en cours.</p>
+        </details>
+        <details><summary data-i18n="faq6Q">Comment mettre RiftSwitch à jour ?</summary>
+          <p data-i18n-html="faq6A">RiftSwitch vérifie les mises à jour sur GitHub et contrôle l’empreinte SHA-256 avant l’installation. Vous pouvez aussi télécharger la <a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest">dernière version stable</a>.</p>
         </details>
       </div>
     </section>
@@ -202,12 +177,21 @@
     <a href="https://github.com/VictorCESIVA/RiftSwitch/blob/main/LICENSE" data-i18n="footerLicense">Licence MIT</a>
   </footer>
 
-  <dialog aria-label="Capture de RiftSwitch" data-i18n-aria="dialogLabel">
+  <dialog id="capture" aria-label="Capture de RiftSwitch" data-i18n-aria="dialogLabel">
     <form method="dialog">
       <a target="_blank" rel="noopener"><span data-i18n="dialogOpenFull">Ouvrir en taille réelle</span> <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
       <button class="tool" aria-label="Fermer" data-i18n-aria="dialogClose"><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
     </form>
     <img alt="">
+  </dialog>
+  <dialog id="film" aria-label="Découvrir RiftSwitch" data-i18n-aria="videoTitle">
+    <form method="dialog">
+      <a target="_blank" rel="noopener" data-i18n="videoFile">Ouvrir la vidéo</a>
+      <button class="tool" aria-label="Fermer" data-i18n-aria="dialogClose">
+        <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg>
+      </button>
+    </form>
+    <video controls playsinline preload="none" aria-label="Découvrir RiftSwitch" data-i18n-aria="videoTitle"></video>
   </dialog>
 </body>
 </html>
