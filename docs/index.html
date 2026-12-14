@@ -4,88 +4,126 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>RiftSwitch — Gestionnaire de comptes Riot pour Windows</title>
-  <meta name="description" content="Retrouvez vos comptes League of Legends et VALORANT, comparez vos rangs et lancez le jeu depuis Windows. RiftSwitch est gratuit et open source.">
-  <meta name="theme-color" content="#070e1c">
-  <meta property="og:title" content="RiftSwitch — Vos comptes Riot, à portée de clic">
-  <meta property="og:description" content="Un seul outil pour gérer vos comptes League of Legends et VALORANT sur Windows.">
-  <meta property="og:image" content="https://victorcesiva.github.io/RiftSwitch/assets/faille.webp">
+  <meta name="description" content="Changez de compte League of Legends ou VALORANT depuis la barre des tâches Windows. Essayez le sélecteur de RiftSwitch et téléchargez l’application gratuite.">
+  <meta name="theme-color" content="#111112">
+  <meta property="og:title" content="RiftSwitch — Changez de compte Riot">
+  <meta property="og:description" content="Choisissez votre compte League of Legends ou VALORANT depuis la barre des tâches Windows.">
+  <meta property="og:image" content="https://victorcesiva.github.io/RiftSwitch/assets/comptes.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="assets/rift.svg" type="image/svg+xml">
   <link rel="preload" href="assets/manrope.woff2" as="font" type="font/woff2" crossorigin>
-  <link rel="preload" href="assets/faille.webp" as="image">
   <link rel="stylesheet" href="style.css">
-  <script defer src="gallery.js"></script>
+  <script defer src="site.js"></script>
 </head>
-<body>
-  <div class="sky" id="haut">
-    <header class="wrap">
-      <a class="brand" href="#haut"><img src="assets/rift.svg" width="36" height="40" alt="">RiftSwitch</a>
-      <nav aria-label="Navigation principale">
-        <a href="#apercu">Aperçu</a>
-        <a href="#installation">Installation</a>
-        <a href="#faq">FAQ</a>
-      </nav>
-      <a class="github" href="https://github.com/VictorCESIVA/RiftSwitch">
-        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.38.96.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.6.24 2.78.12 3.07a4.48 4.48 0 0 1 1.19 3.11c0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.07.79 2.15v3.2c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
-        GitHub <span aria-hidden="true">↗</span>
-      </a>
-    </header>
-    <section class="intro wrap" aria-labelledby="titre">
-      <a class="release" href="https://github.com/VictorCESIVA/RiftSwitch/releases/tag/v1.4.2">
-        <span>v1.4.2</span> Notes de version <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-      </a>
-      <h1 id="titre">Vos comptes Riot,<br><em>à portée de clic.</em></h1>
-      <p>Retrouvez vos comptes <strong>League of Legends</strong> et <strong>VALORANT</strong>, comparez vos rangs et lancez le jeu depuis un seul endroit.</p>
-      <div class="actions">
-        <a class="button download" href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">
-          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/></svg>
-          Télécharger pour Windows
-        </a>
-        <a class="button secondary" href="#apercu">
-          <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.7-7 10-7 10 7 10 7-3.7 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
-          Voir l’interface
-        </a>
-      </div>
-      <small>Windows 10 et 11 x64 <b>·</b> Gratuit <b>·</b> Open source</small>
-    </section>
-  </div>
+<body id="haut">
+  <header class="wrap">
+    <a class="brand" href="#haut"><img src="assets/rift.svg" width="32" height="36" alt="">RiftSwitch</a>
+    <button type="button" class="tool menu-toggle" aria-controls="navigation" aria-expanded="false" aria-label="Menu" hidden><svg aria-hidden="true" class="icon menu" viewBox="0 0 24 24"><path d="M3 7h18M3 17h18"/></svg><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    <nav id="navigation" aria-label="Navigation principale">
+      <a href="#apercu">Interface</a>
+      <a href="#installation">Installation</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+    <a class="github" href="https://github.com/VictorCESIVA/RiftSwitch">
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.6 11.6 0 0 0-3.67 22.61c.58.11.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.34-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.38.96.11-.75.41-1.26.74-1.55-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.2-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.82 0c2.21-1.5 3.19-1.19 3.19-1.19.64 1.6.24 2.78.12 3.07a4.48 4.48 0 0 1 1.19 3.11c0 4.45-2.72 5.43-5.3 5.72.42.36.79 1.07.79 2.15v3.2c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"/></svg>
+      GitHub <svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg>
+    </a>
+  </header>
   <main class="wrap">
-    <section id="apercu" aria-label="Aperçu de l’application">
-      <div class="choices" role="group" aria-label="Choisir une capture d’écran">
-        <a href="assets/comptes.png" data-image="comptes">
-          <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 3h8v6a4 4 0 1 1-8 0ZM8 5H3v2a5 5 0 0 0 5 5m8-7h5v2a5 5 0 0 1-5 5m-4 1v5m-5 3h10m-9 0 1-3h6l1 3"/></svg>
-          <span><strong>Comptes et rangs</strong><span>Comparez vos rangs par jeu et retrouvez un compte par son nom ou son Riot ID.</span></span>
-        </a>
-        <a href="assets/raccourci.png" data-image="raccourci">
-          <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h17m-4-4 4 4-4 4m5 6H4m4-4-4 4 4 4"/></svg>
-          <span><strong>Changement rapide</strong><span>Passez d’un compte à l’autre depuis la barre des tâches, entre deux parties.</span></span>
-        </a>
-        <a href="assets/ajout.png" data-image="ajout">
-          <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 4 9 8 11 4-2 8-6 8-11V5Z"/><path d="m8.6 11.5 2.4 2.4 4.7-4.9"/></svg>
-          <span><strong>Stockage local</strong><span>Ajoutez vos comptes sur votre PC. Windows chiffre vos mots de passe pour votre session.</span></span>
-        </a>
+    <section class="hero" aria-labelledby="titre">
+      <div class="intro">
+        <h1 id="titre">Changez de<br>compte Riot</h1>
+        <p>Choisissez votre compte, consultez son rang et lancez <strong>League of Legends</strong> ou <strong>VALORANT</strong> depuis la barre des tâches Windows.</p>
+        <div class="actions">
+          <a class="download" href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M1 1h10v10H1zM13 1h10v10H13zM1 13h10v10H1zM13 13h10v10H13z"/></svg>
+            Télécharger pour Windows
+          </a>
+          <a class="release" href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest" title="Notes de la dernière version">
+            <svg aria-hidden="true" class="icon tag" viewBox="0 0 24 24"><path d="M3 3h9l9 9-9 9-9-9zM8 8h.01"/></svg><span>Versions</span><svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg>
+          </a>
+        </div>
+        <small>Windows 10 et 11 x64 <span>·</span> Gratuit et open source</small>
       </div>
-      <div class="preview" aria-live="polite">
-        <img id="comptes" src="assets/comptes.png" width="826" height="643" alt="Liste des comptes de démonstration, avec le jeu, les rangs et le bouton Lancer">
-        <img id="raccourci" hidden src="assets/raccourci.png" width="376" height="478" alt="Sélecteur de comptes accessible dans la zone de notification Windows">
-        <img id="ajout" hidden src="assets/ajout.png" width="546" height="510" alt="Formulaire d’ajout de compte avec choix du jeu, identifiants et Riot ID facultatif">
-        <a class="zoom" href="assets/comptes.png" target="_blank" rel="noopener" aria-label="Ouvrir la capture en taille réelle dans un nouvel onglet" title="Agrandir">
-          <svg class="stroke" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"/></svg>
-        </a>
+      <div class="demo" role="group" aria-label="Démonstration du changement de compte, avec des profils fictifs">
+        <div class="duo" aria-hidden="true">
+          <img src="assets/solstice.svg" width="140" height="148" alt="">
+          <img src="assets/switch.svg" width="48" height="36" alt="">
+          <img src="assets/mistral.svg" width="140" height="160" alt="">
+        </div>
+        <div class="window">
+          <div class="toolbar">
+            <span class="window-title"><img src="assets/rift.svg" width="20" height="24" alt="">Changement rapide</span>
+            <input id="recherche" type="search" aria-label="Chercher parmi les comptes fictifs" placeholder="Nom, jeu ou région" autocomplete="off" hidden>
+            <button type="button" class="tool search" aria-label="Rechercher un compte" aria-expanded="false" aria-controls="recherche" hidden><svg aria-hidden="true" class="icon loupe" viewBox="0 0 24 24"><path d="M17 17l4 4 M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 0 1 15 0"/></svg><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+          </div>
+          <div class="profiles">
+            <button type="button" class="profile solstice" data-search="lol euw" aria-pressed="true" disabled>
+              <span class="portrait"><img src="assets/solstice.svg" alt=""></span>
+              <span class="identity"><strong>Solstice</strong> <span>League of Legends · EUW</span></span>
+              <span class="rank">Gold II</span>
+              <span class="state"><svg aria-hidden="true" class="icon tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg><svg class="play" aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5a1 1 0 0 1 1.5-.85l8.25 5.5a1 1 0 0 1 0 1.7l-8.25 5.5A1 1 0 0 1 4 13.5Z"/></svg></span>
+            </button>
+            <button type="button" class="profile mistral" data-search="valo" aria-pressed="false" disabled>
+              <span class="portrait"><img src="assets/mistral.svg" alt=""></span>
+              <span class="identity"><strong>Mistral</strong> <span>VALORANT</span></span>
+              <span class="rank">Ascendant 1</span>
+              <span class="state"><svg aria-hidden="true" class="icon tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg><svg class="play" aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5a1 1 0 0 1 1.5-.85l8.25 5.5a1 1 0 0 1 0 1.7l-8.25 5.5A1 1 0 0 1 4 13.5Z"/></svg></span>
+            </button>
+            <button type="button" class="profile vesper" data-search="lol kr" aria-pressed="false" disabled>
+              <span class="portrait"><img src="assets/vesper.svg" alt=""></span>
+              <span class="identity"><strong>Vesper</strong> <span>League of Legends · KR</span></span>
+              <span class="rank">Master</span>
+              <span class="state"><svg aria-hidden="true" class="icon tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></svg><svg class="play" aria-hidden="true" viewBox="0 0 16 16"><path fill="currentColor" d="M4 2.5a1 1 0 0 1 1.5-.85l8.25 5.5a1 1 0 0 1 0 1.7l-8.25 5.5A1 1 0 0 1 4 13.5Z"/></svg></span>
+            </button>
+            <p class="empty" hidden>Aucun compte trouvé</p>
+          </div>
+        </div>
+        <p class="hint" aria-live="polite"><svg aria-hidden="true" class="icon cursor" viewBox="0 0 24 24"><path d="m8 8 13 5-6 2-2 6zM3 3l2 2M2 9h2M9 2v2m-6 11 2-2m8-8 2-2"/></svg><span>Exemple avec trois comptes fictifs</span></p>
       </div>
-      <p class="caption" aria-live="polite"></p>
     </section>
-    <div class="guide">
-      <section id="installation">
+    <section id="apercu" class="section" aria-labelledby="interface-title">
+      <div>
+        <h2 id="interface-title">L’interface</h2>
+        <div class="choices" role="group" aria-label="Choisir une capture d’écran">
+          <a href="assets/comptes.png" data-image="comptes">
+            <strong>Comptes et rangs <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
+            <span>Filtrez vos comptes par jeu, région ou Riot ID. Appuyez sur <kbd>F5</kbd> pour actualiser les rangs.</span>
+          </a>
+          <a href="assets/raccourci.png" data-image="raccourci">
+            <strong>Changement rapide <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
+            <span>Entre deux parties, cliquez sur l’icône RiftSwitch dans la barre des tâches pour choisir un autre compte.</span>
+          </a>
+          <a href="assets/ajout.png" data-image="ajout">
+            <strong>Ajout d’un compte <svg aria-hidden="true" class="icon arrow" viewBox="0 0 24 24"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></strong>
+            <span>Ouvrez la fiche avec <kbd>Ctrl</kbd> + <kbd>N</kbd>. Vos identifiants restent sur votre PC et Windows chiffre le mot de passe.</span>
+          </a>
+        </div>
+      </div>
+      <figure>
+        <a class="preview" href="assets/comptes.png" aria-label="Agrandir la capture" aria-live="polite">
+          <img id="comptes" src="assets/comptes.png" width="826" height="643" alt="Liste des comptes de démonstration avec les rangs et le bouton Lancer">
+          <img id="raccourci" hidden src="assets/raccourci.png" width="376" height="478" alt="Sélecteur de comptes accessible dans la zone de notification Windows">
+          <img id="ajout" hidden src="assets/ajout.png" width="546" height="510" alt="Formulaire d’ajout avec choix du jeu, identifiants et Riot ID facultatif">
+          <span class="expand"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-6 6M4 14v6h6M4 20l6-6"/></svg></span>
+        </a>
+        <figcaption class="caption" aria-live="polite"></figcaption>
+      </figure>
+    </section>
+    <section id="installation" class="section">
+      <div>
         <h2>Installation</h2>
-        <ol>
-          <li><a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">Téléchargez RiftSwitch</a> et ouvrez le fichier <code>RiftSwitch-win-x64.exe</code>. Aucun installateur à lancer.</li>
-          <li>Cliquez sur <strong>Ajouter</strong>, choisissez le jeu et saisissez vos identifiants Riot. Pour afficher vos rangs, renseignez aussi votre Riot ID <code>Pseudo#TAG</code>.</li>
-          <li>Cliquez sur <strong>Lancer</strong>. Si le Riot Client vous le demande, validez la connexion ou cliquez sur <strong>Jouer</strong>.</li>
-        </ol>
-      </section>
-      <section id="faq">
-        <h2>Questions fréquentes</h2>
+        <p>Un exécutable portable pour Windows 10 et 11 x64, en français et en anglais.</p>
+      </div>
+      <ol>
+        <li><div><a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest/download/RiftSwitch-win-x64.exe">Téléchargez RiftSwitch</a> et ouvrez <code>RiftSwitch-win-x64.exe</code>. Si une ancienne version est ouverte, quittez-la d’abord depuis la barre des tâches.</div></li>
+        <li><div>Cliquez sur <strong>Ajouter</strong>, choisissez votre jeu et saisissez vos identifiants Riot. Pour afficher vos rangs, indiquez aussi votre Riot ID <code>Pseudo#TAG</code>.</div></li>
+        <li><div>Cliquez sur <strong>Lancer</strong>. Si le Riot Client vous le demande, validez la connexion ou cliquez sur <strong>Jouer</strong>.</div></li>
+      </ol>
+    </section>
+    <section id="faq" class="section">
+      <h2>Questions fréquentes</h2>
+      <div>
         <details><summary>Où sont enregistrés mes identifiants ?</summary>
           <p>Vos comptes restent sur votre PC dans <code>%APPDATA%\RiftSwitch</code>. Windows chiffre les mots de passe et les clés API pour votre utilisateur. Les noms de connexion, Riot ID, notes et rangs restent lisibles. Gardez vos fichiers et sauvegardes privés.</p>
         </details>
@@ -99,14 +137,24 @@
         <details><summary>Puis-je changer de compte en partie ?</summary>
           <p>Le sélecteur rapide est désactivé pendant une partie. Depuis la fenêtre principale, RiftSwitch demande confirmation avant de fermer un jeu en cours. Attendez la fin de la partie pour éviter une déconnexion.</p>
         </details>
-      </section>
-    </div>
+        <details><summary>Comment obtenir les prochaines versions ?</summary>
+          <p>RiftSwitch recherche les mises à jour sur GitHub et vérifie leur empreinte SHA-256 avant l’installation. Le bouton de téléchargement de cette page pointe toujours vers la <a href="https://github.com/VictorCESIVA/RiftSwitch/releases/latest">dernière version stable</a>.</p>
+        </details>
+      </div>
+    </section>
   </main>
   <footer class="wrap">
-    <a class="brand" href="#haut"><img src="assets/rift.svg" width="26" height="29" alt="">RiftSwitch</a>
+    <a class="brand" href="#haut"><img src="assets/rift.svg" width="32" height="36" alt="">RiftSwitch</a>
     <p>Projet indépendant, sans affiliation avec Riot Games.</p>
-    <a href="https://github.com/VictorCESIVA/RiftSwitch/issues">Signaler un problème ↗</a>
+    <a href="https://github.com/VictorCESIVA/RiftSwitch/issues">Signaler un problème <svg aria-hidden="true" class="icon out" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
     <a href="https://github.com/VictorCESIVA/RiftSwitch/blob/main/LICENSE">Licence MIT</a>
   </footer>
+  <dialog aria-label="Capture de RiftSwitch">
+    <form method="dialog">
+      <a target="_blank" rel="noopener">Ouvrir en taille réelle <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M6 18 18 6 M7 6h11v11"/></svg></a>
+      <button class="tool" aria-label="Fermer"><svg aria-hidden="true" class="icon cross" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18 18 6"/></svg></button>
+    </form>
+    <img alt="">
+  </dialog>
 </body>
 </html>
