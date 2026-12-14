@@ -68,7 +68,9 @@ h1 { font-size: clamp(54px, 5.6vw, 78px); font-weight: 500; line-height: 1.04; l
 .release { gap: 2px; color: var(--secondary); font-variant-numeric: tabular-nums }
 .release .out { width: 14px; height: 14px }
 .release::after { content: ""; height: 12px; width: 1px; margin-left: 6px; background: #ffffff36 }
-#film { width: min(96vw, 1240px, (100dvh - 96px) * 16 / 9) }
+#film { width: min(96vw, 1240px, (100dvh - 116px) * 16 / 9) }
+.film-credit { margin-top: 8px; text-align: center; color: var(--muted); font-size: 12px }
+.film-credit a { display: inline; font-size: inherit; white-space: nowrap }
 video { display: block; width: 100%; aspect-ratio: 16/9; border-radius: 12px; background: #111 }
 
 /* Original pixel sprites perch on the edge of the switcher. */

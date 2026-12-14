@@ -298,7 +298,7 @@ function onPlainClick(link, action) {
 for (const choice of choices) onPlainClick(choice, () => selectCapture(choice));
 if (film.showModal) {
   onPlainClick(watch, () => {
-    film.querySelector("a").href = watch.href;
+    film.querySelector("form a").href = watch.href;
     video.src = watch.href;
     film.showModal();
     video.play().catch(() => { /* Keep native controls available if playback is blocked. */ });
@@ -354,7 +354,7 @@ function applyLanguage(lang, persist = false) {
   const alternate = currentLang === "fr" ? "en" : "fr";
   language.lang = alternate;
   language.querySelector("span").textContent = alternate === "en" ? "English" : "Français";
-  watch.href = `assets/intro-${currentLang}.mp4`;
+  watch.href = `assets/intro-${currentLang}.mp4?v=3`;
   version.textContent = releaseTag || dict.releaseFallback;
   document.querySelector('[property="og:title"]').content = dict.pageTitle;
   document.querySelector('[property="og:description"]').content = dict.pageDescription;
