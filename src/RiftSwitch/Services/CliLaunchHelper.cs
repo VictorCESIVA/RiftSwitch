@@ -2,7 +2,25 @@ using RiftSwitch.Models;
 
 namespace RiftSwitch.Services;
 
-public sealed record CliLaunchRequest(string AccountTarget, RiotGame? GameOverride);
+public sealed record CliLaunchRequest(string AccountTarget, RiotGame? GameOverride)
+{
+    public bool InvalidGame { get; private init; }
+
+    internal static CliLaunchRequest Parse(string? target, string? game)
+    {
+        target ??= string.Empty;
+        if (game is null) return new CliLaunchRequest(target, null);
+        return CliLaunchHelper.TryParseGame(game, out var parsed)
+            ? new CliLaunchRequest(target, parsed)
+            : new CliLaunchRequest(target, null) { InvalidGame = true };
+    }
+
+    // An empty game is invalid, an omitted one selects the default. Older instances
+    // ignore unknown games, so never send them a usable target for a malformed request.
+    internal IpcCommand ToIpcCommand() => InvalidGame
+        ? new IpcCommand("launch", Game: string.Empty)
+        : new IpcCommand("launch", AccountTarget, GameOverride?.ToString());
+}
 
 /// <summary>
 /// Parses CLI direct-launch arguments (--launch &lt;id-or-alias&gt; [--game lol|valorant]).
@@ -17,52 +35,38 @@ public static class CliLaunchHelper
         }
 
         string? target = null;
-        RiotGame? gameOverride = null;
+        string? game = null;
 
         for (var i = 0; i < args.Count; i++)
         {
-            var arg = args[i];
-            if (string.IsNullOrWhiteSpace(arg))
+            if (ReadOption(args, ref i, "--launch") is { } account)
             {
-                continue;
+                target = target is null ? account : string.Empty;
             }
-
-            if (string.Equals(arg, "--launch", StringComparison.OrdinalIgnoreCase))
+            else if (ReadOption(args, ref i, "--game") is { } value)
             {
-                if (i + 1 < args.Count && !string.IsNullOrWhiteSpace(args[i + 1]))
-                {
-                    target = args[++i].Trim().Trim('"');
-                }
-            }
-            else if (arg.StartsWith("--launch=", StringComparison.OrdinalIgnoreCase))
-            {
-                var value = arg["--launch=".Length..].Trim().Trim('"');
-                if (!string.IsNullOrWhiteSpace(value))
-                {
-                    target = value;
-                }
-            }
-            else if (string.Equals(arg, "--game", StringComparison.OrdinalIgnoreCase))
-            {
-                if (i + 1 < args.Count && TryParseGame(args[i + 1], out var parsed))
-                {
-                    gameOverride = parsed;
-                    i++;
-                }
-            }
-            else if (arg.StartsWith("--game=", StringComparison.OrdinalIgnoreCase))
-            {
-                var value = arg["--game=".Length..];
-                if (TryParseGame(value, out var parsed))
-                {
-                    gameOverride = parsed;
-                }
+                game = game is null ? value : string.Empty;
             }
         }
 
-        return string.IsNullOrWhiteSpace(target)
-            ? null
-            : new CliLaunchRequest(target, gameOverride);
+        return target is null ? null : CliLaunchRequest.Parse(target, game);
+    }
+
+    // Missing or repeated values are invalid, distinct from an absent option.
+    private static string? ReadOption(IReadOnlyList<string> args, ref int index, string option)
+    {
+        var arg = args[index];
+        if (string.IsNullOrWhiteSpace(arg)) return null;
+        if (arg.StartsWith(option + "=", StringComparison.OrdinalIgnoreCase))
+        {
+            return arg[(option.Length + 1)..].Trim().Trim('"');
+        }
+
+        if (!arg.Equals(option, StringComparison.OrdinalIgnoreCase)) return null;
+        if (index + 1 >= args.Count || string.IsNullOrWhiteSpace(args[index + 1]) ||
+            args[index + 1].StartsWith("--", StringComparison.Ordinal)) return string.Empty;
+
+        return args[++index].Trim().Trim('"');
     }
 
     public static bool TryParseGame(string? raw, out RiotGame game)

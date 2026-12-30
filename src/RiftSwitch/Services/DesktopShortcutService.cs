@@ -43,13 +43,20 @@ public static class DesktopShortcutService
         var args = $"--launch {accountId:D}";
         if (gameOverride.HasValue)
         {
-            var gameArg = gameOverride.Value == RiotGame.Valorant ? "valorant" : "lol";
+            var gameArg = gameOverride.Value switch
+            {
+                RiotGame.LeagueOfLegends => "lol",
+                RiotGame.Valorant => "valorant",
+                _ => throw new ArgumentOutOfRangeException(nameof(gameOverride))
+            };
             args += $" --game {gameArg}";
         }
 
         if (!string.IsNullOrWhiteSpace(customDataDir))
         {
-            args += $" --data-dir \"{customDataDir}\"";
+            // Windows consumes a backslash before a closing quote as an escape.
+            var trailingSlashes = customDataDir[customDataDir.TrimEnd('\\').Length..];
+            args += $" --data-dir \"{customDataDir}{trailingSlashes}\"";
         }
 
         return args;

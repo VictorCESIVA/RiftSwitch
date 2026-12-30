@@ -955,4 +955,124 @@ public sealed class RiotClientAutomationTests : IDisposable
         Assert.False(Win32InputHelper.IsTrustedRiotLoopbackCertificate(new Uri("https://127.0.0.1:2999/lol-summoner"), otherCert));
         Assert.False(Win32InputHelper.IsTrustedRiotLoopbackCertificate(new Uri("https://127.0.0.1:2999/lol-summoner"), null));
     }
+
+    [Theory]
+    [InlineData(" Shared ", null, "StatusCliAccountAmbiguous")]
+    [InlineData("SHARED", RiotGame.Valorant, "StatusCliAccountAmbiguous")]
+    [InlineData("alpha", null, "StatusCliAccountAmbiguous")]
+    [InlineData("Amber#EUW", null, "StatusCliAccountAmbiguous")]
+    [InlineData("Private#NA1", null, "StatusCliAccountNotFound")]
+    [InlineData("", null, "StatusCliMissingTarget")]
+    [InlineData("11111111-2222-3333-4444-555555555555", null, "StatusCliAccountNotFound")]
+    [InlineData("beta", RiotGame.LeagueOfLegends, "StatusCliGameDisabled")]
+    [InlineData("beta", (RiotGame)123, "StatusCliInvalidGame")]
+    public async Task DirectLaunch_UnsafeTargetNeverTouchesRiot(string target, RiotGame? game, string error)
+    {
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var opGg = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService(null, () => false);
+        var protector = new DpapiSecretProtector();
+        var probes = 0;
+        var backend = new FakeRiotAutomationBackend
+        {
+            ProbeSessionFunc = _ =>
+            {
+                probes++;
+                return new RiotSessionProbe(RiotSessionState.SignedInKnown, "beta");
+            },
+            GameStartedFunc = (_, _) => true
+        };
+        var localization = new LocalizationService();
+        var vm = new MainViewModel(store, settings, protector, CreateService(backend),
+            new RankSyncService(opGg, api, icons, protector), lcu, localization, NullTrayIconService.Instance)
+        {
+            Settings = new AppSettings { RiotClientPath = _fakeRiotClientPath, StreamerModeEnabled = true }
+        };
+        await store.SaveAllAsync([
+            new AccountRecord { Alias = "Shared", Username = "alpha", RiotId = "Amber#EUW" },
+            new AccountRecord { Alias = "SHARED", Username = "beta", Game = RiotGame.Valorant },
+            new AccountRecord { Alias = "Alpha", Username = "gamma", RiotId = "AMBER#euw" },
+            new AccountRecord { Alias = "11111111-2222-3333-4444-555555555555", Username = "delta" }
+        ]);
+        await vm.ReloadAccountsAsync();
+
+        Assert.False(await vm.SwitchAccountByIdentifierAsync(target, game));
+        Assert.Equal(0, probes);
+        Assert.Equal(StatusBannerKind.Warning, vm.StatusKind);
+        Assert.Equal(localization.GetString(error), vm.StatusMessage);
+        if (target.Length > 0) Assert.DoesNotContain(target.Trim(), vm.StatusMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.All(vm.AllAccounts, a => Assert.Null(a.Record.LastUsedUtc));
+        if (target == "beta")
+        {
+            await vm.SwitchAccountByIdAsync(vm.AllAccounts[1].Id, game);
+            Assert.Equal(0, probes);
+            Assert.Equal(localization.GetString(error), vm.StatusMessage);
+        }
+    }
+
+    [Theory]
+    [InlineData("dual", null, RiotGame.Valorant)]
+    [InlineData(" DUal ", "lol", RiotGame.LeagueOfLegends)]
+    [InlineData("Agent#EUW", "league_of_legends", RiotGame.LeagueOfLegends)]
+    [InlineData("11111111-2222-3333-4444-555555555555", "VALO", RiotGame.Valorant)]
+    [InlineData("dual", "0", null)]
+    [InlineData("dual", "unknown", null)]
+    [InlineData("dual", "", null)]
+    public async Task DirectLaunch_CliAndIpcChooseTheSameEnabledGame(string target, string? game, RiotGame? expected)
+    {
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var opGg = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService(null, () => false);
+        var protector = new DpapiSecretProtector();
+        RiotGame? observed = null;
+        var backend = new FakeRiotAutomationBackend
+        {
+            ProbeSessionFunc = _ => new RiotSessionProbe(RiotSessionState.SignedInKnown, "dual"),
+            GameStartedFunc = (_, selected) =>
+            {
+                observed = selected;
+                return true;
+            }
+        };
+        var vm = new MainViewModel(store, settings, protector, CreateService(backend),
+            new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance)
+        {
+            Settings = new AppSettings { RiotClientPath = _fakeRiotClientPath }
+        };
+        var account = new AccountRecord
+        {
+            Id = Guid.Parse("11111111-2222-3333-4444-555555555555"),
+            Alias = "Dual",
+            Username = "dual",
+            RiotId = "Agent#EUW"
+        };
+        account.SetEnabledGames(true, true, RiotGame.Valorant);
+        await store.SaveAllAsync([new AccountRecord { Alias = account.Id.ToString(), Username = "other" }, account]);
+        await vm.ReloadAccountsAsync();
+
+        var request = Assert.IsType<CliLaunchRequest>(CliLaunchHelper.TryParseLaunchArgs(
+            game is null ? ["--launch", target] : ["--launch", target, "--game", game]));
+        var ipc = request.ToIpcCommand();
+        vm.IsSwitching = true;
+        var status = vm.StatusMessage;
+        Assert.False(await vm.SwitchAccountByRequestAsync(request));
+        Assert.Equal(status, vm.StatusMessage);
+        Assert.Null(observed);
+        vm.IsSwitching = false;
+
+        foreach (var launch in new[] { request, CliLaunchRequest.Parse(ipc.Target, ipc.Game), CliLaunchRequest.Parse(target, game) })
+        {
+            observed = null;
+            Assert.Equal(expected.HasValue, await vm.SwitchAccountByRequestAsync(launch));
+            Assert.Equal(expected, observed);
+            Assert.Equal(expected.HasValue ? StatusBannerKind.Success : StatusBannerKind.Warning, vm.StatusKind);
+            Assert.Null(vm.AllAccounts[0].Record.LastUsedUtc);
+        }
+    }
 }

@@ -290,7 +290,11 @@
 
     <sys:String x:Key="StatusShortcutCreated">Raccourci bureau créé : {0}</sys:String>
     <sys:String x:Key="StatusShortcutFailed">Impossible de créer le raccourci bureau : {0}</sys:String>
-    <sys:String x:Key="StatusCliAccountNotFound">Aucun compte enregistré ne correspond à « {0} ».</sys:String>
+    <sys:String x:Key="StatusCliMissingTarget">Utilisez --launch une seule fois avec un identifiant de compte ou un alias unique.</sys:String>
+    <sys:String x:Key="StatusCliAccountNotFound">Compte introuvable. Vérifiez l’alias ou créez un nouveau raccourci.</sys:String>
+    <sys:String x:Key="StatusCliAccountAmbiguous">Plusieurs comptes correspondent. Utilisez un alias unique ou créez un raccourci depuis le menu du compte.</sys:String>
+    <sys:String x:Key="StatusCliInvalidGame">Indiquez une seule fois --game lol ou --game valorant, ou omettez --game pour utiliser le jeu par défaut.</sys:String>
+    <sys:String x:Key="StatusCliGameDisabled">Ce jeu n’est pas activé pour ce compte. Activez-le ou choisissez un autre jeu.</sys:String>
 
     <sys:String x:Key="SettingsSectionBackupDiagnostics">SAUVEGARDE &amp; DIAGNOSTIC</sys:String>
     <sys:String x:Key="SettingsDiagnosticsLabel">Diagnostic sans journaux ni chemins de fichiers</sys:String>

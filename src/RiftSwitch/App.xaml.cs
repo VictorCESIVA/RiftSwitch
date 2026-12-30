@@ -4,7 +4,6 @@ using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using RiftSwitch.Localization;
-using RiftSwitch.Models;
 using RiftSwitch.Security;
 using RiftSwitch.Services;
 using RiftSwitch.Services.Ranks;
@@ -80,9 +79,7 @@ public partial class App : System.Windows.Application
         _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
         if (!createdNew)
         {
-            var ipcCommand = cliLaunch is not null
-                ? new IpcCommand("launch", cliLaunch.AccountTarget, cliLaunch.GameOverride?.ToString())
-                : new IpcCommand("show");
+            var ipcCommand = cliLaunch?.ToIpcCommand() ?? new IpcCommand("show");
 
             var sentIpc = await SingleInstanceIpcService.TrySendCommandAsync(paths, ipcCommand);
             if (!sentIpc && cliLaunch is null)
@@ -257,14 +254,7 @@ public partial class App : System.Windows.Application
             _mainWindow.Show();
         }
 
-        if (cliLaunch is not null)
-        {
-            var launched = await _mainViewModel.SwitchAccountByIdentifierAsync(cliLaunch.AccountTarget, cliLaunch.GameOverride);
-            if (!launched)
-            {
-                _mainWindow.RestoreFromTray();
-            }
-        }
+        if (cliLaunch is not null) await HandleLaunchAsync(cliLaunch);
 
         if (_mainViewModel.Settings.AutoUpdateEnabled && !paths.IsCustomDataDirectory)
         {
@@ -274,24 +264,22 @@ public partial class App : System.Windows.Application
 
     private async void HandleIpcCommand(IpcCommand cmd)
     {
-        if (string.Equals(cmd.Action, "launch", StringComparison.OrdinalIgnoreCase) &&
-            !string.IsNullOrWhiteSpace(cmd.Target) &&
-            _mainViewModel is not null)
+        if (string.Equals(cmd.Action, "launch", StringComparison.OrdinalIgnoreCase))
         {
-            RiotGame? gameOverride = Enum.TryParse<RiotGame>(cmd.Game, ignoreCase: true, out var parsed)
-                ? parsed
-                : (CliLaunchHelper.TryParseGame(cmd.Game, out var shortParsed) ? shortParsed : null);
-
-            var found = await _mainViewModel.SwitchAccountByIdentifierAsync(cmd.Target, gameOverride);
-            if (!found)
-            {
-                _mainWindow?.RestoreFromTray();
-            }
+            await HandleLaunchAsync(CliLaunchRequest.Parse(cmd.Target, cmd.Game));
             return;
         }
 
         _quickSwitchPopover?.HidePopover();
         _mainWindow?.RestoreFromTray();
+    }
+
+    private async Task HandleLaunchAsync(CliLaunchRequest request)
+    {
+        if (_mainViewModel is not null && !await _mainViewModel.SwitchAccountByRequestAsync(request))
+        {
+            _mainWindow?.RestoreFromTray();
+        }
     }
 
     private async void OnLcuTimerTickAsync(object? sender, EventArgs e)
