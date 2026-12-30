@@ -1,6 +1,5 @@
 using System.IO;
 using System.IO.Pipes;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using RiftSwitch.Storage;
@@ -24,13 +23,7 @@ public sealed class SingleInstanceIpcService : IDisposable
 
     public static string BuildPipeName(AppPaths paths)
     {
-        if (!paths.IsCustomDataDirectory)
-        {
-            return BasePipeName;
-        }
-
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paths.RootDirectory.ToUpperInvariant())))[..16];
-        return $"{BasePipeName}_{hash}";
+        return BasePipeName + paths.InstanceNameSuffix;
     }
 
     public void StartListening(AppPaths paths)

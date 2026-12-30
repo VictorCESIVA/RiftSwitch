@@ -1,6 +1,4 @@
 using System.IO;
-using System.Security.Cryptography;
-using System.Text;
 using System.Windows;
 using System.Windows.Threading;
 using RiftSwitch.Localization;
@@ -379,17 +377,9 @@ public partial class App : System.Windows.Application
         }
     }
 
-    private static (string MutexName, string ShowEventName) BuildInstanceSynchronizationNames(AppPaths paths)
+    internal static (string MutexName, string ShowEventName) BuildInstanceSynchronizationNames(AppPaths paths)
     {
-        if (!paths.IsCustomDataDirectory)
-        {
-            return (MutexName, ShowEventName);
-        }
-
-        // Scope single-instance synchronization per custom --data-dir so isolated test/screenshot sessions
-        // never collide with an already-running primary RiftSwitch instance.
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(paths.RootDirectory.ToUpperInvariant())))[..16];
-        return ($"{MutexName}_{hash}", $"{ShowEventName}_{hash}");
+        return (MutexName + paths.InstanceNameSuffix, ShowEventName + paths.InstanceNameSuffix);
     }
 
     private void ShutdownApplication()
