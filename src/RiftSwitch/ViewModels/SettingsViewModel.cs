@@ -21,7 +21,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly LeagueSettingsSyncService? _leagueSettingsSync;
     private readonly GlobalHotkeyService? _hotkeyService;
     private readonly AppPaths? _paths;
-    private readonly IReadOnlyList<AccountRecord> _accounts;
+    private IReadOnlyList<AccountRecord> _accounts;
     private readonly RiotClientAutomationService? _automation;
     private readonly LcuClientService? _lcuClient;
     private readonly AppSettings _original;
@@ -142,6 +142,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool HasHotkeyStatus => !string.IsNullOrWhiteSpace(HotkeyStatusMessage);
     public AccountRecord? MainLeagueAccount => _accounts.FirstOrDefault(a => a.HasGame(RiotGame.LeagueOfLegends) && a.IsLeagueMain);
     public bool HasMainLeagueAccount => MainLeagueAccount is not null;
+
+    internal void UpdateAccounts(IReadOnlyList<AccountRecord> accounts)
+    {
+        _accounts = accounts;
+        HasCapturedMainProfile = _leagueSettingsSync?.HasCapturedMainProfile(MainLeagueAccount?.Id) ?? false;
+        OnPropertyChanged(nameof(MainLeagueAccount));
+        OnPropertyChanged(nameof(HasMainLeagueAccount));
+        OnPropertyChanged(nameof(MainLeagueAccountStatusText));
+    }
 
     public string MainLeagueAccountStatusText
     {

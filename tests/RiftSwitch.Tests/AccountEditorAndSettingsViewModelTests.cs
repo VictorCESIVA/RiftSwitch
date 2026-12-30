@@ -26,6 +26,44 @@ public sealed class AccountEditorAndSettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void SettingsAfterAccountReplacement_CapturesOnlyForTheNewMainAndLeavesReadOnlyAlone()
+    {
+        using var icons = new IconCacheService(_paths);
+        var sync = new LeagueSettingsSyncService(_paths);
+        var old = new AccountRecord { Alias = "Old", IsLeagueMain = true };
+        var next = new AccountRecord { Alias = "New", IsLeagueMain = true };
+        var live = sync.GetLeaguePersistedSettingsPath(_tempDir);
+        Directory.CreateDirectory(Path.GetDirectoryName(live)!);
+        File.WriteAllText(live, """{"old":1}""");
+        Assert.True(sync.CaptureFromLeague(_tempDir, old.Id));
+        var vm = new SettingsViewModel(new AppSettings { LeagueInstallPath = _tempDir },
+            new LocalizationService(), new DpapiSecretProtector(), icons,
+            leagueSettingsSync: sync, accounts: [old]);
+        Assert.True(vm.HasCapturedMainProfile);
+
+        vm.UpdateAccounts([next]);
+        Assert.False(vm.HasCapturedMainProfile);
+        Assert.Same(next, vm.MainLeagueAccount);
+        File.WriteAllText(live, """{"new":2}""");
+        File.SetAttributes(live, FileAttributes.ReadOnly);
+        try
+        {
+            vm.CaptureMainSettingsNowCommand.Execute(null);
+            Assert.True(vm.HasCapturedMainProfile);
+            Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+            Assert.Equal("""{"old":1}""", File.ReadAllText(_paths.GetLeagueProfilePath(old.Id)));
+            Assert.Equal("""{"new":2}""", File.ReadAllText(_paths.GetLeagueProfilePath(next.Id)));
+            vm.UpdateAccounts([]);
+            Assert.False(vm.HasMainLeagueAccount);
+            Assert.False(vm.HasCapturedMainProfile);
+        }
+        finally
+        {
+            File.SetAttributes(live, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public void AccountEditorViewModel_ValidatesRequiredFieldsRiotIdAndPasswordPreservation()
     {
         var localization = new LocalizationService();
