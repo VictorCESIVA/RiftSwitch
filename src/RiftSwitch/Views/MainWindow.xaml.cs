@@ -712,16 +712,21 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (settingsVm is not null)
+        {
+            settingsVm.FeedbackMessage = string.Empty;
+        }
+
+        var accounts = _viewModel.AllAccounts.Select(a => a.Record).ToList();
         try
         {
-            var accounts = _viewModel.AllAccounts.Select(a => a.Record).ToList();
             var settingsPayload = passwordDlg.IncludeOrRestoreSettings ? _viewModel.Settings : null;
-            var json = EncryptedBackupService.ExportToJson(
+            EncryptedBackupService.ExportToFile(
+                saveDlg.FileName,
                 accounts,
                 settingsPayload,
                 passwordDlg.MasterPassword,
                 _protector);
-            File.WriteAllText(saveDlg.FileName, json);
 
             var msg = _localization.GetString("StatusBackupExported", Path.GetFileName(saveDlg.FileName));
             if (settingsVm is not null)
@@ -729,13 +734,23 @@ public partial class MainWindow : Window
                 settingsVm.FeedbackMessage = msg;
             }
         }
-        catch (Exception ex)
+        catch (UnreadableBackupSecretException ex)
         {
-            MessageBox.Show(owner, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            var message = ex.AccountId switch
+            {
+                null => _localization.GetString("ErrBackupApiKeyUnavailable"),
+                _ when _viewModel.IsStreamerModeEnabled => _localization.GetString("ErrBackupPasswordPrivate"),
+                Guid id => _localization.GetString("ErrBackupPasswordUnavailable", accounts.First(a => a.Id == id).Alias)
+            };
+            MessageBox.Show(owner, message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        catch (Exception)
+        {
+            MessageBox.Show(owner, _localization.GetString("ErrBackupExportFailed"), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 
-    private async Task OpenImportBackupAsync(Window owner, SettingsViewModel? settingsVm = null)
+    private async Task OpenImportBackupAsync(SettingsWindow owner, SettingsViewModel settingsVm)
     {
         var openDlg = new OpenFileDialog
         {
@@ -752,16 +767,20 @@ public partial class MainWindow : Window
             return;
         }
 
+        settingsVm.FeedbackMessage = string.Empty;
         try
         {
-            var json = await File.ReadAllTextAsync(openDlg.FileName);
-            var bundle = EncryptedBackupService.ImportFromJson(json, passwordDlg.MasterPassword, _protector);
-            var summary = await _viewModel.ImportEncryptedBackupAsync(
-                bundle,
-                passwordDlg.ImportMode,
-                passwordDlg.IncludeOrRestoreSettings);
+            var summary = await owner.RunBackupImportAsync(async () =>
+            {
+                var json = await File.ReadAllTextAsync(openDlg.FileName);
+                var bundle = EncryptedBackupService.ImportFromJson(json, passwordDlg.MasterPassword, _protector);
+                return await _viewModel.ImportEncryptedBackupAsync(
+                    bundle,
+                    passwordDlg.ImportMode,
+                    passwordDlg.IncludeOrRestoreSettings);
+            });
 
-            if (settingsVm is not null)
+            if (!summary.SettingsRestored)
             {
                 settingsVm.FeedbackMessage = _localization.GetString(
                     "StatusBackupImported",
@@ -787,9 +806,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            MessageBox.Show(owner, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(owner, _localization.GetString("ErrBackupImportFailed"), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

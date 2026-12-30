@@ -91,6 +91,46 @@ public sealed class AccountEditorAndSettingsViewModelTests : IDisposable
     }
 
     [Fact]
+    public void SettingsViewModel_PreservesUnreadableApiKeyUntilReplacedOrExplicitlyRemoved()
+    {
+        var protector = new DpapiSecretProtector();
+        using var iconCache = new IconCacheService(_paths);
+        var original = new AppSettings
+        {
+            StartWithWindows = true,
+            ProtectedRiotApiKeyBase64 = "malformed-protected-secret!"
+        };
+        var vm = new SettingsViewModel(original, new LocalizationService(), protector, iconCache);
+        Assert.Empty(vm.RiotApiKey);
+        Assert.True(vm.HasUnreadableRiotApiKey);
+
+        vm.AutoUpdateEnabled = false;
+        var unchanged = vm.BuildUpdatedSettings();
+        Assert.False(unchanged.AutoUpdateEnabled);
+        Assert.Equal(original.ProtectedRiotApiKeyBase64, unchanged.ProtectedRiotApiKeyBase64);
+
+        vm.RemoveUnreadableRiotApiKey = true;
+        Assert.Empty(vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
+        vm.RemoveUnreadableRiotApiKey = false;
+        Assert.Equal(original.ProtectedRiotApiKeyBase64, vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
+
+        vm.RiotApiKey = "replacement";
+        Assert.False(vm.HasUnreadableRiotApiKey);
+        var replaced = vm.BuildUpdatedSettings();
+        Assert.True(protector.TryUnprotect(replaced.ProtectedRiotApiKeyBase64, out var key, out _));
+        Assert.Equal("replacement", key);
+        foreach (var reverted in new[] { string.Empty, "  " })
+        {
+            vm.RiotApiKey = reverted;
+            Assert.True(vm.HasUnreadableRiotApiKey);
+            Assert.Equal(original.ProtectedRiotApiKeyBase64, vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
+        }
+
+        vm.RemoveUnreadableRiotApiKey = true;
+        Assert.Empty(vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
+    }
+
+    [Fact]
     public async Task SettingsViewModel_EncryptsApiKeyClearsCacheAndChecksUpdates()
     {
         var localization = new LocalizationService();
@@ -134,6 +174,8 @@ public sealed class AccountEditorAndSettingsViewModelTests : IDisposable
         var vm = new SettingsViewModel(initial, localization, protector, iconCache, updater);
         Assert.Equal("fr", vm.SelectedLanguage.Code);
         Assert.Equal("RGAPI-initial-key", vm.RiotApiKey);
+        Assert.False(vm.HasUnreadableRiotApiKey);
+        Assert.Equal(initial.ProtectedRiotApiKeyBase64, vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
 
         // ClearCache deletes cached icons and raises CacheCleared
         var cacheClearedEventCount = 0;

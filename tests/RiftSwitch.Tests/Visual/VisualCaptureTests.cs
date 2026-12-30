@@ -124,6 +124,63 @@ public sealed class VisualCaptureTests
     }
 
     [VisualFact]
+    public void SettingsImport_BlocksSaveAndClosesTheDraftOnlyWhenPreferencesWereRestored()
+    {
+        var root = Directory.CreateTempSubdirectory("RiftSwitchSettingsImport_");
+        try
+        {
+            WpfVisualHarness.RunOnStaAsync(async () =>
+            {
+                var protector = new DpapiSecretProtector();
+                using var icons = new IconCacheService(new AppPaths(root.FullName));
+                var settings = new AppSettings { StartWithWindows = true };
+                var draft = new SettingsViewModel(settings, new LocalizationService(), protector, icons);
+                var window = new SettingsWindow(draft)
+                {
+                    WindowStartupLocation = System.Windows.WindowStartupLocation.Manual,
+                    Left = -32000, Top = -32000, ShowActivated = false, ShowInTaskbar = false
+                };
+                try
+                {
+                    window.Show();
+                    window.ApiKeyBox.Password = "unsaved-key";
+                    draft.AutoUpdateEnabled = false;
+                    await Assert.ThrowsAsync<InvalidBackupPasswordException>(() =>
+                        window.RunBackupImportAsync(() => throw new InvalidBackupPasswordException("Test failure")));
+                    Assert.True(window.SaveButton.IsEnabled);
+
+                    await window.RunBackupImportAsync(async () =>
+                    {
+                        await Task.Yield();
+                        Assert.False(window.SaveButton.IsEnabled);
+                        window.SaveButton.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                        window.Close();
+                        Assert.True(window.IsVisible);
+                        return new BackupImportResult(1, 0, 0, SettingsRestored: false);
+                    });
+                    Assert.True(window.IsVisible);
+                    Assert.True(window.SaveButton.IsEnabled);
+                    Assert.False(draft.BuildUpdatedSettings().AutoUpdateEnabled);
+                    Assert.Equal("unsaved-key", draft.RiotApiKey);
+
+                    await window.RunBackupImportAsync(() =>
+                        Task.FromResult(new BackupImportResult(1, 0, 0, SettingsRestored: true)));
+                    Assert.False(window.IsVisible);
+                    Assert.Null(window.ResultSettings);
+                }
+                finally
+                {
+                    if (window.IsVisible) window.Close();
+                }
+            });
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [VisualFact]
     public void CaptureConfirmDangerFr_RendersDarkDangerDialog()
     {
         var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "confirm-fr.png");

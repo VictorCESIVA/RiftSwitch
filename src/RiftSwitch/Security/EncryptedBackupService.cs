@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -22,6 +23,13 @@ public sealed class InvalidBackupPasswordException(string message, Exception? in
 
 public sealed class InvalidBackupFormatException(string message, Exception? inner = null)
     : Exception(message, inner);
+
+public sealed class UnreadableBackupSecretException(Guid? accountId)
+    : InvalidOperationException("A saved credential could not be decrypted for export.")
+{
+    // A null ID identifies the optional Riot API key.
+    public Guid? AccountId { get; } = accountId;
+}
 
 public sealed class BackupSettingsPayload
 {
@@ -69,7 +77,7 @@ public static class EncryptedBackupService
     private sealed class BackupPayload
     {
         public DateTimeOffset ExportedUtc { get; set; } = DateTimeOffset.UtcNow;
-        public List<BackupAccountPayload> Accounts { get; set; } = [];
+        public required List<BackupAccountPayload> Accounts { get; set; }
         public BackupSettingsPayload? Settings { get; set; }
     }
 
@@ -92,6 +100,67 @@ public static class EncryptedBackupService
         public RankSnapshot? RankSnapshot { get; set; }
     }
 
+    public static void ExportToFile(
+        string path,
+        IReadOnlyList<AccountRecord> accounts,
+        AppSettings? settingsToInclude,
+        string masterPassword,
+        ISecretProtector protector)
+    {
+        var json = ExportToJson(accounts, settingsToInclude, masterPassword, protector);
+        var destination = Path.GetFullPath(path);
+        var temp = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetRandomFileName());
+        var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (stream)
+            {
+                stream.Write(Encoding.UTF8.GetBytes(json));
+                stream.Flush(flushToDisk: true);
+            }
+
+            // Replace the previous archive only once the full ciphertext is on disk.
+            File.Move(temp, destination, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Preserve the original export failure.
+            }
+            throw;
+        }
+    }
+
+    private static string ReadSavedSecret(string? protectedValue, ISecretProtector protector, Guid? accountId = null)
+    {
+        if (string.IsNullOrEmpty(protectedValue))
+        {
+            return string.Empty;
+        }
+
+        if (!protector.TryUnprotect(protectedValue, out var secret, out _) || string.IsNullOrEmpty(secret))
+        {
+            throw new UnreadableBackupSecretException(accountId);
+        }
+
+        return secret;
+    }
+
+    private static HashSet<Guid> ValidateArchiveIds(IEnumerable<Guid> ids)
+    {
+        var seen = new HashSet<Guid>();
+        foreach (var id in ids)
+        {
+            if (id == Guid.Empty || !seen.Add(id))
+            {
+                throw new InvalidBackupFormatException("Backup account IDs must be present and unique.");
+            }
+        }
+        return seen;
+    }
+
     public static string ExportToJson(
         IReadOnlyList<AccountRecord> accounts,
         AppSettings? settingsToInclude,
@@ -103,6 +172,7 @@ public static class EncryptedBackupService
             throw new ArgumentException($"Master password must be at least {MinimumPasswordLength} characters.", nameof(masterPassword));
         }
 
+        ValidateArchiveIds(accounts.Select(a => a.Id));
         var payload = new BackupPayload
         {
             ExportedUtc = DateTimeOffset.UtcNow,
@@ -111,13 +181,6 @@ public static class EncryptedBackupService
 
         foreach (var account in accounts)
         {
-            var plaintextPassword = string.Empty;
-            if (!string.IsNullOrWhiteSpace(account.ProtectedPasswordBase64) &&
-                protector.TryUnprotect(account.ProtectedPasswordBase64, out var decrypted, out _))
-            {
-                plaintextPassword = decrypted;
-            }
-
             var snapshot = account.RankSnapshot?.Clone();
             if (snapshot is not null)
             {
@@ -130,7 +193,7 @@ public static class EncryptedBackupService
                 Id = account.Id,
                 Alias = account.Alias,
                 Username = account.Username,
-                Password = plaintextPassword,
+                Password = ReadSavedSecret(account.ProtectedPasswordBase64, protector, account.Id),
                 RiotId = account.RiotId,
                 Game = account.Game,
                 EnabledGames = account.EnabledGames is null ? null : [.. account.EnabledGames],
@@ -147,13 +210,6 @@ public static class EncryptedBackupService
 
         if (settingsToInclude is not null)
         {
-            var apiKey = string.Empty;
-            if (!string.IsNullOrWhiteSpace(settingsToInclude.ProtectedRiotApiKeyBase64) &&
-                protector.TryUnprotect(settingsToInclude.ProtectedRiotApiKeyBase64, out var decryptedKey, out _))
-            {
-                apiKey = decryptedKey;
-            }
-
             payload.Settings = new BackupSettingsPayload
             {
                 Language = settingsToInclude.Language,
@@ -161,7 +217,7 @@ public static class EncryptedBackupService
                 StreamerModeEnabled = settingsToInclude.StreamerModeEnabled,
                 QuickSwitchHotkey = settingsToInclude.QuickSwitchHotkey,
                 SyncLeagueMainSettings = settingsToInclude.SyncLeagueMainSettings,
-                RiotApiKey = apiKey
+                RiotApiKey = ReadSavedSecret(settingsToInclude.ProtectedRiotApiKeyBase64, protector)
             };
         }
 
@@ -282,17 +338,18 @@ public static class EncryptedBackupService
                 throw new InvalidBackupFormatException("Decrypted backup payload is malformed.", ex);
             }
 
-            if (payload is null)
+            if (payload?.Accounts is null)
             {
                 throw new InvalidBackupFormatException("Decrypted backup payload is empty.");
             }
 
+            ValidateArchiveIds(payload.Accounts.Select(a => a?.Id ?? Guid.Empty));
             var accounts = new List<AccountRecord>(payload.Accounts.Count);
             foreach (var item in payload.Accounts)
             {
                 var record = new AccountRecord
                 {
-                    Id = item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
+                    Id = item.Id,
                     Alias = item.Alias?.Trim() ?? string.Empty,
                     Username = item.Username?.Trim() ?? string.Empty,
                     ProtectedPasswordBase64 = string.IsNullOrEmpty(item.Password)
@@ -340,6 +397,7 @@ public static class EncryptedBackupService
         BackupImportMode mode,
         bool settingsRestored = false)
     {
+        var importedIds = ValidateArchiveIds(imported.Select(a => a.Id));
         List<AccountRecord> result;
         int importedCount = 0;
         int updatedCount = 0;
@@ -352,42 +410,52 @@ public static class EncryptedBackupService
         }
         else
         {
+            // Match against the original lists only. Reserve exact IDs even if a renamed
+            // profile appears later in the archive than another profile using its old login.
+            var localById = new Dictionary<Guid, int>(existing.Count);
+            for (var i = 0; i < existing.Count; i++)
+            {
+                if (existing[i].Id == Guid.Empty || !localById.TryAdd(existing[i].Id, i))
+                {
+                    throw new InvalidOperationException("Saved account IDs must be present and unique.");
+                }
+            }
+
+            static string Login(AccountRecord account) => account.Username?.Trim() ?? string.Empty;
+            var localByLogin = existing.ToLookup(Login, StringComparer.OrdinalIgnoreCase);
+            var importedByLogin = imported.ToLookup(Login, StringComparer.OrdinalIgnoreCase);
             result = existing.Select(a => a.Clone()).ToList();
             foreach (var candidate in imported)
             {
-                if (string.IsNullOrWhiteSpace(candidate.Username))
+                var login = Login(candidate);
+                if (login.Length == 0)
                 {
                     skippedCount++;
                     continue;
                 }
 
-                var matchIdx = result.FindIndex(a => a.Id == candidate.Id);
-                if (matchIdx < 0)
+                if (!localById.TryGetValue(candidate.Id, out var matchIdx))
                 {
-                    matchIdx = result.FindIndex(a =>
-                        string.Equals(a.Username, candidate.Username, StringComparison.OrdinalIgnoreCase));
+                    var matches = localByLogin[login];
+                    var unique = matches.Count() == 1 ? matches.Single() : null;
+                    if (unique is null || importedByLogin[login].Count() != 1 || importedIds.Contains(unique.Id))
+                    {
+                        result.Add(candidate.Clone());
+                        importedCount++;
+                        continue;
+                    }
+                    matchIdx = localById[unique.Id];
                 }
 
-                if (matchIdx >= 0)
+                var current = existing[matchIdx];
+                var updated = candidate.Clone();
+                updated.Id = current.Id;
+                if (string.IsNullOrEmpty(updated.ProtectedPasswordBase64))
                 {
-                    var current = result[matchIdx];
-                    var updated = candidate.Clone();
-                    updated.Id = current.Id;
-                    updated.SortOrder = current.SortOrder;
-                    if (string.IsNullOrEmpty(updated.ProtectedPasswordBase64))
-                    {
-                        updated.ProtectedPasswordBase64 = current.ProtectedPasswordBase64;
-                    }
-                    result[matchIdx] = updated;
-                    updatedCount++;
+                    updated.ProtectedPasswordBase64 = current.ProtectedPasswordBase64;
                 }
-                else
-                {
-                    var copy = candidate.Clone();
-                    copy.SortOrder = result.Count;
-                    result.Add(copy);
-                    importedCount++;
-                }
+                result[matchIdx] = updated;
+                updatedCount++;
             }
         }
 
