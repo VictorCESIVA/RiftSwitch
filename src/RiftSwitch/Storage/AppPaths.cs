@@ -28,8 +28,8 @@ public sealed class AppPaths
         DiagnosticLogPath = Path.Combine(LocalRootDirectory, "last-login.log");
         CrashLogPath = Path.Combine(LocalRootDirectory, "crash.log");
         LeagueMainProfileDirectory = Path.Combine(RootDirectory, "lol-main-profile");
-        LeagueMainPersistedSettingsPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.json");
         LeagueOriginalBackupPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.original.bak");
+        LeaguePreviousBackupPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.previous.bak");
     }
 
     public bool IsCustomDataDirectory { get; }
@@ -44,8 +44,11 @@ public sealed class AppPaths
     public string DiagnosticLogPath { get; }
     public string CrashLogPath { get; }
     public string LeagueMainProfileDirectory { get; }
-    public string LeagueMainPersistedSettingsPath { get; }
+    // The old unscoped PersistedSettings.json has no verifiable owner. Leave it untouched.
+    public string GetLeagueProfilePath(Guid accountId) =>
+        Path.Combine(LeagueMainProfileDirectory, $"PersistedSettings.{accountId:N}.json");
     public string LeagueOriginalBackupPath { get; }
+    public string LeaguePreviousBackupPath { get; }
 
     public static AppPaths FromArgs(IReadOnlyList<string>? args) =>
         new(ParseDataDirectoryArg(args));

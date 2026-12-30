@@ -26,6 +26,231 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         _paths.EnsureDirectoriesExist();
     }
 
+    [Theory]
+    [InlineData("last-used")]
+    [InlineData("valorant")]
+    [InlineData("no-main")]
+    [InlineData("disabled")]
+    [InlineData("cold-main")]
+    [InlineData("exited-main")]
+    [InlineData("cancelled-identity")]
+    public async Task LeagueLaunch_DoesNotGuessWhoOwnsTheLiveConfig(string state)
+    {
+        var protector = new DpapiSecretProtector();
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        var running = state is "last-used" or "cold-main" or "exited-main" or "cancelled-identity";
+        using var handler = new LeaguePollHandler();
+        using var op = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(handler, () => running);
+        var backend = new FakeSessionBackend
+        {
+            RiotRunning = true,
+            ValorantBootstrapping = state == "valorant",
+            Session = new RiotSessionProbe(RiotSessionState.SignedInKnown, "dual")
+        };
+        var sync = new LeagueSettingsSyncService(_paths);
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths, backend),
+            new RankSyncService(op, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance,
+            leagueSettingsSync: sync)
+        {
+            Settings = new AppSettings
+            {
+                RiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe"),
+                LeagueInstallPath = _tempDir,
+                SyncLeagueMainSettings = state != "disabled"
+            }
+        };
+        File.WriteAllText(vm.Settings.RiotClientPath, "test double");
+        var main = new AccountRecord { Username = "dual", RiotId = "B#EUW", IsLeagueMain = state != "no-main" };
+        main.SetEnabledGames(true, true, RiotGame.Valorant);
+        if (state == "last-used") main.LastUsedUtc = DateTimeOffset.UtcNow;
+        var alt = new AccountRecord { Username = "alt", ProtectedPasswordBase64 = protector.Protect("fixture") };
+        await store.SaveAllAsync([main, alt]);
+        await vm.ReloadAccountsAsync();
+        if (state == "valorant") await vm.SyncFromLcuSilentAsync();
+
+        Directory.CreateDirectory(Path.Combine(_tempDir, "Config"));
+        var live = sync.GetLeaguePersistedSettingsPath(_tempDir);
+        File.WriteAllText(live, """{"account":"main"}""");
+        Assert.True(sync.CaptureFromLeague(_tempDir, main.Id));
+        if (state is "cold-main" or "exited-main" or "cancelled-identity")
+            File.WriteAllText(Path.Combine(_tempDir, "lockfile"), "LeagueClient:fake:12345:fixture:https");
+        if (state == "exited-main")
+        {
+            File.WriteAllText(_paths.LeagueOriginalBackupPath, """{"first":true}""");
+            await vm.SyncFromLcuSilentAsync();
+        }
+        File.WriteAllText(live, """{"account":"other"}""");
+        if (state == "exited-main")
+        {
+            // The Main changed a binding and closed the client between two polls.
+            running = false;
+            await vm.SyncFromLcuSilentAsync();
+        }
+        if (state == "cancelled-identity")
+            handler.BeforeReply = () => { vm.CancelSwitchCommand.Execute(null); return Task.CompletedTask; };
+        if (state == "disabled") File.SetAttributes(live, FileAttributes.ReadOnly);
+        try
+        {
+            await vm.SwitchAccountByIdAsync(alt.Id);
+            Assert.False(vm.IsSwitching);
+            if (state == "cold-main")
+            {
+                Assert.Equal(["/lol-summoner/v1/current-summoner"], handler.Requests);
+                Assert.Equal("""{"account":"other"}""", File.ReadAllText(_paths.GetLeagueProfilePath(main.Id)));
+                Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+                return;
+            }
+            Assert.Equal("""{"account":"main"}""", File.ReadAllText(_paths.GetLeagueProfilePath(main.Id)));
+            if (state == "exited-main")
+            {
+                Assert.Equal("""{"first":true}""", File.ReadAllText(_paths.LeagueOriginalBackupPath));
+                Assert.Equal("""{"account":"other"}""", File.ReadAllText(_paths.LeaguePreviousBackupPath));
+                Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+            }
+            if (state == "cancelled-identity") Assert.Single(handler.Requests);
+            if (state is "no-main" or "last-used" or "cancelled-identity")
+            {
+                Assert.Equal("""{"account":"other"}""", File.ReadAllText(live));
+                Assert.False(sync.IsLeagueConfigReadOnly(_tempDir));
+            }
+            if (state == "disabled") Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+        }
+        finally
+        {
+            File.SetAttributes(live, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public async Task DisablingSyncAndChangingFolders_ReleasesOnlyThePreviousInstallation()
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        var second = Path.Combine(_tempDir, "other");
+        var oldFile = sync.GetLeaguePersistedSettingsPath(_tempDir);
+        var nextFile = sync.GetLeaguePersistedSettingsPath(second);
+        var protector = new DpapiSecretProtector();
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var op = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService(null, () => false);
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths, new FakeSessionBackend()),
+            new RankSyncService(op, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance,
+            leagueSettingsSync: sync)
+        {
+            Settings = new AppSettings { LeagueInstallPath = _tempDir, SyncLeagueMainSettings = true }
+        };
+        foreach (var path in new[] { oldFile, nextFile })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+        }
+
+        try
+        {
+            await vm.ApplySettingsAsync(new AppSettings { LeagueInstallPath = second, SyncLeagueMainSettings = false });
+            Assert.False(sync.IsLeagueConfigReadOnly(_tempDir));
+            Assert.True(sync.IsLeagueConfigReadOnly(second));
+        }
+        finally
+        {
+            File.SetAttributes(oldFile, FileAttributes.Normal);
+            File.SetAttributes(nextFile, FileAttributes.Normal);
+        }
+    }
+
+    [Theory]
+    [InlineData("promote")]
+    [InlineData("change-during-poll")]
+    [InlineData("change-during-icon")]
+    [InlineData("change-before-promotion")]
+    public async Task AutomaticCapture_RequiresTheSameInstallationAndAnUnambiguousProfile(string action)
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        var next = action == "promote" ? _tempDir : Path.Combine(_tempDir, "other");
+        Directory.CreateDirectory(Path.Combine(next, "Config"));
+        File.WriteAllText(Path.Combine(_tempDir, "lockfile"), "LeagueClient:fake:12345:fixture:https");
+        var live = sync.GetLeaguePersistedSettingsPath(next);
+        var a = new AccountRecord { RiotId = "A#EUW", IsLeagueMain = action != "change-during-poll" };
+        var b = new AccountRecord { RiotId = "B#EUW", IsLeagueMain = !a.IsLeagueMain };
+        File.WriteAllText(live, """{"owner":"B"}""");
+        Assert.True(sync.CaptureFromLeague(next, b.Id));
+        File.WriteAllText(live, """{"owner":"A"}""");
+        Assert.True(sync.CaptureFromLeague(next, a.Id));
+
+        var protector = new DpapiSecretProtector();
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var handler = new LeaguePollHandler();
+        using var op = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(handler, () => true);
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths, new FakeSessionBackend()),
+            new RankSyncService(op, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance,
+            leagueSettingsSync: sync)
+        {
+            Settings = new AppSettings { LeagueInstallPath = _tempDir, SyncLeagueMainSettings = action != "change-before-promotion" }
+        };
+        await store.SaveAllAsync([a, b]);
+        await vm.ReloadAccountsAsync();
+        Task ChangePath() => vm.ApplySettingsAsync(new AppSettings { LeagueInstallPath = next, SyncLeagueMainSettings = true });
+        if (action == "change-during-poll") handler.BeforeReply = ChangePath;
+        if (action == "change-during-icon") handler.BeforeIconReply = ChangePath;
+        try
+        {
+            if (action == "promote") Assert.True(sync.ApplyMainProfileReadOnly(next, a.Id));
+            await vm.SyncFromLcuSilentAsync();
+            if (action is "change-during-poll" or "change-during-icon")
+            {
+                Assert.Equal(next, vm.Settings.LeagueInstallPath);
+                Assert.False(vm.AllAccounts[1].IsLiveConnected);
+                Assert.Null(vm.AllAccounts[1].Record.RankSnapshot);
+                Assert.Null(vm.AllAccounts[1].Record.LastUsedUtc);
+            }
+            else
+            {
+                Assert.True(vm.AllAccounts[1].IsLiveConnected);
+                if (action == "change-before-promotion") await ChangePath();
+                await vm.SetLeagueMainCommand.ExecuteAsync(vm.AllAccounts[1]);
+                if (action == "promote") await vm.SyncFromLcuSilentAsync();
+            }
+            Assert.Equal("""{"owner":"B"}""", File.ReadAllText(_paths.GetLeagueProfilePath(b.Id)));
+            Assert.Equal(action == "promote", sync.IsLeagueConfigReadOnly(next));
+        }
+        finally
+        {
+            File.SetAttributes(live, FileAttributes.Normal);
+        }
+    }
+
+    private sealed class LeaguePollHandler : HttpMessageHandler
+    {
+        public Func<Task>? BeforeReply { get; set; }
+        public Func<Task>? BeforeIconReply { get; set; }
+        public List<string> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Requests.Add(request.RequestUri!.AbsolutePath);
+            if (request.RequestUri.AbsolutePath == "/api/versions.json" && BeforeIconReply is not null)
+                await BeforeIconReply();
+            if (request.RequestUri?.AbsolutePath != "/lol-summoner/v1/current-summoner")
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (BeforeReply is not null) await BeforeReply();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"gameName":"B","tagLine":"EUW","profileIconId":123}""")
+            };
+        }
+    }
+
     [Fact]
     public async Task V14AccountsJson_DeserializesCleanlyWithBackwardCompatibleDefaults()
     {

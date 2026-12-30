@@ -286,7 +286,7 @@
     <sys:String x:Key="SettingsSyncLeagueMainPending">en attente de capture</sys:String>
     <sys:String x:Key="BtnCaptureMainNow">Capturer</sys:String>
     <sys:String x:Key="StatusMainProfileCaptured">Fichier PersistedSettings.json capturé comme profil Main.</sys:String>
-    <sys:String x:Key="StatusMainProfileCaptureFailed">Config\PersistedSettings.json introuvable dans le dossier League.</sys:String>
+    <sys:String x:Key="StatusMainProfileCaptureFailed">Impossible d’enregistrer le profil. Vérifiez le fichier Config\PersistedSettings.json et les droits d’écriture du dossier de profil.</sys:String>
 
     <sys:String x:Key="StatusShortcutCreated">Raccourci bureau créé : {0}</sys:String>
     <sys:String x:Key="StatusShortcutFailed">Impossible de créer le raccourci bureau : {0}</sys:String>

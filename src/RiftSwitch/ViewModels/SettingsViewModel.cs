@@ -21,7 +21,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly LeagueSettingsSyncService? _leagueSettingsSync;
     private readonly GlobalHotkeyService? _hotkeyService;
     private readonly AppPaths? _paths;
-    private readonly IReadOnlyList<AccountRecord> _accounts;
+    private IReadOnlyList<AccountRecord> _accounts;
     private readonly RiotClientAutomationService? _automation;
     private readonly LcuClientService? _lcuClient;
     private readonly AppSettings _original;
@@ -122,7 +122,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _leagueInstallPath = currentSettings.LeagueInstallPath;
         _quickSwitchHotkey = currentSettings.QuickSwitchHotkey;
         _syncLeagueMainSettings = currentSettings.SyncLeagueMainSettings;
-        _hasCapturedMainProfile = _leagueSettingsSync?.HasCapturedMainProfile() ?? false;
+        _hasCapturedMainProfile = _leagueSettingsSync?.HasCapturedMainProfile(MainLeagueAccount?.Id) ?? false;
 
         if (!string.IsNullOrWhiteSpace(currentSettings.ProtectedRiotApiKeyBase64) &&
             protector.TryUnprotect(currentSettings.ProtectedRiotApiKeyBase64, out var apiKey, out _))
@@ -151,6 +151,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool HasUnreadableRiotApiKey => _savedApiKeyUnreadable && string.IsNullOrWhiteSpace(RiotApiKey);
     public AccountRecord? MainLeagueAccount => _accounts.FirstOrDefault(a => a.HasGame(RiotGame.LeagueOfLegends) && a.IsLeagueMain);
     public bool HasMainLeagueAccount => MainLeagueAccount is not null;
+
+    internal void UpdateAccounts(IReadOnlyList<AccountRecord> accounts)
+    {
+        _accounts = accounts;
+        HasCapturedMainProfile = _leagueSettingsSync?.HasCapturedMainProfile(MainLeagueAccount?.Id) ?? false;
+        OnPropertyChanged(nameof(MainLeagueAccount));
+        OnPropertyChanged(nameof(HasMainLeagueAccount));
+        OnPropertyChanged(nameof(MainLeagueAccountStatusText));
+    }
 
     public string MainLeagueAccountStatusText
     {
@@ -222,8 +231,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _leagueSettingsSync.EnsureWritable(LeagueInstallPath);
-        if (_leagueSettingsSync.CaptureFromLeague(LeagueInstallPath))
+        if (MainLeagueAccount is { } main && _leagueSettingsSync.CaptureFromLeague(LeagueInstallPath, main.Id))
         {
             HasCapturedMainProfile = true;
             FeedbackMessage = _localization.GetString("StatusMainProfileCaptured");

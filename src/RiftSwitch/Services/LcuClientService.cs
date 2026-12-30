@@ -76,7 +76,8 @@ public sealed class LcuClientService : IDisposable
 
     public async Task<LcuPollResult> PollAsync(
         string? leagueInstallPath,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool includeRanks = true)
     {
         var processRunning = IsLeagueClientProcessRunning();
 
@@ -144,6 +145,9 @@ public sealed class LcuClientService : IDisposable
                 // LCU summoner service is still initializing.
                 return new LcuPollResult(true, null);
             }
+
+            if (!includeRanks)
+                return new LcuPollResult(true, new LcuSummonerSyncResult(riotId, level, iconId, null, null));
 
             QueueRank? solo = null;
             QueueRank? flex = null;

@@ -842,6 +842,9 @@ public partial class MainWindow : Window
             _lcuClient);
 
         SettingsWindow? dlg = null;
+        // An accounts-only import can replace the selected Main while Settings stays open.
+        void OnAccountsChanged(object? _, EventArgs __) =>
+            settingsVm.UpdateAccounts(_viewModel.AllAccounts.Select(a => a.Record).ToList());
         void OnCacheCleared(object? _, EventArgs __) => _viewModel.NotifyIconCacheCleared();
         async void OnBulkImportRequested(object? _, EventArgs __)
         {
@@ -856,6 +859,7 @@ public partial class MainWindow : Window
             if (dlg is not null) await OpenImportBackupAsync(dlg, settingsVm);
         }
 
+        _viewModel.AccountsChanged += OnAccountsChanged;
         settingsVm.CacheCleared += OnCacheCleared;
         settingsVm.BulkImportRequested += OnBulkImportRequested;
         settingsVm.ExportBackupRequested += OnExportBackupRequested;
@@ -876,6 +880,7 @@ public partial class MainWindow : Window
         }
         finally
         {
+            _viewModel.AccountsChanged -= OnAccountsChanged;
             settingsVm.CacheCleared -= OnCacheCleared;
             settingsVm.BulkImportRequested -= OnBulkImportRequested;
             settingsVm.ExportBackupRequested -= OnExportBackupRequested;

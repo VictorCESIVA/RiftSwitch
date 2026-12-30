@@ -1,5 +1,5 @@
 using System.IO;
-using RiftSwitch.Models;
+using System.Text.Json;
 using RiftSwitch.Storage;
 
 namespace RiftSwitch.Services;
@@ -20,8 +20,8 @@ public sealed class LeagueSettingsSyncService
     public string GetLeaguePersistedSettingsPath(string leagueInstallPath) =>
         Path.Combine(leagueInstallPath, "Config", "PersistedSettings.json");
 
-    public bool HasCapturedMainProfile() =>
-        File.Exists(_paths.LeagueMainPersistedSettingsPath);
+    public bool HasCapturedMainProfile(Guid? mainId) =>
+        mainId is { } id && File.Exists(_paths.GetLeagueProfilePath(id));
 
     public bool IsLeagueConfigReadOnly(string? leagueInstallPath)
     {
@@ -74,7 +74,7 @@ public sealed class LeagueSettingsSyncService
         }
     }
 
-    public bool CaptureFromLeague(string? leagueInstallPath)
+    public bool CaptureFromLeague(string? leagueInstallPath, Guid mainId, bool automatic = false)
     {
         if (string.IsNullOrWhiteSpace(leagueInstallPath))
         {
@@ -89,30 +89,20 @@ public sealed class LeagueSettingsSyncService
 
         try
         {
-            var liveBytes = File.ReadAllBytes(livePath);
-            if (liveBytes.Length == 0)
-            {
-                return false;
-            }
-
+            var liveBytes = ReadSettings(livePath);
             Directory.CreateDirectory(_paths.LeagueMainProfileDirectory);
-            var storedPath = _paths.LeagueMainPersistedSettingsPath;
-            if (File.Exists(storedPath))
+            var storedPath = _paths.GetLeagueProfilePath(mainId);
+            var replace = File.Exists(storedPath);
+            if (replace && File.ReadAllBytes(storedPath).AsSpan().SequenceEqual(liveBytes))
             {
-                var existingBytes = File.ReadAllBytes(storedPath);
-                if (existingBytes.AsSpan().SequenceEqual(liveBytes))
-                {
-                    return true;
-                }
-
-                var storedAttrs = File.GetAttributes(storedPath);
-                if ((storedAttrs & FileAttributes.ReadOnly) != 0)
-                {
-                    File.SetAttributes(storedPath, storedAttrs & ~FileAttributes.ReadOnly);
-                }
+                return true;
             }
 
-            File.WriteAllBytes(storedPath, liveBytes);
+            // A locked file may still contain another Main's settings. Only an explicit
+            // capture may adopt it when this account has no identical saved copy.
+            if (automatic && (File.GetAttributes(livePath) & FileAttributes.ReadOnly) != 0) return false;
+
+            WriteAtomically(storedPath, liveBytes, replace);
             return true;
         }
         catch
@@ -121,9 +111,9 @@ public sealed class LeagueSettingsSyncService
         }
     }
 
-    public bool ApplyMainProfileReadOnly(string? leagueInstallPath)
+    public bool ApplyMainProfileReadOnly(string? leagueInstallPath, Guid mainId)
     {
-        if (!HasCapturedMainProfile() ||
+        if (!HasCapturedMainProfile(mainId) ||
             string.IsNullOrWhiteSpace(leagueInstallPath) ||
             !Directory.Exists(leagueInstallPath))
         {
@@ -133,27 +123,28 @@ public sealed class LeagueSettingsSyncService
         var livePath = GetLeaguePersistedSettingsPath(leagueInstallPath);
         try
         {
-            var configDir = Path.GetDirectoryName(livePath);
-            if (!string.IsNullOrWhiteSpace(configDir))
+            var profile = ReadSettings(_paths.GetLeagueProfilePath(mainId));
+            var live = File.Exists(livePath) ? ReadSettings(livePath) : null;
+            var unchanged = live is not null && live.AsSpan().SequenceEqual(profile);
+            if (live is not null && !File.Exists(_paths.LeagueOriginalBackupPath))
             {
-                Directory.CreateDirectory(configDir);
+                WriteAtomically(_paths.LeagueOriginalBackupPath, live, replace: false);
+            }
+            else if (live is not null && !unchanged && (File.GetAttributes(livePath) & FileAttributes.ReadOnly) == 0)
+            {
+                // League can exit after the final edit but before the next poll. Keep
+                // those bytes without attributing them to the last player we saw.
+                WriteAtomically(_paths.LeaguePreviousBackupPath, live, File.Exists(_paths.LeaguePreviousBackupPath));
             }
 
-            Directory.CreateDirectory(_paths.LeagueMainProfileDirectory);
-            if (File.Exists(livePath) && !File.Exists(_paths.LeagueOriginalBackupPath))
+            if (unchanged)
             {
-                File.Copy(livePath, _paths.LeagueOriginalBackupPath, overwrite: false);
-                var bakAttrs = File.GetAttributes(_paths.LeagueOriginalBackupPath);
-                if ((bakAttrs & FileAttributes.ReadOnly) != 0)
-                {
-                    File.SetAttributes(_paths.LeagueOriginalBackupPath, bakAttrs & ~FileAttributes.ReadOnly);
-                }
+                File.SetAttributes(livePath, File.GetAttributes(livePath) | FileAttributes.ReadOnly);
+                return true;
             }
 
-            _ = EnsureWritable(leagueInstallPath);
-            File.Copy(_paths.LeagueMainPersistedSettingsPath, livePath, overwrite: true);
-            var attrs = File.GetAttributes(livePath);
-            File.SetAttributes(livePath, attrs | FileAttributes.ReadOnly);
+            Directory.CreateDirectory(Path.GetDirectoryName(livePath)!);
+            WriteAtomically(livePath, profile, replace: live is not null, readOnly: true);
             return true;
         }
         catch
@@ -162,31 +153,78 @@ public sealed class LeagueSettingsSyncService
         }
     }
 
+    private static byte[] ReadSettings(string path)
+    {
+        var bytes = File.ReadAllBytes(path);
+        // Parsing the stream accepts a UTF-8 BOM and leaves the original bytes intact.
+        using var stream = new MemoryStream(bytes, writable: false);
+        using var document = JsonDocument.Parse(stream);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            throw new InvalidDataException("Expected a JSON object in PersistedSettings.json.");
+        }
+
+        return bytes;
+    }
+
+    private static void WriteAtomically(string path, byte[] bytes, bool replace, bool readOnly = false)
+    {
+        var tempPath = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            File.WriteAllBytes(tempPath, bytes);
+            if (readOnly)
+            {
+                File.SetAttributes(tempPath, FileAttributes.ReadOnly);
+            }
+
+            var attributes = replace ? File.GetAttributes(path) : FileAttributes.Normal;
+            // Only applying to the live League file can temporarily release our lock.
+            var unlockForReplacement = readOnly && (attributes & FileAttributes.ReadOnly) != 0;
+            if (unlockForReplacement)
+            {
+                File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
+            }
+
+            try
+            {
+                // A same-directory rename also publishes the staged read-only flag.
+                File.Move(tempPath, path, overwrite: replace);
+            }
+            catch when (unlockForReplacement)
+            {
+                File.SetAttributes(path, attributes);
+                throw;
+            }
+        }
+        finally
+        {
+            if (File.Exists(tempPath))
+            {
+                File.SetAttributes(tempPath, FileAttributes.Normal);
+                File.Delete(tempPath);
+            }
+        }
+    }
+
     public void PrepareForLeagueLaunch(
-        AccountRecord targetAccount,
-        bool syncEnabled,
+        Guid targetId,
+        Guid mainId,
         string? leagueInstallPath,
         bool previousAccountWasMain)
     {
-        if (!syncEnabled || string.IsNullOrWhiteSpace(leagueInstallPath))
-        {
-            _ = EnsureWritable(leagueInstallPath);
-            return;
-        }
+        // Check a returning Main's lock before unlocking it for the next automatic poll.
+        var returningToMain = targetId == mainId;
+        if ((previousAccountWasMain || (returningToMain && IsLeagueConfigReadOnly(leagueInstallPath))) &&
+            !CaptureFromLeague(leagueInstallPath, mainId, automatic: true)) return;
 
-        if (previousAccountWasMain)
-        {
-            _ = EnsureWritable(leagueInstallPath);
-            _ = CaptureFromLeague(leagueInstallPath);
-        }
-
-        if (targetAccount.IsLeagueMain)
+        if (returningToMain)
         {
             _ = EnsureWritable(leagueInstallPath);
         }
-        else if (HasCapturedMainProfile())
+        else
         {
-            _ = ApplyMainProfileReadOnly(leagueInstallPath);
+            _ = ApplyMainProfileReadOnly(leagueInstallPath, mainId);
         }
     }
 }

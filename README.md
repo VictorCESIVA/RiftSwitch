@@ -32,6 +32,12 @@ RiftSwitch reuses a matching Riot session. When changing accounts, it signs out 
 - Online rank lookups use public OP.GG pages for VALORANT and as the default or fallback for League (or the official Riot API when a key is provided). [OP.GG’s terms](https://op.gg/lol/policies/agreement) restrict automated collection. Review permission before distributing this integration.
 - Automatic updates check GitHub Releases and verify SHA-256 before installation. See the [changelog](CHANGELOG.md). CLI flags: `--minimized`, `--data-dir <path>`, `--launch <id-or-alias> [--game lol|valorant]`.
 
+### League settings after an upgrade
+
+Each Main account now has its own local settings file. Older captures have no account ID, so RiftSwitch keeps them untouched and waits for a new capture. Open League on your Main and let RiftSwitch identify it, or use **Capture now** in Settings while the correct configuration is active. A recent VALORANT session cannot select the source for League settings.
+
+If the live file is read-only and its owner is unknown, check your keybindings before using **Capture now**. Turning sync off releases the lock. The data folder's `lol-main-profile` directory keeps the original file in `PersistedSettings.original.bak`. When a later writable file differs from the saved profile, RiftSwitch saves those changes in `PersistedSettings.previous.bak` before replacing it. This second copy holds the latest displaced edits.
+
 ## Build and test
 
 From a checkout on Windows with the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0), run:
