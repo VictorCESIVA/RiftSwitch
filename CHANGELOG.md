@@ -2,6 +2,24 @@
 
 Toutes les modifications notables de **RiftSwitch** sont documentées dans ce fichier.
 
+## [v1.5.1] - 2026-12-30
+
+### Comptes et confidentialité
+
+- Les actualisations de rang ne peuvent plus rétablir un compte supprimé ni annuler une modification d’identifiants. Une réponse partielle conserve les rangs déjà connus pour les autres files et jeux.
+- L’import par lot protège mieux les mots de passe contenant des séparateurs. L’export chiffré signale les identifiants illisibles avant de remplacer une sauvegarde.
+- Le mode Streamer masque les alias issus d’un identifiant, y compris dans l’éditeur et les paramètres. Vérifiez les anciens alias personnalisés avant de diffuser. Le diagnostic partagé exclut les journaux et les chemins locaux.
+
+### Lancement et mises à jour
+
+- Les raccourcis attendent le chargement des comptes et refusent les cibles ambiguës. La confirmation de fermeture d’un jeu reste limitée aux processus que vous avez validés.
+- La synchronisation des réglages de League conserve une copie des dernières modifications avant de remplacer un fichier modifiable.
+- Lors d’une mise à jour, RiftSwitch conserve l’exécutable en place si le remplacement échoue.
+
+### Si vous synchronisez les réglages de League
+
+Chaque profil est désormais associé à son compte principal. Les anciennes captures restent intactes. Ouvrez League avec votre compte principal pour enregistrer son profil. Si le fichier est en lecture seule, vérifiez vos réglages puis utilisez **Capturer** dans les paramètres.
+
 ## [v1.5.0] - 2026-12-14
 
 ### Rapidité & Quick-Switch Spotlight

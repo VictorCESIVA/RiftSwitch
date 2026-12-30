@@ -1,4 +1,3 @@
-using System.Reflection;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using RiftSwitch.Localization;
@@ -148,7 +147,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public event EventHandler<string>? ExportDiagnosticsRequested;
 
     public string AppVersion =>
-        $"{_localization.GetString("SettingsVersionPrefix")} {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.5.0"}";
+        $"{_localization.GetString("SettingsVersionPrefix")} {AppUpdateService.GetCurrentVersion().ToString(3)}";
 
     public bool HasHotkeyStatus => !string.IsNullOrWhiteSpace(HotkeyStatusMessage);
     public bool HasUnreadableRiotApiKey => _savedApiKeyUnreadable && string.IsNullOrWhiteSpace(RiotApiKey);
