@@ -112,7 +112,7 @@
     <sys:String x:Key="StatusRiotClientActionRequired">Continue in Riot Client. Click Play when {0} is ready.</sys:String>
     <sys:String x:Key="StatusRiotSignOutRequired">Check which account is signed in to Riot Client. If a different account is signed in, sign out and try again.</sys:String>
     <sys:String x:Key="StatusGameLaunchTimeout">{0} did not start in time. Check Riot Client and try again.</sys:String>
-    <sys:String x:Key="StatusGameStillRunning">RiftSwitch could not close the game. Close it and try switching again.</sys:String>
+    <sys:String x:Key="StatusGameStillRunning">A Riot game is still running. Close it and try switching again.</sys:String>
     <sys:String x:Key="StatusRankSyncFailed">Rank sync failed.</sys:String>
     <sys:String x:Key="StatusValorantRankInvalidRiotId">Enter your Riot ID in the Name#TAG format to sync this rank.</sys:String>
     <sys:String x:Key="StatusValorantRankPrivate">This OP.GG VALORANT profile is private. Sign in on OP.GG with Riot to make it public.</sys:String>

@@ -112,7 +112,7 @@
     <sys:String x:Key="StatusRiotClientActionRequired">Continuez dans le Riot Client. Cliquez sur Jouer quand {0} est prêt.</sys:String>
     <sys:String x:Key="StatusRiotSignOutRequired">Vérifiez le compte connecté dans le Riot Client. Si un autre compte est ouvert, déconnectez-le, puis réessayez.</sys:String>
     <sys:String x:Key="StatusGameLaunchTimeout">{0} n’a pas démarré dans le délai prévu. Vérifiez le Riot Client et réessayez.</sys:String>
-    <sys:String x:Key="StatusGameStillRunning">RiftSwitch n’a pas pu fermer le jeu. Fermez-le, puis réessayez de changer de compte.</sys:String>
+    <sys:String x:Key="StatusGameStillRunning">Un jeu Riot est encore ouvert. Fermez-le, puis réessayez de changer de compte.</sys:String>
     <sys:String x:Key="StatusRankSyncFailed">La synchronisation du rang a échoué.</sys:String>
     <sys:String x:Key="StatusValorantRankInvalidRiotId">Saisissez votre Riot ID au format Pseudo#TAG pour synchroniser ce rang.</sys:String>
     <sys:String x:Key="StatusValorantRankPrivate">Ce profil VALORANT est privé sur OP.GG. Connectez-vous avec Riot sur OP.GG pour le rendre public.</sys:String>

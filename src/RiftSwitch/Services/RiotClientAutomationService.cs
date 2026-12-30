@@ -74,6 +74,13 @@ internal sealed record RiotLockfileInfo(int Pid, int Port, string Password, stri
 
 internal sealed record RiotSignOutResponse(bool IsSuccess, int? StatusCode);
 
+// A PID alone can be reused while a confirmation dialog or the Riot Client is open.
+internal readonly record struct GameProcessIdentity(int Id, DateTime? StartedUtc)
+{
+    public bool IsApprovedBy(IReadOnlyList<GameProcessIdentity> approved) =>
+        StartedUtc.HasValue && approved.Contains(this);
+}
+
 internal sealed record CredentialFieldProbe(
     IntPtr ResolvedWindow,
     AutomationElement? UsernameBox,
@@ -115,14 +122,14 @@ internal sealed record RiotAutomationTimings(
 
 internal interface IRiotAutomationBackend
 {
-    bool IsGameMatchRunning();
+    IReadOnlyList<GameProcessIdentity> GetRunningMatches();
     bool IsGameStarted(RiotGame game);
     bool IsGameBootstrapping(RiotGame game);
     bool IsAnyRiotClientProcessRunning();
     Task<RiotSessionProbe> ProbeSessionAsync(CancellationToken cancellationToken);
     Task<RiotSignOutResponse> SendSignOutAsync(CancellationToken cancellationToken);
-    Task TerminateGameProcessesAsync(CancellationToken cancellationToken);
-    Task TerminateAllRiotProcessesAsync(CancellationToken cancellationToken);
+    Task TerminateGameProcessesAsync(IReadOnlyList<GameProcessIdentity> approvedMatches, CancellationToken cancellationToken);
+    Task TerminateRiotClientAsync(CancellationToken cancellationToken);
     void StartRiotClient(ProcessStartInfo startInfo);
     IntPtr FindRiotClientWindow();
     void BringWindowToFront(IntPtr hwnd);
@@ -188,29 +195,18 @@ public sealed class RiotClientAutomationService
         "RiotClientUxRender"
     ];
 
-    internal static readonly string[] GameProcessesToClose =
+    internal static readonly string[] MatchProcesses =
     [
         LeagueMatchProcessName,
         ValorantProcessName,
-        ValorantBootstrapProcessName,
+        ValorantBootstrapProcessName
+    ];
+
+    private static readonly string[] LeagueClientProcesses =
+    [
         "LeagueClient",
         "LeagueClientUx",
         "LeagueClientUxRender"
-    ];
-
-    internal static readonly string[] ProcessesToClose =
-    [
-        LeagueMatchProcessName,
-        ValorantProcessName,
-        ValorantBootstrapProcessName,
-        "LeagueClient",
-        "LeagueClientUx",
-        "LeagueClientUxRender",
-        "Riot Client",
-        "RiotClientUx",
-        "RiotClientUxRender",
-        "RiotClientServices",
-        "RiotClientCrashHandler"
     ];
 
     private static readonly string[] InvalidCredentialHints =
@@ -262,7 +258,9 @@ public sealed class RiotClientAutomationService
         "qr"
     ];
 
-    public bool IsGameMatchRunning() => _backend.IsGameMatchRunning();
+    internal IReadOnlyList<GameProcessIdentity> GetRunningMatches() => _backend.GetRunningMatches();
+
+    public bool IsGameMatchRunning() => GetRunningMatches().Count > 0;
 
     public bool IsValorantRunning() => _backend.IsGameBootstrapping(RiotGame.Valorant) || _backend.IsGameStarted(RiotGame.Valorant);
 
@@ -286,13 +284,23 @@ public sealed class RiotClientAutomationService
             probe.State.ToString());
     }
 
-    public async Task<LoginResult> SwitchAndLaunchGameAsync(
+    public Task<LoginResult> SwitchAndLaunchGameAsync(
         RiotGame game,
         string riotClientServicesPath,
         string username,
         string password,
         IProgress<SwitchStage>? progress = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        SwitchAndLaunchGameAsync(game, riotClientServicesPath, username, password, [], progress, cancellationToken);
+
+    internal async Task<LoginResult> SwitchAndLaunchGameAsync(
+        RiotGame game,
+        string riotClientServicesPath,
+        string username,
+        string password,
+        IReadOnlyList<GameProcessIdentity> approvedMatches,
+        IProgress<SwitchStage>? progress,
+        CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(riotClientServicesPath) || !File.Exists(riotClientServicesPath))
         {
@@ -305,8 +313,10 @@ public sealed class RiotClientAutomationService
 
         try
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var startInfo = CreateRiotClientStartInfo(game, riotClientServicesPath);
             var session = await _backend.ProbeSessionAsync(cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
             WriteDiagLog($"Initial Riot session probe: {session.State}.");
 
             switch (session.State)
@@ -318,7 +328,7 @@ public sealed class RiotClientAutomationService
                 case RiotSessionState.SignedInKnown:
                 case RiotSessionState.SignedInUnknown:
                     WriteDiagLog($"Active Riot session ({session.State}) does not match selected account; signing out cleanly.");
-                    var signOutError = await SignOutCleanlyAsync(progress, cancellationToken);
+                    var signOutError = await SignOutCleanlyAsync(approvedMatches, progress, cancellationToken);
                     if (signOutError is not null)
                     {
                         return signOutError;
@@ -332,6 +342,7 @@ public sealed class RiotClientAutomationService
                     {
                         progress?.Report(SwitchStage.LaunchingRiot);
                         WriteDiagLog("Launching Riot Client without product flags so it can restore any saved session.");
+                        cancellationToken.ThrowIfCancellationRequested();
                         _backend.StartRiotClient(new ProcessStartInfo(riotClientServicesPath) { UseShellExecute = true });
                     }
 
@@ -345,7 +356,7 @@ public sealed class RiotClientAutomationService
                             return await LaunchWithReusedSessionAsync(game, startInfo, targetUsername, password, progress, cancellationToken);
 
                         case InitialWaitDisposition.NeedsSignOut:
-                            var postWaitSignOutError = await SignOutCleanlyAsync(progress, cancellationToken);
+                            var postWaitSignOutError = await SignOutCleanlyAsync(approvedMatches, progress, cancellationToken);
                             if (postWaitSignOutError is not null)
                             {
                                 return postWaitSignOutError;
@@ -498,13 +509,22 @@ public sealed class RiotClientAutomationService
     }
 
     private async Task<LoginResult?> SignOutCleanlyAsync(
+        IReadOnlyList<GameProcessIdentity> approvedMatches,
         IProgress<SwitchStage>? progress,
         CancellationToken cancellationToken)
     {
         progress?.Report(SwitchStage.ClosingSession);
-        WriteDiagLog("Closing open game processes before signing out of Riot Client.");
-        await _backend.TerminateGameProcessesAsync(cancellationToken);
-        if (_backend.IsGameMatchRunning())
+        cancellationToken.ThrowIfCancellationRequested();
+        var matches = GetRunningMatches();
+        if (matches.Any(match => !match.IsApprovedBy(approvedMatches)))
+        {
+            WriteDiagLog("Stopped before closing a game that was not confirmed.");
+            return new LoginResult(LoginOutcome.GameStillRunning);
+        }
+
+        WriteDiagLog("Closing the League client and confirmed games before sign-out.");
+        await _backend.TerminateGameProcessesAsync(matches, cancellationToken);
+        if (IsGameMatchRunning())
         {
             WriteDiagLog("Game process still running after close attempt.");
             return new LoginResult(LoginOutcome.GameStillRunning);
@@ -515,6 +535,7 @@ public sealed class RiotClientAutomationService
         {
             WriteDiagLog($"Sign-out request failed (status={signOut.StatusCode?.ToString() ?? "null"}); retrying once.");
             await _backend.DelayAsync(TimeSpan.FromMilliseconds(400), cancellationToken);
+            if (IsGameMatchRunning()) return new LoginResult(LoginOutcome.GameStillRunning);
             signOut = await _backend.SendSignOutAsync(cancellationToken);
         }
 
@@ -541,6 +562,7 @@ public sealed class RiotClientAutomationService
         }
 
         WriteDiagLog("Session did not settle as signed out within timeout; retrying sign-out once.");
+        if (IsGameMatchRunning()) return new LoginResult(LoginOutcome.GameStillRunning);
         _ = await _backend.SendSignOutAsync(cancellationToken);
         if (await WaitForSignedOutAsync(_timings.SignOutRetryWaitTimeout, cancellationToken))
         {
@@ -588,8 +610,8 @@ public sealed class RiotClientAutomationService
             return new LoginResult(LoginOutcome.Success);
         }
 
-        cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(SwitchStage.LaunchingRiot);
+        cancellationToken.ThrowIfCancellationRequested();
         _backend.StartRiotClient(startInfo);
         progress?.Report(SwitchStage.WaitingForGame);
 
@@ -736,8 +758,9 @@ public sealed class RiotClientAutomationService
         IProgress<SwitchStage>? progress,
         CancellationToken cancellationToken)
     {
-        cancellationToken.ThrowIfCancellationRequested();
         progress?.Report(SwitchStage.LaunchingRiot);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (cameFromSignOut && IsGameMatchRunning()) return new LoginResult(LoginOutcome.GameStillRunning);
         _backend.StartRiotClient(startInfo);
         progress?.Report(SwitchStage.WaitingForLoginFields);
 
@@ -800,23 +823,10 @@ public sealed class RiotClientAutomationService
                 hwnd = liveHwnd;
             }
 
-            if (cameFromSignOut &&
+            var restartDue = cameFromSignOut &&
                 !restartedAfterSignOut &&
                 _backend.UtcNow - waitStartedUtc >= _timings.PostSignOutRestartThreshold &&
-                session.State is RiotSessionState.SignedOut or RiotSessionState.Unknown)
-            {
-                WriteDiagLog("Login screen did not appear after clean sign-out; restarting Riot Client once.");
-                restartedAfterSignOut = true;
-                await _backend.TerminateAllRiotProcessesAsync(cancellationToken);
-                progress?.Report(SwitchStage.LaunchingRiot);
-                _backend.StartRiotClient(startInfo);
-                progress?.Report(SwitchStage.WaitingForLoginFields);
-                hwnd = IntPtr.Zero;
-                attempt = 0;
-                deadline = _backend.UtcNow + _timings.LoginWindowTimeout;
-                await _backend.DelayAsync(_timings.PollInterval, cancellationToken);
-                continue;
-            }
+                session.State is RiotSessionState.SignedOut or RiotSessionState.Unknown;
 
             if (hwnd != IntPtr.Zero)
             {
@@ -825,7 +835,7 @@ public sealed class RiotClientAutomationService
                     _backend.WakeAccessibility(hwnd);
                 }
 
-                var checkManual = attempt == 0 || attempt % 3 == 0;
+                var checkManual = restartDue || attempt % 3 == 0;
                 attempt++;
 
                 var fields = _backend.ProbeLoginFields(hwnd, checkManual);
@@ -849,6 +859,23 @@ public sealed class RiotClientAutomationService
                     WriteDiagLog("Manual verification (2FA/CAPTCHA) detected while waiting for login fields.");
                     return new LoginResult(LoginOutcome.ManualVerificationRequired);
                 }
+            }
+
+            if (restartDue)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (IsGameMatchRunning()) return new LoginResult(LoginOutcome.GameStillRunning);
+                WriteDiagLog("Login screen did not appear after clean sign-out; restarting Riot Client once.");
+                restartedAfterSignOut = true;
+                await _backend.TerminateRiotClientAsync(cancellationToken);
+                progress?.Report(SwitchStage.LaunchingRiot);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (IsGameMatchRunning()) return new LoginResult(LoginOutcome.GameStillRunning);
+                _backend.StartRiotClient(startInfo);
+                progress?.Report(SwitchStage.WaitingForLoginFields);
+                hwnd = IntPtr.Zero;
+                attempt = 0;
+                deadline = _backend.UtcNow + _timings.LoginWindowTimeout;
             }
 
             await _backend.DelayAsync(_timings.PollInterval, cancellationToken);
@@ -1330,8 +1357,17 @@ public sealed class RiotClientAutomationService
         !string.IsNullOrWhiteSpace(username) &&
         string.Equals(signedInUsername.Trim(), username.Trim(), StringComparison.OrdinalIgnoreCase);
 
-    private static async Task TerminateProcessesAsync(string[] processNames, CancellationToken cancellationToken)
+    private static GameProcessIdentity IdentifyMatch(Process process) =>
+        new(process.Id, process.StartTime.ToUniversalTime());
+
+    private static async Task TerminateProcessesAsync(
+        string[] clientProcesses,
+        IReadOnlyList<GameProcessIdentity> approvedMatches,
+        CancellationToken cancellationToken)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+        using var current = Process.GetCurrentProcess();
+        string[] processNames = approvedMatches.Count == 0 ? clientProcesses : [.. MatchProcesses, .. clientProcesses];
         var targets = processNames
             .SelectMany(Process.GetProcessesByName)
             .ToList();
@@ -1345,16 +1381,23 @@ public sealed class RiotClientAutomationService
         {
             foreach (var proc in targets)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 try
                 {
-                    if (!proc.HasExited)
+                    if (proc.HasExited || proc.SessionId != current.SessionId) continue;
+                    if (!clientProcesses.Contains(proc.ProcessName, StringComparer.OrdinalIgnoreCase) &&
+                        !IdentifyMatch(proc).IsApprovedBy(approvedMatches))
                     {
-                        proc.Kill(entireProcessTree: true);
+                        continue;
                     }
+
+                    // A client or bootstrapper may have spawned a new, unconfirmed game.
+                    cancellationToken.ThrowIfCancellationRequested();
+                    proc.Kill();
                 }
-                catch
+                catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
                 {
-                    // Process may have exited concurrently.
+                    // It may have exited or be inaccessible. Recheck matches before signing out.
                 }
             }
 
@@ -1404,8 +1447,35 @@ public sealed class RiotClientAutomationService
 
         public DateTime UtcNow => DateTime.UtcNow;
 
-        public bool IsGameMatchRunning() =>
-            Win32InputHelper.IsAnyProcessRunning(LeagueMatchProcessName, ValorantProcessName, ValorantBootstrapProcessName);
+        public IReadOnlyList<GameProcessIdentity> GetRunningMatches()
+        {
+            using var current = Process.GetCurrentProcess();
+            var matches = new List<GameProcessIdentity>();
+            foreach (var process in MatchProcesses.SelectMany(Process.GetProcessesByName))
+            {
+                using (process)
+                {
+                    try
+                    {
+                        if (process.SessionId == current.SessionId && !process.HasExited)
+                        {
+                            matches.Add(IdentifyMatch(process));
+                        }
+                    }
+                    catch (Win32Exception)
+                    {
+                        // An unreadable start time blocks closure, even if the PID is familiar.
+                        matches.Add(new GameProcessIdentity(process.Id, null));
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Process exited while enumerating.
+                    }
+                }
+            }
+
+            return matches;
+        }
 
         public bool IsGameStarted(RiotGame game) =>
             RiotClientAutomationService.IsGameStarted(game);
@@ -1479,11 +1549,11 @@ public sealed class RiotClientAutomationService
                 : new RiotSignOutResponse(response.IsSuccessStatusCode, response.StatusCode);
         }
 
-        public Task TerminateGameProcessesAsync(CancellationToken cancellationToken) =>
-            TerminateProcessesAsync(GameProcessesToClose, cancellationToken);
+        public Task TerminateGameProcessesAsync(IReadOnlyList<GameProcessIdentity> approvedMatches, CancellationToken cancellationToken) =>
+            TerminateProcessesAsync(LeagueClientProcesses, approvedMatches, cancellationToken);
 
-        public Task TerminateAllRiotProcessesAsync(CancellationToken cancellationToken) =>
-            TerminateProcessesAsync(ProcessesToClose, cancellationToken);
+        public Task TerminateRiotClientAsync(CancellationToken cancellationToken) =>
+            TerminateProcessesAsync(RiotClientServiceProcesses, [], cancellationToken);
 
         public void StartRiotClient(ProcessStartInfo startInfo) =>
             Process.Start(startInfo)?.Dispose();

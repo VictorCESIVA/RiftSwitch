@@ -557,6 +557,26 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
+        // Settings I/O and a modal confirmation can both let another launch enter the dispatcher.
+        _switchCts?.Dispose();
+        _switchCts = new CancellationTokenSource();
+        IsSwitching = true;
+        try
+        {
+            await ConnectGameCoreAsync(account, targetGame, _switchCts.Token);
+        }
+        catch (OperationCanceledException) when (_switchCts.IsCancellationRequested)
+        {
+            await HandleLaunchResultAsync(account, targetGame, new LoginResult(LoginOutcome.Cancelled));
+        }
+        finally
+        {
+            IsSwitching = false;
+        }
+    }
+
+    private async Task ConnectGameCoreAsync(AccountItemViewModel account, RiotGame targetGame, CancellationToken cancellationToken)
+    {
         if (string.IsNullOrWhiteSpace(Settings.RiotClientPath))
         {
             var detected = RiotInstallLocator.Detect();
@@ -573,7 +593,9 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (_automation.IsGameMatchRunning())
+        cancellationToken.ThrowIfCancellationRequested();
+        var matches = _automation.GetRunningMatches();
+        if (matches.Count > 0)
         {
             var proceed = ConfirmDialogAsync?.Invoke(
                 _localization.GetString("ConfirmInGameTitle"),
@@ -584,6 +606,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (!_protector.TryUnprotect(account.Record.ProtectedPasswordBase64, out var password, out var decryptErr))
         {
             SetStatus(StatusBannerKind.Error, decryptErr ?? "Failed to decrypt account credentials.");
@@ -599,9 +622,6 @@ public sealed partial class MainViewModel : ObservableObject
                 WasPreviousAccountLeagueMain());
         }
 
-        IsSwitching = true;
-        _switchCts?.Dispose();
-        _switchCts = new CancellationTokenSource();
         if (_allAccounts.Any(a => a.IsLiveConnected && a != account))
         {
             UpdateAccountStatus(null);
@@ -611,7 +631,7 @@ public sealed partial class MainViewModel : ObservableObject
         var gameName = GetSingleGameDisplayName(targetGame);
         var progress = new Progress<SwitchStage>(stage =>
         {
-            if (!IsSwitching) return;
+            if (!IsSwitching || cancellationToken != _switchCts?.Token) return;
             var msgKey = stage switch
             {
                 SwitchStage.ClosingSession => "StatusClosingRiot",
@@ -624,24 +644,18 @@ public sealed partial class MainViewModel : ObservableObject
             SetStatus(StatusBannerKind.Info, _localization.GetString(msgKey, gameName));
         });
 
-        try
-        {
-            var result = await _automation.SwitchAndLaunchGameAsync(
-                targetGame,
-                Settings.RiotClientPath,
-                account.Record.Username,
-                password,
-                progress,
-                _switchCts.Token);
+        var result = await _automation.SwitchAndLaunchGameAsync(
+            targetGame,
+            Settings.RiotClientPath,
+            account.Record.Username,
+            password,
+            matches,
+            progress,
+            cancellationToken);
 
-            password = string.Empty;
+        password = string.Empty;
 
-            await HandleLaunchResultAsync(account, targetGame, result);
-        }
-        finally
-        {
-            IsSwitching = false;
-        }
+        await HandleLaunchResultAsync(account, targetGame, result);
     }
 
     internal Task HandleLaunchResultAsync(AccountItemViewModel account, LoginResult result) =>
