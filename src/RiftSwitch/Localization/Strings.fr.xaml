@@ -286,13 +286,13 @@
     <sys:String x:Key="StatusCliAccountNotFound">Aucun compte enregistré ne correspond à « {0} ».</sys:String>
 
     <sys:String x:Key="SettingsSectionBackupDiagnostics">SAUVEGARDE &amp; DIAGNOSTIC</sys:String>
-    <sys:String x:Key="SettingsDiagnosticsLabel">Vérification anonymisée</sys:String>
+    <sys:String x:Key="SettingsDiagnosticsLabel">Diagnostic sans journaux ni chemins de fichiers</sys:String>
     <sys:String x:Key="SettingsDiagnosticsSummaryFormat">Riot : {0} · League : {1} · Session : {2} · Raccourci : {3}</sys:String>
     <sys:String x:Key="BtnRefreshDiagnostics">Analyser</sys:String>
     <sys:String x:Key="BtnCopyDiagnostics">Copier le rapport</sys:String>
     <sys:String x:Key="BtnExportDiagnostics">Exporter .txt</sys:String>
-    <sys:String x:Key="StatusDiagnosticsCopied">Rapport de diagnostic anonymisé copié dans le presse-papiers.</sys:String>
-    <sys:String x:Key="StatusDiagnosticsExported">Rapport de diagnostic anonymisé enregistré dans {0}.</sys:String>
+    <sys:String x:Key="StatusDiagnosticsCopied">Rapport de diagnostic copié dans le presse-papiers.</sys:String>
+    <sys:String x:Key="StatusDiagnosticsExported">Rapport de diagnostic enregistré dans {0}.</sys:String>
 
     <sys:String x:Key="BtnClear">Effacer</sys:String>
     <sys:String x:Key="TrayQuickSwitchKeyboardHint">↑↓ Naviguer · ↵ Lancer · Shift+↵ 2e jeu · Échap Fermer</sys:String>

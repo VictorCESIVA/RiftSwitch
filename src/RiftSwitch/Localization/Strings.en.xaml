@@ -286,13 +286,13 @@
     <sys:String x:Key="StatusCliAccountNotFound">No saved account matched "{0}".</sys:String>
 
     <sys:String x:Key="SettingsSectionBackupDiagnostics">BACKUP &amp; DIAGNOSTICS</sys:String>
-    <sys:String x:Key="SettingsDiagnosticsLabel">Anonymized environment check</sys:String>
+    <sys:String x:Key="SettingsDiagnosticsLabel">Diagnostics without logs or file paths</sys:String>
     <sys:String x:Key="SettingsDiagnosticsSummaryFormat">Riot: {0} · League: {1} · Session: {2} · Hotkey: {3}</sys:String>
     <sys:String x:Key="BtnRefreshDiagnostics">Scan</sys:String>
     <sys:String x:Key="BtnCopyDiagnostics">Copy report</sys:String>
     <sys:String x:Key="BtnExportDiagnostics">Export .txt</sys:String>
-    <sys:String x:Key="StatusDiagnosticsCopied">Anonymized diagnostic report copied to clipboard.</sys:String>
-    <sys:String x:Key="StatusDiagnosticsExported">Anonymized diagnostic report saved to {0}.</sys:String>
+    <sys:String x:Key="StatusDiagnosticsCopied">Diagnostic report copied to clipboard.</sys:String>
+    <sys:String x:Key="StatusDiagnosticsExported">Diagnostic report saved to {0}.</sys:String>
 
     <sys:String x:Key="BtnClear">Clear</sys:String>
     <sys:String x:Key="TrayQuickSwitchKeyboardHint">↑↓ Navigate · ↵ Launch · Shift+↵ 2nd game · Esc Close</sys:String>

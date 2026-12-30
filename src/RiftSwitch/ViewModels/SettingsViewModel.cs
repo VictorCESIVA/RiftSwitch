@@ -244,12 +244,18 @@ public sealed partial class SettingsViewModel : ObservableObject
         IsCollectingDiagnostics = true;
         try
         {
-            var settingsSnapshot = BuildUpdatedSettings();
+            // A scan must never read or protect the API key being edited.
+            var settingsSnapshot = new AppSettings
+            {
+                RiotClientPath = RiotClientPath.Trim(),
+                LeagueInstallPath = LeagueInstallPath.Trim(),
+                QuickSwitchHotkey = QuickSwitchHotkey,
+                SyncLeagueMainSettings = SyncLeagueMainSettings
+            };
             var (summary, report) = await DiagnosticsService.CollectAsync(
                 _paths,
                 settingsSnapshot,
                 _accounts,
-                _protector,
                 _automation,
                 _lcuClient,
                 _leagueSettingsSync,
@@ -261,7 +267,7 @@ public sealed partial class SettingsViewModel : ObservableObject
                 summary.RiotClientFound ? _localization.GetString("BadgePathFound") : _localization.GetString("BadgePathNotFound"),
                 summary.LeagueFound ? _localization.GetString("BadgePathFound") : _localization.GetString("BadgePathNotFound"),
                 summary.RiotSessionState,
-                summary.HotkeyRegistered ? summary.HotkeyText : _localization.GetString("SettingsHotkeyDisabled"));
+                _hotkeyService?.IsRegistered == true ? _hotkeyService.CurrentHotkey : _localization.GetString("SettingsHotkeyDisabled"));
         }
         finally
         {
