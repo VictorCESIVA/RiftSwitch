@@ -763,10 +763,7 @@ public partial class MainWindow : Window
 
             if (settingsVm is not null)
             {
-                settingsVm.FeedbackMessage = _localization.GetString(
-                    "StatusBackupImported",
-                    summary.ImportedCount,
-                    summary.UpdatedCount);
+                settingsVm.FeedbackMessage = _viewModel.StatusMessage;
             }
         }
         catch (InvalidBackupPasswordException)

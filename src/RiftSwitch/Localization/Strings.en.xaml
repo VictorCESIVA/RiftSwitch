@@ -259,6 +259,7 @@
     <sys:String x:Key="ErrBackupInvalidFormat">This file is not a valid RiftSwitch backup archive.</sys:String>
     <sys:String x:Key="StatusBackupExported">Encrypted backup exported to {0}.</sys:String>
     <sys:String x:Key="StatusBackupImported">Backup restored: {0} imported, {1} updated.</sys:String>
+    <sys:String x:Key="StatusBackupSettingsFailed">Accounts restored. Preferences could not be saved. Check access to settings.json.</sys:String>
     <sys:String x:Key="BtnExportAction">Export</sys:String>
     <sys:String x:Key="BtnImportAction">Import</sys:String>
 

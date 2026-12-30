@@ -259,6 +259,7 @@
     <sys:String x:Key="ErrBackupInvalidFormat">Ce fichier n’est pas une sauvegarde RiftSwitch valide.</sys:String>
     <sys:String x:Key="StatusBackupExported">Sauvegarde chiffrée exportée vers {0}.</sys:String>
     <sys:String x:Key="StatusBackupImported">Sauvegarde restaurée : {0} importé(s), {1} mis à jour.</sys:String>
+    <sys:String x:Key="StatusBackupSettingsFailed">Comptes restaurés. Impossible d’enregistrer les préférences. Vérifie l’accès à settings.json.</sys:String>
     <sys:String x:Key="BtnExportAction">Exporter</sys:String>
     <sys:String x:Key="BtnImportAction">Importer</sys:String>
 

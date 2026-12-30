@@ -61,49 +61,148 @@ public sealed class AccountStore : IDisposable
         }
     }
 
-    public async Task UpsertAsync(AccountRecord account, CancellationToken cancellationToken = default)
+    // The delegate runs under the same gate as the read and commit. A stale or
+    // redundant edit can return false without replacing the file or rotating its backup.
+    internal async Task<bool> UpdateAsync(
+        Func<List<AccountRecord>, bool> edit, CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            var list = (await LoadInternalAsync(cancellationToken)).ToList();
-            var index = list.FindIndex(a => a.Id == account.Id);
-            if (index >= 0)
+            var records = await LoadInternalAsync(cancellationToken);
+            if (!edit(records)) return false;
+
+            await SaveInternalAsync(records, cancellationToken);
+            return true;
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    public Task UpsertAsync(AccountRecord account, CancellationToken cancellationToken = default) =>
+        UpdateAsync(records =>
+        {
+            var copy = account.Clone();
+            copy.IsLeagueMain &= copy.HasGame(RiotGame.LeagueOfLegends);
+            var index = records.FindIndex(a => a.Id == copy.Id);
+            if (index >= 0) records[index] = copy;
+            else records.Add(copy);
+            if (copy.IsLeagueMain) AssignLeagueMain(records, copy);
+            return true;
+        }, cancellationToken);
+
+    public Task DeleteAsync(Guid accountId, CancellationToken cancellationToken = default) =>
+        UpdateAsync(records => records.RemoveAll(a => a.Id == accountId) > 0, cancellationToken);
+
+    internal Task<bool> SetFavoriteAsync(Guid id, bool favorite) =>
+        UpdateAsync(records =>
+        {
+            var saved = records.Find(a => a.Id == id);
+            if (saved is null) return false;
+            saved.IsFavorite = favorite;
+            return true;
+        });
+
+    internal Task<bool> SetLeagueMainAsync(Guid id, bool active) =>
+        UpdateAsync(records =>
+        {
+            var saved = records.Find(a => a.Id == id);
+            if (saved is null || !saved.HasGame(RiotGame.LeagueOfLegends)) return false;
+            if (active) AssignLeagueMain(records, saved);
+            else saved.IsLeagueMain = false;
+            return true;
+        });
+
+    private static void AssignLeagueMain(List<AccountRecord> records, AccountRecord main)
+    {
+        foreach (var account in records) account.IsLeagueMain = account == main;
+    }
+
+    internal async Task<Guid[]?> ReorderAsync(Guid source, Guid target, bool swap)
+    {
+        Guid[]? order = null;
+        await UpdateAsync(records =>
+        {
+            var from = records.FindIndex(a => a.Id == source);
+            var to = records.FindIndex(a => a.Id == target);
+            if (from < 0 || to < 0 || from == to || records[from].IsFavorite != records[to].IsFavorite)
+                return false;
+
+            var moved = records[from];
+            if (swap)
             {
-                list[index] = account.Clone();
+                (records[from], records[to]) = (records[to], moved);
             }
             else
             {
-                var copy = account.Clone();
-                copy.SortOrder = list.Count > 0 ? list.Max(a => a.SortOrder) + 1 : 0;
-                list.Add(copy);
+                records.RemoveAt(from);
+                records.Insert(to, moved);
             }
 
-            await SaveInternalAsync(list, cancellationToken);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+            order = records.Select(a => a.Id).ToArray();
+            return true;
+        });
+        return order;
     }
 
-    public async Task DeleteAsync(Guid accountId, CancellationToken cancellationToken = default)
+    internal Task SaveRanksAsync(IReadOnlyDictionary<Guid, AccountRecord> observations) =>
+        UpdateAsync(records =>
+        {
+            var changed = false;
+            foreach (var saved in records)
+            {
+                if (observations.TryGetValue(saved.Id, out var source))
+                {
+                    changed |= ApplyRankObservation(saved, source);
+                }
+            }
+            return changed;
+        });
+
+    internal Task SaveUsageAsync(AccountRecord source, bool includeRanks) =>
+        UpdateAsync(records =>
+        {
+            var saved = records.Find(a => a.Id == source.Id);
+            if (saved is null || !string.Equals(saved.Username, source.Username, StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            var changed = includeRanks && ApplyRankObservation(saved, source);
+            if (source.LastUsedUtc is { } used && (saved.LastUsedUtc is null || used > saved.LastUsedUtc))
+            {
+                saved.LastUsedUtc = used;
+                changed = true;
+            }
+            return changed;
+        });
+
+    // An ID can survive an edit that points this row at a different player.
+    private static bool ApplyRankObservation(AccountRecord saved, AccountRecord source)
     {
-        await _gate.WaitAsync(cancellationToken);
-        try
+        if (!string.Equals(saved.Username, source.Username, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(saved.RiotId, source.RiotId, StringComparison.OrdinalIgnoreCase) ||
+            saved.Region != source.Region || saved.Game != source.Game || saved.IsMultiGame != source.IsMultiGame)
         {
-            var list = (await LoadInternalAsync(cancellationToken))
-                .Where(a => a.Id != accountId)
-                .OrderBy(a => a.SortOrder)
-                .ToList();
+            return false;
+        }
 
-            await SaveInternalAsync(list, cancellationToken);
-        }
-        finally
-        {
-            _gate.Release();
-        }
+        saved.RankSnapshot = source.RankSnapshot;
+        return true;
     }
+
+    internal Task ClearIconPathsAsync() =>
+        UpdateAsync(records =>
+        {
+            var changed = false;
+            foreach (var record in records)
+            {
+                if (record.RankSnapshot?.CachedIconPath is null) continue;
+                record.RankSnapshot.CachedIconPath = null;
+                changed = true;
+            }
+            return changed;
+        });
 
     private async Task<List<AccountRecord>> LoadInternalAsync(CancellationToken cancellationToken)
     {
