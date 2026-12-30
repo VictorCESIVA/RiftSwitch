@@ -820,7 +820,8 @@ public partial class MainWindow : Window
             _paths,
             records,
             _automation,
-            _lcuClient);
+            _lcuClient,
+            isStreamerModeEnabled: () => _viewModel.IsStreamerModeEnabled);
 
         SettingsWindow? dlg = null;
         void OnCacheCleared(object? _, EventArgs __) => _viewModel.NotifyIconCacheCleared();

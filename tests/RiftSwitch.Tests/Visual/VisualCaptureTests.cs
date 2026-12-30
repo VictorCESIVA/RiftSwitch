@@ -113,8 +113,15 @@ public sealed class VisualCaptureTests
                 Assert.DoesNotContain(main.Alias, settings.MainLeagueAccountStatusText);
 
                 options.StreamerModeEnabled = false;
-                var normal = new SettingsViewModel(options, localization, new DpapiSecretProtector(), icons, accounts: [main]);
+                var masking = false;
+                var normal = new SettingsViewModel(options, localization, new DpapiSecretProtector(), icons,
+                    accounts: [main], isStreamerModeEnabled: () => masking);
                 Assert.Contains(main.Alias, normal.MainLeagueAccountStatusText);
+
+                // During restore the dashboard can mask incoming accounts before Settings is saved.
+                masking = true;
+                Assert.Contains(item.AliasDisplay, normal.MainLeagueAccountStatusText);
+                Assert.DoesNotContain(main.Alias, normal.MainLeagueAccountStatusText);
             }
         });
     }

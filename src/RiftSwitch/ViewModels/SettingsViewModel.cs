@@ -15,6 +15,7 @@ public sealed record LanguageOption(string Code, string DisplayName);
 public sealed partial class SettingsViewModel : ObservableObject
 {
     private readonly LocalizationService _localization;
+    private readonly Func<bool>? _isStreamerModeEnabled;
     private readonly ISecretProtector _protector;
     private readonly IconCacheService _iconCache;
     private readonly AppUpdateService? _updateService;
@@ -85,9 +86,11 @@ public sealed partial class SettingsViewModel : ObservableObject
         AppPaths? paths = null,
         IReadOnlyList<AccountRecord>? accounts = null,
         RiotClientAutomationService? automation = null,
-        LcuClientService? lcuClient = null)
+        LcuClientService? lcuClient = null,
+        Func<bool>? isStreamerModeEnabled = null)
     {
         _original = currentSettings.Clone();
+        _isStreamerModeEnabled = isStreamerModeEnabled;
         _localization = localization;
         _protector = protector;
         _iconCache = iconCache;
@@ -155,7 +158,9 @@ public sealed partial class SettingsViewModel : ObservableObject
             var profileState = HasCapturedMainProfile
                 ? _localization.GetString("SettingsSyncLeagueMainCaptured")
                 : _localization.GetString("SettingsSyncLeagueMainPending");
-            var alias = StreamerMode.GetAliasDisplay(main, _original.StreamerModeEnabled, _localization);
+            // A restore can publish new accounts while this dialog still holds the old settings.
+            var mask = _original.StreamerModeEnabled || _isStreamerModeEnabled?.Invoke() == true;
+            var alias = StreamerMode.GetAliasDisplay(main, mask, _localization);
             return _localization.GetString("SettingsSyncLeagueMainActive", alias, profileState);
         }
     }

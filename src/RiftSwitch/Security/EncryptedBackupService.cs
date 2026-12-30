@@ -83,6 +83,7 @@ public static class EncryptedBackupService
     {
         public Guid Id { get; set; }
         public string Alias { get; set; } = string.Empty;
+        public bool AliasWasIdentity { get; set; }
         public string Username { get; set; } = string.Empty;
         public string Password { get; set; } = string.Empty;
         public string RiotId { get; set; } = string.Empty;
@@ -135,6 +136,7 @@ public static class EncryptedBackupService
             {
                 Id = account.Id,
                 Alias = account.Alias,
+                AliasWasIdentity = account.AliasWasIdentity,
                 Username = account.Username,
                 Password = plaintextPassword,
                 RiotId = account.RiotId,
@@ -300,6 +302,7 @@ public static class EncryptedBackupService
                 {
                     Id = item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
                     Alias = item.Alias?.Trim() ?? string.Empty,
+                    AliasWasIdentity = item.AliasWasIdentity,
                     Username = item.Username?.Trim() ?? string.Empty,
                     ProtectedPasswordBase64 = string.IsNullOrEmpty(item.Password)
                         ? string.Empty

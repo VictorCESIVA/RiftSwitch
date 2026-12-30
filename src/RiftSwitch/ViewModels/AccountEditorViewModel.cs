@@ -104,7 +104,7 @@ public sealed partial class AccountEditorViewModel : ObservableObject
             Alias = existing.Alias;
             Username = existing.Username;
             RiotId = existing.RiotId;
-            if (isStreamerMode && StreamerMode.IsIdentityAlias(Alias, Username, RiotId))
+            if (StreamerMode.IsIdentityAlias(existing))
             {
                 _identityAlias = Alias;
             }
@@ -130,8 +130,10 @@ public sealed partial class AccountEditorViewModel : ObservableObject
     public bool IsEditMode => _existing is not null;
     public bool IsStreamerMode { get; }
     // Keep an automatically filled alias hidden even when the user edits its source.
+    private bool KeepsIdentityAlias => _identityAlias is not null &&
+        string.Equals(Alias?.Trim(), _identityAlias.Trim(), StringComparison.OrdinalIgnoreCase);
     public bool MaskAlias => IsStreamerMode && !string.IsNullOrWhiteSpace(Alias) &&
-        (Alias.Equals(_identityAlias, StringComparison.OrdinalIgnoreCase) || StreamerMode.IsIdentityAlias(Alias, Username, RiotId));
+        (KeepsIdentityAlias || StreamerMode.IsIdentityAlias(Alias, Username, RiotId));
     public bool CanPrefillSession => _probeActiveSession is not null;
     public string WindowTitle => _localization.GetString(IsEditMode ? "EditorEditTitle" : "EditorAddTitle");
     public IReadOnlyList<RegionInfo> Regions { get; }
@@ -311,6 +313,7 @@ public sealed partial class AccountEditorViewModel : ObservableObject
                             _existing.Region != SelectedRegion.Region;
 
         record.Alias = alias;
+        record.AliasWasIdentity = KeepsIdentityAlias;
         record.Username = username;
         record.ProtectedPasswordBase64 = protectedPassword;
         record.SetEnabledGames(IsLeagueEnabled, IsValorantEnabled, DefaultGame);
