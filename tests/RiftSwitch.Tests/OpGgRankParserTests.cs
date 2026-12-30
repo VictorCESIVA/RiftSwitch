@@ -229,6 +229,16 @@ public sealed class OpGgRankParserTests
     }
 
     [Fact]
+    public void ParseValorant_ProfileWithoutTier_IsNotAnUnrankedObservation()
+    {
+        var result = OpGgRankParser.ParseValorant(
+            """{"profile":{"gameName":"Test","policy":"PUBLIC","level":28}}""");
+
+        Assert.False(result.Success);
+        Assert.Equal("StatusValorantRankInvalidResponse", result.ErrorResourceKey);
+    }
+
+    [Fact]
     public void ParseValorant_MissingProfileData_ReturnsInvalidResponse()
     {
         var result = OpGgRankParser.ParseValorant("<html><body><p>Unexpected page</p></body></html>");

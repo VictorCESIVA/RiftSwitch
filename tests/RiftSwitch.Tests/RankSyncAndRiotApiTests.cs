@@ -197,6 +197,27 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
     }
 
     [Fact]
+    public async Task LiveIconLookup_CancelledRefreshDoesNotPublishAReplacement()
+    {
+        using var cts = new CancellationTokenSource();
+        using var handler = new StaticStatusHandler(_ =>
+        {
+            cts.Cancel();
+            throw new TaskCanceledException();
+        });
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        var sync = new RankSyncService(opGg, riotApi, icons, new DpapiSecretProtector());
+        var profile = new LcuSummonerSyncResult("Test#EUW", 123, 123, new QueueRank { Tier = "GOLD" }, null);
+        var existing = new RankSnapshot { SoloQueue = new QueueRank { Tier = "SILVER" } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            sync.BuildSnapshotFromLcuAsync(profile, existing, cts.Token));
+        Assert.Equal("SILVER", existing.SoloQueue.Tier);
+    }
+
+    [Fact]
     public async Task ProfileWithoutRanks_CannotInventOrRedateRanks()
     {
         using var opGg = new OpGgRankProvider();
@@ -217,6 +238,45 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
         Assert.Equal(old.LastUpdatedUtc, merged.LastUpdatedUtc);
         Assert.Equal(old.Source, merged.Source);
         Assert.Equal(123, merged.SummonerLevel);
+    }
+
+    [Theory]
+    [InlineData("Ranked Solo/Duo", "UNRANKED", "SILVER", null)]
+    [InlineData("Ranked Flex", "GOLD", "UNRANKED", 12)]
+    public async Task PartialLeaguePage_OnlyReplacesTheObservedQueue(
+        string queue, string expectedSolo, string expectedFlex, int? expectedDelta)
+    {
+        using var handler = new StaticStatusHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"<section><span>{queue}</span><strong>Unranked</strong></section>")
+        });
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        var sync = new RankSyncService(opGg, riotApi, icons, new DpapiSecretProtector());
+        var account = new AccountRecord
+        {
+            RiotId = "Test#EUW",
+            RankSnapshot = new RankSnapshot
+            {
+                SoloQueue = new QueueRank { Tier = "GOLD" },
+                SoloLpDelta = 12,
+                LastUpdatedUtc = DateTimeOffset.UnixEpoch, Source = RankSource.Lcu,
+                FlexQueue = new QueueRank { Tier = "SILVER" }
+            }
+        };
+
+        var result = await sync.SyncOnlineAsync(account, new AppSettings());
+
+        Assert.True(result.Success);
+        Assert.Equal(expectedSolo, result.Snapshot.SoloQueue?.Tier);
+        Assert.Equal(expectedFlex, result.Snapshot.FlexQueue?.Tier);
+        Assert.Equal(expectedDelta, result.Snapshot.SoloLpDelta);
+        if (queue == "Ranked Flex")
+        {
+            Assert.Equal(DateTimeOffset.UnixEpoch, result.Snapshot.LastUpdatedUtc);
+            Assert.Equal(RankSource.Lcu, result.Snapshot.Source);
+        }
     }
 
     public void Dispose()

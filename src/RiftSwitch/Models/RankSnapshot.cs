@@ -43,20 +43,6 @@ public sealed class RankSnapshot
         return currScore - prevScore;
     }
 
-    public RankSnapshot Clone() => new()
-    {
-        SoloQueue = SoloQueue?.Clone(),
-        FlexQueue = FlexQueue?.Clone(),
-        SoloLpDelta = SoloLpDelta,
-        ValorantRank = ValorantRank,
-        ValorantRatingDelta = ValorantRatingDelta,
-        ValorantLastUpdatedUtc = ValorantLastUpdatedUtc,
-        ValorantSource = ValorantSource,
-        SummonerLevel = SummonerLevel,
-        ProfileIconId = ProfileIconId,
-        ProfileIconUrl = ProfileIconUrl,
-        CachedIconPath = CachedIconPath,
-        LastUpdatedUtc = LastUpdatedUtc,
-        Source = Source
-    };
+    // Queue observations are immutable. Sharing them preserves which queues changed during a refresh.
+    public RankSnapshot Clone() => (RankSnapshot)MemberwiseClone();
 }
