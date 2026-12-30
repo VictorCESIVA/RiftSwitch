@@ -26,6 +26,32 @@ public sealed class MainViewModelTests : IDisposable
     }
 
     [Fact]
+    public async Task BulkImport_ProtectsTheEntirePasswordWhenItContainsOtherSeparators()
+    {
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var opGg = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService();
+        var protector = new DpapiSecretProtector();
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+            new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance);
+        var rows = BulkImportParser.Parse("user:opaque-part;tail\nUSER:opaque-new;end\n:ignored", []);
+
+        var counts = await vm.ApplyBulkImportAsync(rows, true, false, RiotGame.LeagueOfLegends,
+            LoLRegion.EUW, null, BulkDuplicatePolicy.UpdatePassword);
+
+        Assert.DoesNotContain("opaque-", await File.ReadAllTextAsync(_paths.AccountsFilePath));
+        Assert.Equal((1, 1, 1), counts);
+        var account = Assert.Single(await store.LoadAsync());
+        Assert.Equal("user", account.Username);
+        Assert.Equal("user", account.Alias);
+        Assert.True(protector.TryUnprotect(account.ProtectedPasswordBase64, out var password, out _));
+        Assert.Equal("opaque-new;end", password);
+    }
+
+    [Fact]
     public void AccountItemViewModel_HasCachedIconRequiresExistingFileAndExposesWinRateProps()
     {
         var localization = new LocalizationService();
