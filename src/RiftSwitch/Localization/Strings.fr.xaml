@@ -294,6 +294,7 @@
     <sys:String x:Key="StatusDiagnosticsCopied">Rapport de diagnostic anonymisé copié dans le presse-papiers.</sys:String>
     <sys:String x:Key="StatusDiagnosticsExported">Rapport de diagnostic anonymisé enregistré dans {0}.</sys:String>
 
+    <sys:String x:Key="LaunchNotConfirmed">RiftSwitch n’a pas confirmé la prise en charge du lancement. Vérifiez la fenêtre principale avant de réessayer.</sys:String>
     <sys:String x:Key="BtnClear">Effacer</sys:String>
     <sys:String x:Key="TrayQuickSwitchKeyboardHint">↑↓ Naviguer · ↵ Lancer · Shift+↵ 2e jeu · Échap Fermer</sys:String>
 </ResourceDictionary>

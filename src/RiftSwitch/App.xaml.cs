@@ -90,7 +90,7 @@ public partial class App : System.Windows.Application
                 try
                 {
                     using var existingEvent = EventWaitHandle.OpenExisting(showEventName);
-                    existingEvent.Set();
+                    sentIpc = existingEvent.Set();
                 }
                 catch
                 {
@@ -98,7 +98,15 @@ public partial class App : System.Windows.Application
                 }
             }
 
-            Shutdown();
+            if (!sentIpc && cliLaunch is not null)
+            {
+                var messages = new LocalizationService();
+                messages.ApplyLanguage(null);
+                MessageBox.Show(messages.GetString("LaunchNotConfirmed"), "RiftSwitch",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            Shutdown(sentIpc ? 0 : 1);
             return;
         }
 
@@ -232,6 +240,11 @@ public partial class App : System.Windows.Application
             }
         };
 
+        SessionEnding += OnWindowsSessionEnding;
+        await _mainViewModel.InitializeAsync();
+        _ = _hotkeyService.TryRegister(_mainViewModel.Settings.QuickSwitchHotkey, out _);
+
+        // Publish activation only once account lookup and the window are ready.
         _showWindowWaitHandle = ThreadPool.RegisterWaitForSingleObject(
             _showWindowEvent,
             (_, _) => Dispatcher.Invoke(() => _mainWindow?.RestoreFromTray()),
@@ -240,13 +253,18 @@ public partial class App : System.Windows.Application
             executeOnlyOnce: false);
 
         _ipcService = new SingleInstanceIpcService();
-        _ipcService.CommandReceived += (_, cmd) => Dispatcher.Invoke(() => HandleIpcCommand(cmd));
-        _ipcService.StartListening(paths);
+        _ipcService.StartListening(paths, (cmd, token) => Dispatcher.Invoke(() =>
+        {
+            if (Dispatcher.HasShutdownStarted ||
+                (_mainViewModel.IsSwitching && string.Equals(cmd.Action, "launch", StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
 
-        SessionEnding += OnWindowsSessionEnding;
-
-        await _mainViewModel.InitializeAsync();
-        _ = _hotkeyService.TryRegister(_mainViewModel.Settings.QuickSwitchHotkey, out _);
+            // Confirm admission before a game-close prompt can block the handler.
+            _ = Dispatcher.InvokeAsync(() => HandleIpcCommand(cmd));
+            return true;
+        }, DispatcherPriority.Normal, token));
 
         _lcuTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _lcuTimer.Tick += OnLcuTimerTickAsync;
