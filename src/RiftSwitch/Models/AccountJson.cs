@@ -22,7 +22,8 @@ internal static class AccountJson
     {
         private static readonly JsonSerializerOptions RankOptions = new(Defaults)
         {
-            RespectNullableAnnotations = true
+            RespectNullableAnnotations = true,
+            RespectRequiredConstructorParameters = true
         };
 
         public override RankSnapshot? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)

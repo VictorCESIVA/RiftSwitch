@@ -87,6 +87,8 @@ public sealed class AccountStoreTests : IDisposable
     [InlineData("""{"source":"NewProvider"}""")]
     [InlineData("""{"lastUpdatedUtc":"bad-date"}""")]
     [InlineData("""{"soloQueue":{"division":null}}""")]
+    [InlineData("""{"valorantRank":{"tierId":15}}""")]
+    [InlineData("""{"valorantRank":{"tierName":"Gold"}}""")]
     [InlineData("[1,2,3]")]
     public async Task LoadAsync_IncompatibleRankOnlyDiscardsThatAccountsCache(string invalidCache)
     {
@@ -110,6 +112,20 @@ public sealed class AccountStoreTests : IDisposable
         Assert.Equal("kept", accounts[0].Note);
         Assert.Equal(RankSource.HenrikDev, accounts[1].RankSnapshot?.Source);
         Assert.Equal(json, await File.ReadAllTextAsync(paths.AccountsFilePath));
+        await _store.SaveAllAsync(accounts);
+        Assert.Equal(2, (await _store.LoadAsync()).Count);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ValorantRatingRemainsOptional()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath,
+            """[{"alias":"A","rankSnapshot":{"valorantRank":{"tierId":18,"tierName":"Diamond 1"}}}]""");
+        var accounts = await _store.LoadAsync();
+        await _store.SaveAllAsync(accounts);
+        Assert.Equal(new ValorantRank(18, "Diamond 1"), Assert.Single(await _store.LoadAsync()).RankSnapshot?.ValorantRank);
     }
 
     [Fact]
