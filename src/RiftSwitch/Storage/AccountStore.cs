@@ -110,6 +110,7 @@ public sealed class AccountStore : IDisposable
         {
             var saved = records.Find(a => a.Id == id);
             if (saved is null || !saved.HasGame(RiotGame.LeagueOfLegends)) return false;
+            if (!active && !saved.IsLeagueMain) return false;
             if (active) AssignLeagueMain(records, saved);
             else saved.IsLeagueMain = false;
             return true;

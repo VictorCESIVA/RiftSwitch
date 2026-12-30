@@ -361,6 +361,14 @@ public sealed partial class MainViewModel : ObservableObject
         return new DuplicateAccountCheck(usernameMatches, riotIdMatches);
     }
 
+    internal async Task<AccountRecord?> GetAccountForEditingAsync(Guid id)
+    {
+        // The editor snapshots both flags. Finish earlier commands before it takes its copy.
+        if (ToggleFavoriteCommand.ExecutionTask is { IsCompleted: false } favorite) await favorite;
+        if (SetLeagueMainCommand.ExecutionTask is { IsCompleted: false } main) await main;
+        return _allAccounts.FirstOrDefault(a => a.Id == id)?.Record;
+    }
+
     public async Task SaveAccountAsync(AccountRecord record)
     {
         await _accountStore.UpsertAsync(record);
@@ -979,6 +987,8 @@ public sealed partial class MainViewModel : ObservableObject
             return true;
         });
 
+        // Until both files are settled, protect rows hidden by either the old or the new preferences.
+        if (nextSettings?.StreamerModeEnabled == true) IsStreamerModeEnabled = true;
         await ReloadAccountsAsync();
         if (nextSettings is not null)
         {
@@ -988,6 +998,7 @@ public sealed partial class MainViewModel : ObservableObject
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
+                IsStreamerModeEnabled = Settings.StreamerModeEnabled;
                 SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusBackupSettingsFailed"));
                 return summary with { SettingsRestored = false };
             }

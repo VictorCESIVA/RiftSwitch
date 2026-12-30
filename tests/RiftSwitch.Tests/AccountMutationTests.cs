@@ -194,6 +194,79 @@ public sealed class AccountMutationTests : IDisposable
         await _vm.ReloadAccountsAsync();
         var items = _vm.AllAccounts.ToArray();
 
+        await QueueWhileSavingAsync(() => Task.WhenAll(
+            _vm.ReorderAccountAsync(items[0], items[1]),
+            _vm.ReorderAccountAsync(items[2], items[3])));
+
+        Assert.Equal("BADC", string.Concat(_vm.AllAccounts.Select(a => a.Alias)));
+        Assert.Equal("BADC", string.Concat((await _store.LoadAsync()).Select(a => a.Alias)));
+        Assert.Equal([0, 1, 2, 3], _vm.AllAccounts.Select(a => a.Record.SortOrder));
+    }
+
+    [Fact]
+    public async Task EditorOpenedDuringAFlagChange_UsesTheCommittedFlags()
+    {
+        await _store.SaveAllAsync([new AccountRecord { Alias = "A", IsLeagueMain = true }, new AccountRecord { Alias = "B" }]);
+        await _vm.ReloadAccountsAsync();
+        var a = _vm.AllAccounts[0];
+        var b = _vm.AllAccounts[1];
+        AccountRecord? edited = null;
+        await QueueWhileSavingAsync(async () =>
+        {
+            var favorite = _vm.ToggleFavoriteCommand.ExecuteAsync(a);
+            var main = _vm.SetLeagueMainCommand.ExecuteAsync(b);
+            edited = (await _vm.GetAccountForEditingAsync(a.Id))?.Clone();
+            await Task.WhenAll(favorite, main);
+        });
+
+        Assert.NotNull(edited);
+        edited.Note = "Only change";
+        await _vm.SaveAccountAsync(edited);
+        var rows = await _store.LoadAsync();
+        Assert.True(rows[0].IsFavorite);
+        Assert.Equal(b.Id, Assert.Single(rows, row => row.IsLeagueMain).Id);
+    }
+
+    [Fact]
+    public async Task ClearingTheOldMain_DoesNotHideTheNewOne()
+    {
+        await _store.SaveAllAsync([new AccountRecord { IsLeagueMain = true }, new AccountRecord()]);
+        await _vm.ReloadAccountsAsync();
+        var a = _vm.AllAccounts[0];
+        var b = _vm.AllAccounts[1];
+        await QueueWhileSavingAsync(() => Task.WhenAll(
+            _vm.SetLeagueMainCommand.ExecuteAsync(b),
+            _vm.SetLeagueMainCommand.ExecuteAsync(a)));
+
+        Assert.Equal(b.Id, Assert.Single(await _store.LoadAsync(), row => row.IsLeagueMain).Id);
+        Assert.Equal(b.Id, Assert.Single(_vm.AllAccounts, row => row.IsLeagueMain).Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Restore_DoesNotPublishPrivateDataWhileChangingStreamerMode(bool enable)
+    {
+        var original = new AccountRecord { Username = "old", RiotId = "Original#EUW", Note = "old note" };
+        var replacement = new AccountRecord { Username = "new", RiotId = "Imported#EUW", Note = "new note" };
+        await _store.UpsertAsync(original);
+        _vm.Settings = new AppSettings { StreamerModeEnabled = !enable };
+        await _vm.ReloadAccountsAsync();
+        var hiddenId = enable ? replacement.Id : original.Id;
+        var unmasked = false;
+        _vm.AccountsChanged += (_, _) => unmasked |= _vm.AllAccounts.Any(a => a.Id == hiddenId &&
+            (a.RiotIdDisplay == a.RiotId || a.NoteDisplay.Length > 0));
+
+        var bundle = new DecryptedBackupBundle([replacement], new BackupSettingsPayload { StreamerModeEnabled = enable });
+        var result = await _vm.ImportEncryptedBackupAsync(bundle, BackupImportMode.Replace, restoreSettings: true);
+
+        Assert.True(result.SettingsRestored);
+        Assert.False(unmasked);
+        Assert.Equal(enable, Assert.Single(_vm.AllAccounts).IsStreamerMode);
+    }
+
+    private async Task QueueWhileSavingAsync(Func<Task> actions)
+    {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var release = new ManualResetEventSlim();
         var gate = Task.Run(() => _store.UpdateAsync(_ =>
@@ -203,14 +276,10 @@ public sealed class AccountMutationTests : IDisposable
             return false;
         }));
         await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var first = _vm.ReorderAccountAsync(items[0], items[1]);
-        var second = _vm.ReorderAccountAsync(items[2], items[3]);
-        release.Set();
-        await Task.WhenAll(gate, first, second);
-
-        Assert.Equal("BADC", string.Concat(_vm.AllAccounts.Select(a => a.Alias)));
-        Assert.Equal("BADC", string.Concat((await _store.LoadAsync()).Select(a => a.Alias)));
-        Assert.Equal([0, 1, 2, 3], _vm.AllAccounts.Select(a => a.Record.SortOrder));
+        Task pending;
+        try { pending = actions(); }
+        finally { release.Set(); }
+        await Task.WhenAll(gate, pending);
     }
 
     [Fact]
