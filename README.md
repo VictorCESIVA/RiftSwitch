@@ -28,7 +28,7 @@ RiftSwitch reuses a matching Riot session. When changing accounts, it signs out 
 
 - Windows encrypts passwords and API keys for the current Windows user with DPAPI (`%APPDATA%\RiftSwitch`). Cache, updates and logs live in `%LOCALAPPDATA%\RiftSwitch`.
 - **Portable encrypted backups (`.riftswitch`)** — Export and import accounts (and optionally settings + API key) encrypted with PBKDF2-SHA256 + AES-256-GCM under a master password (`Merge` or `Replace`).
-- **Anonymized diagnostics** — Inspect client/session status and copy or export a scrubbed diagnostic report from **Settings** (redacts user paths, JWTs, API keys, usernames, aliases, Riot IDs, and notes).
+- **Diagnostics** — In **Settings**, scan the client and session, then copy or export a report. It includes app, Windows and .NET versions, installation and process status, session state, hotkey and League sync status, and the total account count. Logs, file paths, shortcut keys and account details stay out of the report.
 - Online rank lookups use public OP.GG pages for VALORANT and as the default or fallback for League (or the official Riot API when a key is provided). [OP.GG’s terms](https://op.gg/lol/policies/agreement) restrict automated collection. Review permission before distributing this integration.
 - Automatic updates check GitHub Releases and verify SHA-256 before installation. See the [changelog](CHANGELOG.md). CLI flags: `--minimized`, `--data-dir <path>`, `--launch <id-or-alias> [--game lol|valorant]`.
 
