@@ -67,6 +67,7 @@ public sealed class RankSyncService
             : null;
 
         // A live poll can finish while the public pages or icons are loading. Keep its observations.
+        cancellationToken.ThrowIfCancellationRequested();
         var current = account.RankSnapshot;
         var merged = current?.Clone() ?? new RankSnapshot();
         if (updateIcon && current?.ProfileIconId == initial?.ProfileIconId && current?.ProfileIconUrl == initial?.ProfileIconUrl)
@@ -172,11 +173,8 @@ public sealed class RankSyncService
     public Task<RankSnapshot> BuildSnapshotFromLcuAsync(
         LcuSummonerSyncResult lcu,
         RankSnapshot? existing,
-        CancellationToken cancellationToken = default)
-    {
-        var copy = existing?.Clone();
-        return BuildLiveSnapshotAsync(lcu, () => copy, cancellationToken);
-    }
+        CancellationToken cancellationToken = default) =>
+        BuildLiveSnapshotAsync(lcu, () => existing, cancellationToken);
 
     internal async Task<RankSnapshot> BuildLiveSnapshotAsync(
         LcuSummonerSyncResult lcu,
@@ -198,7 +196,8 @@ public sealed class RankSyncService
         }
 
         // Apply only what the client observed, after any concurrent online refresh.
-        var snapshot = readCurrent()?.CopyForRefresh() ?? new RankSnapshot();
+        cancellationToken.ThrowIfCancellationRequested();
+        var snapshot = readCurrent()?.Clone() ?? new RankSnapshot();
         ApplyLeagueQueues(snapshot, lcu.SoloQueue, lcu.FlexQueue, RankSource.Lcu, observedAt);
         snapshot.SummonerLevel = lcu.SummonerLevel ?? snapshot.SummonerLevel;
         var iconChanged = lcu.ProfileIconId.HasValue && lcu.ProfileIconId != snapshot.ProfileIconId;

@@ -197,6 +197,27 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
     }
 
     [Fact]
+    public async Task LiveIconLookup_CancelledRefreshDoesNotPublishAReplacement()
+    {
+        using var cts = new CancellationTokenSource();
+        using var handler = new StaticStatusHandler(_ =>
+        {
+            cts.Cancel();
+            throw new TaskCanceledException();
+        });
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        var sync = new RankSyncService(opGg, riotApi, icons, new DpapiSecretProtector());
+        var profile = new LcuSummonerSyncResult("Test#EUW", 123, 123, new QueueRank { Tier = "GOLD" }, null);
+        var existing = new RankSnapshot { SoloQueue = new QueueRank { Tier = "SILVER" } };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            sync.BuildSnapshotFromLcuAsync(profile, existing, cts.Token));
+        Assert.Equal("SILVER", existing.SoloQueue.Tier);
+    }
+
+    [Fact]
     public async Task ProfileWithoutRanks_CannotInventOrRedateRanks()
     {
         using var opGg = new OpGgRankProvider();

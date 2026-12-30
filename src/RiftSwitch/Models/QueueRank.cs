@@ -3,15 +3,15 @@ using System.Text.Json.Serialization;
 namespace RiftSwitch.Models;
 
 /// <summary>
-/// Ranked standing for a single queue (Solo/Duo or Flex).
+/// Immutable observation for a single queue (Solo/Duo or Flex).
 /// </summary>
 public sealed class QueueRank
 {
-    public string Tier { get; set; } = "UNRANKED";
-    public string Division { get; set; } = string.Empty;
-    public int LeaguePoints { get; set; }
-    public int Wins { get; set; }
-    public int Losses { get; set; }
+    public string Tier { get; init; } = "UNRANKED";
+    public string Division { get; init; } = string.Empty;
+    public int LeaguePoints { get; init; }
+    public int Wins { get; init; }
+    public int Losses { get; init; }
 
     [JsonIgnore]
     public bool IsRanked =>
@@ -176,13 +176,4 @@ public sealed class QueueRank
         var lower = tier.Trim().ToLowerInvariant();
         return char.ToUpperInvariant(lower[0]) + lower[1..];
     }
-
-    public QueueRank Clone() => new()
-    {
-        Tier = Tier,
-        Division = Division,
-        LeaguePoints = LeaguePoints,
-        Wins = Wins,
-        Losses = Losses
-    };
 }

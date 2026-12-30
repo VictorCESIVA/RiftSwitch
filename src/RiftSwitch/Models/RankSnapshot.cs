@@ -43,15 +43,6 @@ public sealed class RankSnapshot
         return currScore - prevScore;
     }
 
-    // Refreshes replace entire queues. Keep the references of unobserved queues so another
-    // in-flight refresh can tell which queues the live poll actually supplied.
-    internal RankSnapshot CopyForRefresh() => (RankSnapshot)MemberwiseClone();
-
-    public RankSnapshot Clone()
-    {
-        var copy = CopyForRefresh();
-        copy.SoloQueue = SoloQueue?.Clone();
-        copy.FlexQueue = FlexQueue?.Clone();
-        return copy;
-    }
+    // Queue observations are immutable. Sharing them preserves which queues changed during a refresh.
+    public RankSnapshot Clone() => (RankSnapshot)MemberwiseClone();
 }
