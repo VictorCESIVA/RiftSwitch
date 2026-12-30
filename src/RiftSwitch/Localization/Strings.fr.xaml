@@ -259,6 +259,7 @@
     <sys:String x:Key="ErrBackupWrongPassword">Mot de passe maître incorrect ou archive corrompue.</sys:String>
     <sys:String x:Key="ErrBackupInvalidFormat">Ce fichier n’est pas une sauvegarde RiftSwitch valide.</sys:String>
     <sys:String x:Key="ErrBackupPasswordUnavailable">Export interrompu. Windows ne peut pas lire le mot de passe de « {0} ». Saisissez-le à nouveau ou exportez depuis le profil Windows d’origine.</sys:String>
+    <sys:String x:Key="ErrBackupPasswordPrivate">Export interrompu. Windows ne peut pas lire un mot de passe enregistré. Vérifiez vos identifiants en privé ou exportez depuis le profil Windows d’origine.</sys:String>
     <sys:String x:Key="ErrBackupApiKeyUnavailable">Export interrompu. Windows ne peut pas lire la clé API Riot enregistrée. Enregistrez une nouvelle clé dans les paramètres ou exportez sans les préférences.</sys:String>
     <sys:String x:Key="ErrBackupExportFailed">Impossible d’enregistrer la sauvegarde. Vérifiez que le fichier est fermé et que vous pouvez écrire dans ce dossier, puis réessayez.</sys:String>
     <sys:String x:Key="ErrBackupImportFailed">RiftSwitch n’a pas pu terminer la restauration. Vérifiez l’accès aux fichiers et la liste de vos comptes avant de réessayer.</sys:String>

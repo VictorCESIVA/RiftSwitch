@@ -736,9 +736,12 @@ public partial class MainWindow : Window
         }
         catch (UnreadableBackupSecretException ex)
         {
-            var message = ex.AccountId is { } id
-                ? _localization.GetString("ErrBackupPasswordUnavailable", accounts.First(a => a.Id == id).Alias)
-                : _localization.GetString("ErrBackupApiKeyUnavailable");
+            var message = ex.AccountId switch
+            {
+                null => _localization.GetString("ErrBackupApiKeyUnavailable"),
+                _ when _viewModel.IsStreamerModeEnabled => _localization.GetString("ErrBackupPasswordPrivate"),
+                Guid id => _localization.GetString("ErrBackupPasswordUnavailable", accounts.First(a => a.Id == id).Alias)
+            };
             MessageBox.Show(owner, message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
         catch (Exception)
