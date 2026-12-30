@@ -14,19 +14,19 @@ public sealed record IpcCommand(string Action, string? Target = null, string? Ga
 public sealed class SingleInstanceIpcService : IDisposable
 {
     private const string BasePipeName = "RiftSwitch_IPC";
+    private const byte Accepted = 1;
+    private const PipeOptions Options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
 
     private CancellationTokenSource? _cts;
     private Task? _listenTask;
     private bool _disposed;
-
-    public event EventHandler<IpcCommand>? CommandReceived;
 
     public static string BuildPipeName(AppPaths paths)
     {
         return BasePipeName + paths.InstanceNameSuffix;
     }
 
-    public void StartListening(AppPaths paths)
+    public void StartListening(AppPaths paths, Func<IpcCommand, CancellationToken, bool> tryAccept)
     {
         if (_disposed || _listenTask is not null)
         {
@@ -35,25 +35,30 @@ public sealed class SingleInstanceIpcService : IDisposable
 
         _cts = new CancellationTokenSource();
         var pipeName = BuildPipeName(paths);
-        _listenTask = Task.Run(() => ListenLoopAsync(pipeName, _cts.Token));
+        var token = _cts.Token;
+        _listenTask = Task.Run(() => ListenLoopAsync(pipeName, tryAccept, token));
     }
 
     public static async Task<bool> TrySendCommandAsync(
         AppPaths paths,
         IpcCommand command,
-        int timeoutMs = 1500,
+        int? timeoutMs = null,
         CancellationToken cancellationToken = default)
     {
         var pipeName = BuildPipeName(paths);
         try
         {
-            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.Out, PipeOptions.Asynchronous);
-            await client.ConnectAsync(timeoutMs, cancellationToken);
-            var json = JsonSerializer.Serialize(command);
-            await using var writer = new StreamWriter(client, Encoding.UTF8, leaveOpen: false);
-            await writer.WriteLineAsync(json);
-            await writer.FlushAsync(cancellationToken);
-            return true;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            // Only "show" has a fast fallback through the existing window event.
+            deadline.CancelAfter(timeoutMs ?? (command.Action == "show" ? 1_500 : 15_000));
+            using var client = new NamedPipeClientStream(".", pipeName, PipeDirection.InOut, Options);
+            await client.ConnectAsync(deadline.Token);
+            var request = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(command) + "\n");
+            await client.WriteAsync(request, deadline.Token);
+
+            // A lost receipt is ambiguous. Never replay a launch after writing it.
+            var receipt = new byte[1];
+            return await client.ReadAsync(receipt, deadline.Token) == 1 && receipt[0] == Accepted;
         }
         catch
         {
@@ -61,7 +66,8 @@ public sealed class SingleInstanceIpcService : IDisposable
         }
     }
 
-    private async Task ListenLoopAsync(string pipeName, CancellationToken cancellationToken)
+    private static async Task ListenLoopAsync(
+        string pipeName, Func<IpcCommand, CancellationToken, bool> tryAccept, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested)
         {
@@ -69,26 +75,30 @@ public sealed class SingleInstanceIpcService : IDisposable
             {
                 using var server = new NamedPipeServerStream(
                     pipeName,
-                    PipeDirection.In,
-                    4,
+                    PipeDirection.InOut,
+                    1,
                     PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous);
+                    Options);
 
                 await server.WaitForConnectionAsync(cancellationToken);
+                using var request = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                request.CancelAfter(TimeSpan.FromSeconds(2));
                 using var reader = new StreamReader(server, Encoding.UTF8);
-                var line = await reader.ReadLineAsync(cancellationToken);
+                var line = await reader.ReadLineAsync(request.Token);
                 if (!string.IsNullOrWhiteSpace(line))
                 {
                     var command = JsonSerializer.Deserialize<IpcCommand>(line);
-                    if (command is not null)
-                    {
-                        CommandReceived?.Invoke(this, command);
-                    }
+                    var accepted = command is not null && tryAccept(command, request.Token);
+                    await server.WriteAsync(new byte[] { accepted ? Accepted : (byte)0 }, request.Token);
                 }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
             }
             catch (OperationCanceledException)
             {
-                break;
+                // Drop an incomplete request without stopping the listener.
             }
             catch
             {

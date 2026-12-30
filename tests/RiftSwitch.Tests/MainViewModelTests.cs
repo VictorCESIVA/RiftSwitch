@@ -270,6 +270,9 @@ public sealed class MainViewModelTests : IDisposable
         var vm = new MainViewModel(accountStore, settingsStore, protector, automation, rankSync, lcu, localization, NullTrayIconService.Instance);
         await vm.InitializeAsync();
 
+        Assert.False(vm.IsLeagueClientLive);
+        Assert.Null(vm.AllAccounts[1].Record.LastUsedUtc);
+        await vm.SyncFromLcuSilentAsync();
         Assert.True(vm.IsLeagueClientLive);
         Assert.False(vm.AllAccounts[0].IsLiveConnected);
         Assert.Null(vm.AllAccounts[0].Record.RankSnapshot);

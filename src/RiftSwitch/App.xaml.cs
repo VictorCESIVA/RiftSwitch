@@ -69,13 +69,23 @@ public partial class App : System.Windows.Application
         }
     }
 
+    internal static Mutex? TryCreatePrimaryMutex(string mutexName)
+    {
+        var mutex = new Mutex(true, mutexName, out var createdNew);
+        if (createdNew) return mutex;
+
+        // A secondary waiting for IPC must not keep the mutex alive across a primary restart.
+        mutex.Dispose();
+        return null;
+    }
+
     private async Task InitializeApplicationAsync(string[] args, AppPaths paths)
     {
         var (mutexName, showEventName) = BuildInstanceSynchronizationNames(paths);
         var cliLaunch = CliLaunchHelper.TryParseLaunchArgs(args);
 
-        _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
-        if (!createdNew)
+        _singleInstanceMutex = TryCreatePrimaryMutex(mutexName);
+        if (_singleInstanceMutex is null)
         {
             var ipcCommand = cliLaunch?.ToIpcCommand() ?? new IpcCommand("show");
 
@@ -85,7 +95,7 @@ public partial class App : System.Windows.Application
                 try
                 {
                     using var existingEvent = EventWaitHandle.OpenExisting(showEventName);
-                    existingEvent.Set();
+                    sentIpc = existingEvent.Set();
                 }
                 catch
                 {
@@ -93,7 +103,15 @@ public partial class App : System.Windows.Application
                 }
             }
 
-            Shutdown();
+            if (!sentIpc && cliLaunch is not null)
+            {
+                var messages = new LocalizationService();
+                messages.ApplyLanguage(null);
+                MessageBox.Show(messages.GetString("LaunchNotConfirmed"), "RiftSwitch",
+                    MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            Shutdown(sentIpc ? 0 : 1);
             return;
         }
 
@@ -151,6 +169,7 @@ public partial class App : System.Windows.Application
             leagueSettingsSync: _leagueSettingsSync,
             hotkeyService: _hotkeyService,
             paths: paths);
+        await _mainViewModel.InitializeAsync(initialSettings);
 
         _mainWindow = new MainWindow(
             _mainViewModel,
@@ -227,6 +246,10 @@ public partial class App : System.Windows.Application
             }
         };
 
+        SessionEnding += OnWindowsSessionEnding;
+        _ = _hotkeyService.TryRegister(_mainViewModel.Settings.QuickSwitchHotkey, out _);
+
+        // Publish activation only once account lookup and the window are ready.
         _showWindowWaitHandle = ThreadPool.RegisterWaitForSingleObject(
             _showWindowEvent,
             (_, _) => Dispatcher.Invoke(() => _mainWindow?.RestoreFromTray()),
@@ -235,13 +258,18 @@ public partial class App : System.Windows.Application
             executeOnlyOnce: false);
 
         _ipcService = new SingleInstanceIpcService();
-        _ipcService.CommandReceived += (_, cmd) => Dispatcher.Invoke(() => HandleIpcCommand(cmd));
-        _ipcService.StartListening(paths);
+        _ipcService.StartListening(paths, (cmd, token) => Dispatcher.Invoke(() =>
+        {
+            if (Dispatcher.HasShutdownStarted ||
+                (_mainViewModel.IsSwitching && string.Equals(cmd.Action, "launch", StringComparison.OrdinalIgnoreCase)))
+            {
+                return false;
+            }
 
-        SessionEnding += OnWindowsSessionEnding;
-
-        await _mainViewModel.InitializeAsync();
-        _ = _hotkeyService.TryRegister(_mainViewModel.Settings.QuickSwitchHotkey, out _);
+            // Confirm admission before a game-close prompt can block the handler.
+            _ = Dispatcher.InvokeAsync(() => HandleIpcCommand(cmd));
+            return true;
+        }, DispatcherPriority.Normal, token));
 
         _lcuTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
         _lcuTimer.Tick += OnLcuTimerTickAsync;
@@ -258,6 +286,10 @@ public partial class App : System.Windows.Application
         {
             _ = RunStartupUpdateCheckAsync();
         }
+
+        // A slow client or icon download must not delay the first paint or shortcut delivery.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (!Dispatcher.HasShutdownStarted) await PollClientAsync();
     }
 
     private async void HandleIpcCommand(IpcCommand cmd)
@@ -281,6 +313,11 @@ public partial class App : System.Windows.Application
     }
 
     private async void OnLcuTimerTickAsync(object? sender, EventArgs e)
+    {
+        await PollClientAsync();
+    }
+
+    private async Task PollClientAsync()
     {
         if (Interlocked.Exchange(ref _lcuTickInFlight, 1) != 0)
         {
@@ -408,18 +445,8 @@ public partial class App : System.Windows.Application
         _accountStore?.Dispose();
         _settingsStore?.Dispose();
 
-        if (_singleInstanceMutex is not null)
-        {
-            try
-            {
-                _singleInstanceMutex.ReleaseMutex();
-            }
-            catch
-            {
-                // Not owned if exiting as duplicate instance.
-            }
-            _singleInstanceMutex.Dispose();
-        }
+        _singleInstanceMutex?.ReleaseMutex();
+        _singleInstanceMutex?.Dispose();
 
         base.OnExit(e);
     }

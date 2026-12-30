@@ -467,11 +467,19 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         var valAcc = new AccountRecord { Alias = "Valo", Username = "VALO_LOGIN", RiotId = "Jett#EUW", Game = RiotGame.Valorant };
         await store.SaveAllAsync([lolAcc, valAcc]);
 
-        var vm = new MainViewModel(store, settingsStore, protector, automation, sync, lcu, new LocalizationService(), NullTrayIconService.Instance)
+        await settingsStore.SaveAsync(new AppSettings
         {
-            Settings = new AppSettings { LeagueInstallPath = _tempDir }
-        };
-        await vm.ReloadAccountsAsync();
+            LeagueInstallPath = _tempDir,
+            RiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe"),
+            StreamerModeEnabled = true
+        });
+        var vm = new MainViewModel(store, settingsStore, protector, automation, sync, lcu, new LocalizationService(), NullTrayIconService.Instance);
+        await vm.InitializeAsync();
+        Assert.True(vm.IsStreamerModeEnabled);
+        Assert.Equal(2, vm.AllAccounts.Count);
+        Assert.All(vm.AllAccounts, a => Assert.False(a.IsLiveConnected));
+        Assert.All(await store.LoadAsync(), a => Assert.Null(a.LastUsedUtc));
+
         await vm.SyncFromLcuSilentAsync();
 
         var live = Assert.Single(vm.AllAccounts, a => a.IsLiveConnected);

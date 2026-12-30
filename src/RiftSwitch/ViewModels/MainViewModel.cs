@@ -261,9 +261,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnUpdateBannerMessageChanged(string value) => OnPropertyChanged(nameof(HasUpdateBanner));
 
-    public async Task InitializeAsync()
+    public async Task InitializeAsync(AppSettings? initialSettings = null)
     {
-        Settings = await _settingsStore.LoadAsync();
+        Settings = initialSettings ?? await _settingsStore.LoadAsync();
         Settings.SortMode = NormalizeSortMode(Settings.SortMode);
         IsStreamerModeEnabled = Settings.StreamerModeEnabled;
 
@@ -303,8 +303,6 @@ public sealed partial class MainViewModel : ObservableObject
         {
             SetStatus(StatusBannerKind.Error, _localization.GetString("StatusAccountsResetCorrupt"));
         }
-
-        await SyncFromLcuSilentAsync();
     }
 
     public async Task ReloadAccountsAsync()
