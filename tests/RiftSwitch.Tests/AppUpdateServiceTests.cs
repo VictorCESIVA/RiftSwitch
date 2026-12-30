@@ -288,15 +288,22 @@ public sealed class AppUpdateServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public async Task RestartCommand_OnlyShutsDownAfterSuccessfulHandoff(bool canStart)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    public async Task RestartCommand_ExcludesAccountSwitchesAndOnlyShutsDownAfterHandoff(bool canStart, bool cancel)
     {
         var staged = StageUpdate();
         var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
         File.WriteAllText(target, "installed");
-        using var updater = new AppUpdateService(_paths, target,
-            _ => canStart ? true : throw new System.ComponentModel.Win32Exception("Unable to start"));
+        var releaseCheck = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var http = new HttpClient(new ReleaseHandler("updated", releaseCheck.Task));
+        var starts = 0;
+        using var updater = new AppUpdateService(_paths, target, _ =>
+        {
+            starts++;
+            return canStart ? true : throw new System.ComponentModel.Win32Exception("Unable to start");
+        }, http);
         using var store = new AccountStore(_paths);
         using var settings = new SettingsStore(_paths);
         using var handler = new StubHttpMessageHandler("");
@@ -312,10 +319,38 @@ public sealed class AppUpdateServiceTests : IDisposable
         vm.RestartForUpdateRequested += (_, _) => shutdowns++;
         vm.ApplyUpdateResult(new UpdateCheckResult(UpdateStatus.StagedAndReady, staged.Version, staged.ReleaseUrl, staged));
 
+        // An existing switch owns the client, even if a command bypasses WPF's CanExecute.
+        vm.IsSwitching = true;
+        Assert.False(vm.ApplyUpdateNowCommand.CanExecute(null));
         await vm.ApplyUpdateNowCommand.ExecuteAsync(null);
+        Assert.Equal(0, starts);
+        Assert.True(vm.IsSwitching);
+        Assert.True(vm.IsUpdateStagedReady);
+        vm.IsSwitching = false;
+        Assert.True(vm.ApplyUpdateNowCommand.CanExecute(null));
 
-        Assert.Equal(canStart ? 1 : 0, shutdowns);
-        if (!canStart)
+        // Hold the update lock with a simulated background check. IPC and tray shortcuts
+        // must see the same busy state from the first await until shutdown.
+        var backgroundCheck = updater.CheckAndStageUpdateAsync();
+        var restart = vm.ApplyUpdateNowCommand.ExecuteAsync(null);
+        Assert.False(restart.IsCompleted);
+        Assert.True(vm.IsSwitching);
+        Assert.True(vm.HasStatusBanner);
+        if (cancel) vm.CancelSwitchCommand.Execute(null);
+        releaseCheck.SetResult();
+        await backgroundCheck;
+        await restart;
+
+        Assert.Equal(cancel ? 0 : 1, starts);
+        Assert.Equal(canStart && !cancel ? 1 : 0, shutdowns);
+        Assert.Equal(canStart && !cancel, vm.IsSwitching);
+        Assert.Equal(canStart && !cancel, vm.HasStatusBanner);
+        if (cancel)
+        {
+            Assert.True(vm.IsUpdateStagedReady);
+            Assert.True(vm.ApplyUpdateNowCommand.CanExecute(null));
+        }
+        else if (!canStart)
         {
             Assert.False(vm.IsUpdateStagedReady);
             Assert.Null(vm.StagedUpdate);
@@ -489,21 +524,22 @@ public sealed class AppUpdateServiceTests : IDisposable
         }
         """;
 
-    private sealed class ReleaseHandler(string payload) : HttpMessageHandler
+    private sealed class ReleaseHandler(string payload, Task? beforeReply = null) : HttpMessageHandler
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (beforeReply is not null) await beforeReply.WaitAsync(cancellationToken);
             var body = request.RequestUri!.AbsoluteUri switch
             {
                 AppUpdateService.LatestReleaseApiUrl => NewerReleaseJson,
                 var url when url.EndsWith(".sha256") => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload))),
                 _ => payload
             };
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 RequestMessage = request,
                 Content = new StringContent(body)
-            });
+            };
         }
     }
 

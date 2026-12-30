@@ -84,6 +84,7 @@ public sealed partial class MainViewModel : ObservableObject
     private StatusBannerKind _statusKind = StatusBannerKind.None;
 
     [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ApplyUpdateNowCommand))]
     private bool _isSwitching;
 
     [ObservableProperty]
@@ -1193,21 +1194,50 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
+    private bool CanApplyUpdateNow() => !IsSwitching;
+
+    [RelayCommand(CanExecute = nameof(CanApplyUpdateNow))]
     private async Task ApplyUpdateNowAsync()
     {
+        if (!CanApplyUpdateNow()) return;
+
         if (IsUpdateStagedReady && StagedUpdate is { } staged)
         {
-            var dataDirectory = _paths is { IsCustomDataDirectory: true } ? _paths.RootDirectory : null;
-            if (_updateService is not null &&
-                await _updateService.LaunchStagedUpdateHelperAsync(
-                    staged, relaunch: true, minimized: false, customDataDir: dataDirectory))
+            // Reserve the same gate as account launches before verification can yield.
+            // Keep it closed through shutdown once the helper owns the restart.
+            _switchCts?.Dispose();
+            _switchCts = new CancellationTokenSource();
+            var token = _switchCts.Token;
+            var checking = _localization.GetString("StatusCheckingUpdates");
+            var handedOff = false;
+            IsSwitching = true;
+            try
             {
-                RestartForUpdateRequested?.Invoke(this, staged);
+                SetStatus(StatusBannerKind.Info, checking);
+                var dataDirectory = _paths is { IsCustomDataDirectory: true } ? _paths.RootDirectory : null;
+                handedOff = _updateService is not null &&
+                    await _updateService.LaunchStagedUpdateHelperAsync(
+                        staged, relaunch: true, minimized: false, customDataDir: dataDirectory, cancellationToken: token);
+                if (handedOff)
+                {
+                    RestartForUpdateRequested?.Invoke(this, staged);
+                }
+                else
+                {
+                    ApplyUpdateResult(new UpdateCheckResult(UpdateStatus.DownloadAvailableReadOnly, staged.Version, staged.ReleaseUrl));
+                }
             }
-            else
+            catch (OperationCanceledException) when (token.IsCancellationRequested)
             {
-                ApplyUpdateResult(new UpdateCheckResult(UpdateStatus.DownloadAvailableReadOnly, staged.Version, staged.ReleaseUrl));
+                // Leave the staged update available for a later restart.
+            }
+            finally
+            {
+                if (!handedOff)
+                {
+                    if (StatusMessage == checking) DismissStatus();
+                    IsSwitching = false;
+                }
             }
             return;
         }
