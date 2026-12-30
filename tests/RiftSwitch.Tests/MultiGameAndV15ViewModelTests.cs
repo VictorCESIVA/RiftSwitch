@@ -356,14 +356,14 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         public RiotSessionProbe Session { get; init; } = new(RiotSessionState.Unknown);
         public DateTime UtcNow => DateTime.UtcNow;
 
-        public bool IsGameMatchRunning() => false;
+        public IReadOnlyList<GameProcessIdentity> GetRunningMatches() => [];
         public bool IsGameStarted(RiotGame game) => false;
         public bool IsGameBootstrapping(RiotGame game) => game == RiotGame.Valorant && ValorantBootstrapping;
         public bool IsAnyRiotClientProcessRunning() => RiotRunning;
         public Task<RiotSessionProbe> ProbeSessionAsync(CancellationToken cancellationToken) => Task.FromResult(Session);
         public Task<RiotSignOutResponse> SendSignOutAsync(CancellationToken cancellationToken) => Task.FromResult(new RiotSignOutResponse(false, null));
-        public Task TerminateGameProcessesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task TerminateAllRiotProcessesAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task TerminateGameProcessesAsync(IReadOnlyList<GameProcessIdentity> approvedMatches, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task TerminateRiotClientAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public void StartRiotClient(System.Diagnostics.ProcessStartInfo startInfo) { }
         public IntPtr FindRiotClientWindow() => IntPtr.Zero;
         public void BringWindowToFront(IntPtr hwnd) { }
