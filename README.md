@@ -42,4 +42,6 @@ dotnet test RiftSwitch.sln -c Release -warnaserror
 dotnet publish src/RiftSwitch/RiftSwitch.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o ./publish
 ```
 
+Windows CI runs the off-screen WPF tests and exercises the published update helper against a temporary file. For a release, the tag must match the executable’s product version, for example `v1.5.0` for `1.5.0`.
+
 RiftSwitch is independent of Riot Games. League of Legends, VALORANT and Riot Games are trademarks of Riot Games, Inc. [MIT license](LICENSE).
