@@ -116,9 +116,9 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         using var opGg = new OpGgRankProvider();
         using var riotApi = new RiotApiRankProvider();
         using var icons = new IconCacheService(_paths);
-        using var lcu = new LcuClientService();
+        using var lcu = OfflineClients.League();
         var sync = new RankSyncService(opGg, riotApi, icons, protector);
-        var automation = new RiotClientAutomationService(_paths);
+        var automation = OfflineClients.Riot(_paths);
 
         var accA = new AccountRecord
         {
@@ -156,10 +156,18 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         };
 
         await store.SaveAllAsync([accA, accB, accC]);
-        await settingsStore.SaveAsync(new AppSettings { SortMode = MainViewModel.SortModeRank, StreamerModeEnabled = true });
+        await settingsStore.SaveAsync(new AppSettings
+        {
+            SortMode = MainViewModel.SortModeRank,
+            StreamerModeEnabled = true,
+            RiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe"),
+            LeagueInstallPath = _tempDir
+        });
 
         var vm = new MainViewModel(store, settingsStore, protector, automation, sync, lcu, localization, NullTrayIconService.Instance);
         await vm.InitializeAsync();
+        Assert.False(vm.IsLeagueClientLive);
+        Assert.Equal(_tempDir, vm.Settings.LeagueInstallPath);
 
         // Streamer Mode masks Riot ID and hides note while keeping Alias and tags visible
         Assert.True(vm.IsStreamerModeEnabled);
@@ -219,7 +227,7 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         using var opGg = new OpGgRankProvider();
         using var riotApi = new RiotApiRankProvider();
         using var icons = new IconCacheService(_paths);
-        using var lcu = new LcuClientService(null, () => false);
+        using var lcu = OfflineClients.League();
         var sync = new RankSyncService(opGg, riotApi, icons, protector);
 
         var backend = new FakeSessionBackend
@@ -341,7 +349,7 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         }
     }
 
-    private sealed class FakeSessionBackend : IRiotAutomationBackend
+    internal sealed class FakeSessionBackend : IRiotAutomationBackend
     {
         public bool RiotRunning { get; init; }
         public bool ValorantBootstrapping { get; init; }

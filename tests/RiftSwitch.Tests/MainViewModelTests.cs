@@ -80,8 +80,8 @@ public sealed class MainViewModelTests : IDisposable
         using var riotApi = new RiotApiRankProvider();
         using var iconCache = new IconCacheService(_paths);
         var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-        var automation = new RiotClientAutomationService(_paths);
-        using var lcu = new LcuClientService();
+        var automation = OfflineClients.Riot(_paths);
+        using var lcu = OfflineClients.League();
         var tray = NullTrayIconService.Instance;
 
         var iconFile = Path.Combine(_paths.IconCacheDirectory, "99.png");
@@ -212,8 +212,8 @@ public sealed class MainViewModelTests : IDisposable
         using var riotApi = new RiotApiRankProvider();
         using var iconCache = new IconCacheService(_paths);
         var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-        var automation = new RiotClientAutomationService(_paths);
-        using var lcu = new LcuClientService(new ConstantLcuHandler());
+        var automation = OfflineClients.Riot(_paths);
+        using var lcu = OfflineClients.League(new ConstantLcuHandler());
 
         var mainAcc = new AccountRecord
         {
@@ -235,7 +235,11 @@ public sealed class MainViewModelTests : IDisposable
             Game = RiotGame.Valorant
         };
         await accountStore.SaveAllAsync([valorant, mainAcc]);
-        await settingsStore.SaveAsync(new AppSettings { LeagueInstallPath = leagueDir });
+        await settingsStore.SaveAsync(new AppSettings
+        {
+            RiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe"),
+            LeagueInstallPath = leagueDir
+        });
 
         var vm = new MainViewModel(accountStore, settingsStore, protector, automation, rankSync, lcu, localization, NullTrayIconService.Instance);
         await vm.InitializeAsync();
@@ -279,9 +283,9 @@ public sealed class MainViewModelTests : IDisposable
         using var opGg = new OpGgRankProvider();
         using var api = new RiotApiRankProvider(new ConstantLcuHandler());
         using var icons = new IconCacheService(_paths);
-        using var lcu = new LcuClientService(new ConstantLcuHandler());
+        using var lcu = OfflineClients.League(new ConstantLcuHandler());
         var protector = new DpapiSecretProtector();
-        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+        var vm = new MainViewModel(store, settings, protector, OfflineClients.Riot(_paths),
             new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance);
         var first = new AccountRecord { Alias = "A", RiotId = riotId, LastUsedUtc = DateTimeOffset.UtcNow };
         await store.SaveAllAsync([first, new AccountRecord { Alias = "B", RiotId = riotId }]);
@@ -309,9 +313,9 @@ public sealed class MainViewModelTests : IDisposable
         using var opGg = new OpGgRankProvider(handler);
         using var riotApi = new RiotApiRankProvider();
         using var iconCache = new IconCacheService(_paths);
-        using var lcu = new LcuClientService();
+        using var lcu = OfflineClients.League();
         var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-        var vm = new MainViewModel(accountStore, settingsStore, protector, new RiotClientAutomationService(_paths),
+        var vm = new MainViewModel(accountStore, settingsStore, protector, OfflineClients.Riot(_paths),
             rankSync, lcu, new LocalizationService(), NullTrayIconService.Instance)
         {
             Settings = new AppSettings
@@ -359,9 +363,9 @@ public sealed class MainViewModelTests : IDisposable
         using var opGg = new OpGgRankProvider();
         using var api = new RiotApiRankProvider();
         using var icons = new IconCacheService(_paths);
-        using var lcu = new LcuClientService();
+        using var lcu = OfflineClients.League();
         var protector = new DpapiSecretProtector();
-        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+        var vm = new MainViewModel(store, settings, protector, OfflineClients.Riot(_paths),
             new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance);
         await store.SaveAllAsync([new AccountRecord { Alias = "A", LastUsedUtc = DateTimeOffset.UtcNow.AddDays(-1) },
             new AccountRecord { Alias = "B", Game = game }]);

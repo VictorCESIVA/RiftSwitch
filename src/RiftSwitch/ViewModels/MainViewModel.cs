@@ -266,14 +266,16 @@ public sealed partial class MainViewModel : ObservableObject
         Settings.SortMode = NormalizeSortMode(Settings.SortMode);
         IsStreamerModeEnabled = Settings.StreamerModeEnabled;
 
-        var detected = RiotInstallLocator.Detect();
+        var needsRiotPath = string.IsNullOrWhiteSpace(Settings.RiotClientPath);
+        var needsLeaguePath = string.IsNullOrWhiteSpace(Settings.LeagueInstallPath);
+        var detected = needsRiotPath || needsLeaguePath ? RiotInstallLocator.Detect() : null;
         var changed = false;
-        if (string.IsNullOrWhiteSpace(Settings.RiotClientPath) && !string.IsNullOrWhiteSpace(detected.RiotClientServicesPath))
+        if (needsRiotPath && !string.IsNullOrWhiteSpace(detected?.RiotClientServicesPath))
         {
             Settings.RiotClientPath = detected.RiotClientServicesPath;
             changed = true;
         }
-        if (string.IsNullOrWhiteSpace(Settings.LeagueInstallPath) && !string.IsNullOrWhiteSpace(detected.LeagueInstallDirectory))
+        if (needsLeaguePath && !string.IsNullOrWhiteSpace(detected?.LeagueInstallDirectory))
         {
             Settings.LeagueInstallPath = detected.LeagueInstallDirectory;
             changed = true;

@@ -46,8 +46,8 @@ public sealed class TrayQuickSwitchViewModelTests : IDisposable
         using var riotApi = new RiotApiRankProvider();
         using var iconCache = new IconCacheService(_paths);
         var rankSync = new RankSyncService(opGg, riotApi, iconCache, protector);
-        var automation = new RiotClientAutomationService(_paths);
-        using var lcu = new LcuClientService();
+        var automation = OfflineClients.Riot(_paths);
+        using var lcu = OfflineClients.League();
         var tray = NullTrayIconService.Instance;
 
         var now = DateTimeOffset.UtcNow;

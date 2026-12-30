@@ -17,11 +17,12 @@ public sealed class LcuClientServiceTests : IDisposable
         Directory.CreateDirectory(_tempDir);
     }
 
-    [Fact]
-    public async Task PollAsync_MissingOrNullPath_DoesNotThrowAndReturnsNullSummoner()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PollAsync_MissingOrNullPath_ReportsProcessStateWithoutSummoner(bool clientRunning)
     {
-        using var service = new LcuClientService();
-        var clientRunning = service.IsLeagueClientProcessRunning();
+        using var service = OfflineClients.League(running: clientRunning);
 
         var nullPoll = await service.PollAsync(null);
         Assert.Equal(clientRunning, nullPoll.IsClientRunning);
@@ -35,18 +36,17 @@ public sealed class LcuClientServiceTests : IDisposable
     [Fact]
     public async Task PollAsync_StaleOrMalformedLockfile_DoesNotThrowAndReturnsNullSummoner()
     {
-        using var service = new LcuClientService();
-        var clientRunning = service.IsLeagueClientProcessRunning();
+        using var service = OfflineClients.League(new FakeLcuHandler());
 
         var staleLockfile = Path.Combine(_tempDir, "lockfile");
         await File.WriteAllTextAsync(staleLockfile, "LeagueClient:999999:54321:password123:https");
         var stalePoll = await service.PollAsync(_tempDir);
-        Assert.Equal(clientRunning, stalePoll.IsClientRunning);
+        Assert.False(stalePoll.IsClientRunning);
         Assert.Null(stalePoll.Summoner);
 
         await File.WriteAllTextAsync(staleLockfile, "LeagueClient:badpid:notaport:pw");
         var malformedPoll = await service.PollAsync(_tempDir);
-        Assert.Equal(clientRunning, malformedPoll.IsClientRunning);
+        Assert.False(malformedPoll.IsClientRunning);
         Assert.Null(malformedPoll.Summoner);
     }
 
@@ -57,7 +57,7 @@ public sealed class LcuClientServiceTests : IDisposable
         await File.WriteAllTextAsync(lockfilePath, $"LeagueClient:{Environment.ProcessId}:29999:secretToken:https");
 
         var handler = new FakeLcuHandler();
-        using var service = new LcuClientService(handler);
+        using var service = OfflineClients.League(handler);
 
         var poll = await service.PollAsync(_tempDir);
 
