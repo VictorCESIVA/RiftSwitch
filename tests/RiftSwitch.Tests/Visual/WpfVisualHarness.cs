@@ -89,7 +89,17 @@ public static class WpfVisualHarness
             window.UpdateLayout();
 
             var target = ResolveVisualRoot(window);
-            target.UpdateLayout();
+            // A small CI desktop can limit the native window. Give its visual root
+            // the missing space while preserving the measured frame and title bar.
+            if (width is double w && height is double h && target != window &&
+                (w > window.ActualWidth || h > window.ActualHeight))
+            {
+                var viewport = new WpfSize(
+                    target.ActualWidth + Math.Max(0, w - window.ActualWidth),
+                    target.ActualHeight + Math.Max(0, h - window.ActualHeight));
+                target.Measure(viewport);
+                target.Arrange(new Rect(viewport));
+            }
 
             var pixelWidth = Math.Max(1, (int)Math.Ceiling(target.ActualWidth));
             var pixelHeight = Math.Max(1, (int)Math.Ceiling(target.ActualHeight));
