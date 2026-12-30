@@ -217,7 +217,7 @@ public sealed class TrayIconService : ITrayIconService
             {
                 var statusSuffix = acc.Status == AccountStatus.None ? string.Empty : $"  [{acc.StatusLabel}]";
                 var rankSuffix = acc.HasPrimaryRank ? $" · {acc.PrimaryRankText}" : string.Empty;
-                var label = $"{acc.Alias} [{acc.GameBadgeText}]{rankSuffix}{statusSuffix}";
+                var label = $"{acc.AliasDisplay} [{acc.GameBadgeText}]{rankSuffix}{statusSuffix}";
                 var id = acc.Id;
 
                 var menuItem = new MenuItem
@@ -277,7 +277,7 @@ public sealed class TrayIconService : ITrayIconService
     {
         var tooltip = account is null
             ? "RiftSwitch"
-            : $"RiftSwitch — {account.Alias} [{account.GameBadgeText}] ({account.StatusLabel})";
+            : $"RiftSwitch — {account.AliasDisplay} [{account.GameBadgeText}] ({account.StatusLabel})";
 
         // NOTIFYICONDATAW supports up to 127 characters (+ null terminator).
         tooltip = Truncate(tooltip, 127);

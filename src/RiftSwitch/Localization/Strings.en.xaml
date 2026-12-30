@@ -206,7 +206,9 @@
     <sys:String x:Key="StatusLeagueMainAssigned">{0} is now the Main League account.</sys:String>
     <sys:String x:Key="StatusLeagueMainCleared">{0} is no longer the Main League account.</sys:String>
 
-    <sys:String x:Key="TooltipStreamerMode">Streamer Mode (Ctrl+Shift+H): hide Riot IDs, notes &amp; logins</sys:String>
+    <sys:String x:Key="LabelStreamerAccount">Account {0}</sys:String>
+    <sys:String x:Key="StatusStreamerRankWarnings">Rank refresh completed with warnings ({0}).</sys:String>
+    <sys:String x:Key="TooltipStreamerMode">Streamer Mode (Ctrl+Shift+H) hides Riot IDs, notes, profile links and logins</sys:String>
     <sys:String x:Key="StatusStreamerModeOn">Streamer Mode enabled — Riot IDs and notes are hidden.</sys:String>
     <sys:String x:Key="StatusStreamerModeOff">Streamer Mode disabled.</sys:String>
     <sys:String x:Key="StatusRiotIdCopiedMasked">Riot ID copied to clipboard (hidden).</sys:String>

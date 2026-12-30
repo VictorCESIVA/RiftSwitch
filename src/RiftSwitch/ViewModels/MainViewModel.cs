@@ -227,10 +227,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnIsStreamerModeEnabledChanged(bool value)
     {
+        if (value) DismissStatus();
         foreach (var item in _allAccounts)
         {
             item.IsStreamerMode = value;
         }
+        NotifyAccountsUpdated();
     }
 
     partial void OnSelectedSortOptionChanged(SortOption? value)
@@ -489,7 +491,6 @@ public sealed partial class MainViewModel : ObservableObject
         IsStreamerModeEnabled = next;
         Settings.StreamerModeEnabled = next;
         await PersistSettingsSafeAsync();
-        NotifyAccountsUpdated();
         SetStatus(
             StatusBannerKind.Info,
             _localization.GetString(next ? "StatusStreamerModeOn" : "StatusStreamerModeOff"),
@@ -536,7 +537,7 @@ public sealed partial class MainViewModel : ObservableObject
         NotifyAccountsUpdated();
         SetStatus(
             StatusBannerKind.Success,
-            _localization.GetString(settingAsMain ? "StatusLeagueMainAssigned" : "StatusLeagueMainCleared", account.Alias),
+            _localization.GetString(settingAsMain ? "StatusLeagueMainAssigned" : "StatusLeagueMainCleared", account.GetAliasDisplay(IsStreamerModeEnabled)),
             autoDismissMs: 3000);
     }
 
@@ -672,7 +673,7 @@ public sealed partial class MainViewModel : ObservableObject
             LoginOutcome.Error => (StatusBannerKind.Error, "StatusLaunchError"),
             _ => throw new ArgumentOutOfRangeException(nameof(result))
         };
-        SetStatus(kind, _localization.GetString(key, GetSingleGameDisplayName(launchedGame), account.Alias));
+        SetStatus(kind, _localization.GetString(key, GetSingleGameDisplayName(launchedGame), account.GetAliasDisplay(IsStreamerModeEnabled)));
     }
 
     public Task SwitchAccountByIdAsync(Guid accountId, RiotGame? gameOverride = null)
@@ -804,6 +805,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         if (switchingAtStart || session != _switchCts) return;
+        // A refresh may have collected identifying warnings before Streamer Mode was enabled.
+        if (IsStreamerModeEnabled && warnings.Count > 0)
+        {
+            SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusStreamerRankWarnings", warnings.Count));
+            return;
+        }
+
         if (warnings.Count > 0)
         {
             SetStatus(StatusBannerKind.Warning, targets.Count == 1 ? warnings[0]
@@ -1027,14 +1035,14 @@ public sealed partial class MainViewModel : ObservableObject
         {
             SetStatus(
                 StatusBannerKind.Success,
-                _localization.GetString("StatusShortcutCreated", Path.GetFileName(pathOrError)),
+                _localization.GetString("StatusShortcutCreated", IsStreamerModeEnabled ? account.AliasDisplay : Path.GetFileName(pathOrError)),
                 autoDismissMs: 4000);
         }
         else
         {
             SetStatus(
                 StatusBannerKind.Error,
-                _localization.GetString("StatusShortcutFailed", pathOrError));
+                _localization.GetString("StatusShortcutFailed", IsStreamerModeEnabled ? account.AliasDisplay : pathOrError));
         }
     }
 
@@ -1066,7 +1074,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         var confirm = ConfirmDialogAsync?.Invoke(
             _localization.GetString("ConfirmDeleteTitle"),
-            _localization.GetString("ConfirmDeleteMessage", account.Alias)) ?? false;
+            _localization.GetString("ConfirmDeleteMessage", account.AliasDisplay)) ?? false;
 
         if (!confirm)
         {
@@ -1116,7 +1124,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void OpenOpGgForGame(AccountItemViewModel? account, RiotGame game)
     {
-        if (account is null || !account.HasOpGgProfile)
+        if (IsStreamerModeEnabled || account is null || !account.HasOpGgProfile)
         {
             return;
         }

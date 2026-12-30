@@ -15,6 +15,22 @@
     <Window.Resources>
         <conv:BoolToVisibilityConverter x:Key="BoolToVis" />
         <conv:BoolToVisibilityConverter x:Key="InvBoolToVis" Invert="True" />
+        <Style x:Key="RevealField" TargetType="CheckBox" BasedOn="{StaticResource DarkCheckBoxStyle}">
+            <Setter Property="DockPanel.Dock" Value="Right" />
+            <Setter Property="Margin" Value="8,0,0,3" />
+            <Setter Property="Content" Value="{DynamicResource BtnShowPassword}" />
+            <Setter Property="Visibility" Value="{Binding IsStreamerMode, Converter={StaticResource BoolToVis}}" />
+            <Style.Triggers>
+                <Trigger Property="Visibility" Value="Collapsed">
+                    <Setter Property="IsChecked" Value="True" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="MaskedField" TargetType="TextBox" BasedOn="{StaticResource DarkTextBoxStyle}">
+            <Setter Property="IsReadOnly" Value="True" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="{StaticResource TextMutedBrush}" />
+        </Style>
     </Window.Resources>
 
     <Border Padding="24" Background="{StaticResource BgPrimaryBrush}">
@@ -101,8 +117,15 @@
                     </Border>
 
                     <!-- Alias -->
-                    <TextBlock Text="{DynamicResource FieldAlias}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                    <Grid Margin="0,0,0,12">
+                    <DockPanel>
+                        <CheckBox x:Name="RevealAlias" Style="{StaticResource RevealField}"
+                                  AutomationProperties.Name="{DynamicResource FieldAlias}"
+                                  Visibility="{Binding MaskAlias, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{DynamicResource FieldAlias}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                    </DockPanel>
+                    <TextBox Text="••••••••" Style="{StaticResource MaskedField}" Margin="0,0,0,12"
+                             Visibility="{Binding IsChecked, ElementName=RevealAlias, Converter={StaticResource InvBoolToVis}}" />
+                    <Grid Margin="0,0,0,12" Visibility="{Binding IsChecked, ElementName=RevealAlias, Converter={StaticResource BoolToVis}}">
                         <TextBox x:Name="AliasBox"
                                  AutomationProperties.Name="{DynamicResource FieldAlias}"
                                  Text="{Binding Alias, UpdateSourceTrigger=PropertyChanged}"
@@ -181,10 +204,7 @@
                                      Text="{Binding Username, UpdateSourceTrigger=PropertyChanged}"
                                      Style="{StaticResource DarkTextBoxStyle}"
                                      Visibility="{Binding ShowUsername, Converter={StaticResource BoolToVis}}" />
-                            <TextBox Text="••••••••"
-                                     IsReadOnly="True"
-                                     Style="{StaticResource DarkTextBoxStyle}"
-                                     Foreground="{StaticResource TextMutedBrush}"
+                            <TextBox Text="••••••••" Style="{StaticResource MaskedField}"
                                      Visibility="{Binding ShowUsername, Converter={StaticResource InvBoolToVis}}" />
                             <TextBlock Text="{DynamicResource FieldUsernameHint}"
                                        IsHitTestVisible="False"
@@ -316,8 +336,14 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="{DynamicResource FieldRiotId}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                            <Grid>
+                            <DockPanel>
+                                <CheckBox x:Name="RevealRiotId" Style="{StaticResource RevealField}"
+                                          AutomationProperties.Name="{DynamicResource FieldRiotId}" />
+                                <TextBlock Text="{DynamicResource FieldRiotId}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            </DockPanel>
+                            <TextBox Text="••••#•••" Style="{StaticResource MaskedField}"
+                                     Visibility="{Binding IsChecked, ElementName=RevealRiotId, Converter={StaticResource InvBoolToVis}}" />
+                            <Grid Visibility="{Binding IsChecked, ElementName=RevealRiotId, Converter={StaticResource BoolToVis}}">
                                 <TextBox x:Name="RiotIdBox"
                                          AutomationProperties.Name="{DynamicResource FieldRiotId}"
                                          Text="{Binding RiotId, UpdateSourceTrigger=PropertyChanged}"
@@ -350,8 +376,14 @@
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0" Margin="0,0,8,0">
-                            <TextBlock Text="{DynamicResource FieldNote}" FontWeight="SemiBold" Margin="0,0,0,5" />
-                            <Grid>
+                            <DockPanel>
+                                <CheckBox x:Name="RevealNote" Style="{StaticResource RevealField}"
+                                          AutomationProperties.Name="{DynamicResource FieldNote}" />
+                                <TextBlock Text="{DynamicResource FieldNote}" FontWeight="SemiBold" Margin="0,0,0,5" />
+                            </DockPanel>
+                            <TextBox Text="••••••••" Style="{StaticResource MaskedField}"
+                                     Visibility="{Binding IsChecked, ElementName=RevealNote, Converter={StaticResource InvBoolToVis}}" />
+                            <Grid Visibility="{Binding IsChecked, ElementName=RevealNote, Converter={StaticResource BoolToVis}}">
                                 <TextBox x:Name="NoteBox"
                                          AutomationProperties.Name="{DynamicResource FieldNote}"
                                          Text="{Binding Note, UpdateSourceTrigger=PropertyChanged}"

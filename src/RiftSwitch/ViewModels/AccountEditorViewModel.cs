@@ -18,11 +18,14 @@ public sealed partial class AccountEditorViewModel : ObservableObject
     private readonly ISecretProtector _protector;
     private readonly AccountRecord? _existing;
     private readonly Func<CancellationToken, Task<ActiveSessionPrefill?>>? _probeActiveSession;
+    private string? _identityAlias;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaskAlias))]
     private string _alias = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaskAlias))]
     private string _username = string.Empty;
 
     [ObservableProperty]
@@ -35,6 +38,7 @@ public sealed partial class AccountEditorViewModel : ObservableObject
     private bool _showPassword;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(MaskAlias))]
     private string _riotId = string.Empty;
 
     [ObservableProperty]
@@ -100,6 +104,10 @@ public sealed partial class AccountEditorViewModel : ObservableObject
             Alias = existing.Alias;
             Username = existing.Username;
             RiotId = existing.RiotId;
+            if (isStreamerMode && StreamerMode.IsIdentityAlias(Alias, Username, RiotId))
+            {
+                _identityAlias = Alias;
+            }
             Note = existing.Note;
             TagsText = string.Join(", ", existing.Tags);
             IsFavorite = existing.IsFavorite;
@@ -121,6 +129,9 @@ public sealed partial class AccountEditorViewModel : ObservableObject
 
     public bool IsEditMode => _existing is not null;
     public bool IsStreamerMode { get; }
+    // Keep an automatically filled alias hidden even when the user edits its source.
+    public bool MaskAlias => IsStreamerMode && !string.IsNullOrWhiteSpace(Alias) &&
+        (Alias.Equals(_identityAlias, StringComparison.OrdinalIgnoreCase) || StreamerMode.IsIdentityAlias(Alias, Username, RiotId));
     public bool CanPrefillSession => _probeActiveSession is not null;
     public string WindowTitle => _localization.GetString(IsEditMode ? "EditorEditTitle" : "EditorAddTitle");
     public IReadOnlyList<RegionInfo> Regions { get; }
@@ -212,14 +223,12 @@ public sealed partial class AccountEditorViewModel : ObservableObject
 
             if (string.IsNullOrWhiteSpace(Alias))
             {
-                if (!string.IsNullOrWhiteSpace(prefill.RiotId) &&
-                    LoLRegionMetadata.TrySplitRiotId(prefill.RiotId, out var gn, out _))
+                _identityAlias = LoLRegionMetadata.TrySplitRiotId(prefill.RiotId, out var gameName, out _)
+                    ? gameName
+                    : prefill.Username;
+                if (!string.IsNullOrWhiteSpace(_identityAlias))
                 {
-                    Alias = gn;
-                }
-                else if (!string.IsNullOrWhiteSpace(prefill.Username))
-                {
-                    Alias = prefill.Username;
+                    Alias = _identityAlias;
                 }
             }
 
