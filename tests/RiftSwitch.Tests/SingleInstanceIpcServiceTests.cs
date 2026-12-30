@@ -20,6 +20,22 @@ public sealed class SingleInstanceIpcServiceTests
     }
 
     [Fact]
+    public void WaitingSecondary_DoesNotPreventReplacementAfterPrimaryExits()
+    {
+        var name = $"RiftSwitch-Test-{Guid.NewGuid():N}";
+        using (var owner = App.TryCreatePrimaryMutex(name))
+        {
+            Assert.NotNull(owner);
+            Assert.Null(App.TryCreatePrimaryMutex(name));
+            owner.ReleaseMutex();
+        }
+
+        using var replacement = App.TryCreatePrimaryMutex(name);
+        Assert.NotNull(replacement);
+        replacement.ReleaseMutex();
+    }
+
+    [Fact]
     public async Task ShortcutDuringColdStart_WaitsForThePrimaryToBeReady()
     {
         var sent = SingleInstanceIpcService.TrySendCommandAsync(_profile, Launch);

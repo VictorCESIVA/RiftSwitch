@@ -72,13 +72,23 @@ public partial class App : System.Windows.Application
         }
     }
 
+    internal static Mutex? TryCreatePrimaryMutex(string mutexName)
+    {
+        var mutex = new Mutex(true, mutexName, out var createdNew);
+        if (createdNew) return mutex;
+
+        // A secondary waiting for IPC must not keep the mutex alive across a primary restart.
+        mutex.Dispose();
+        return null;
+    }
+
     private async Task InitializeApplicationAsync(string[] args, AppPaths paths)
     {
         var (mutexName, showEventName) = BuildInstanceSynchronizationNames(paths);
         var cliLaunch = CliLaunchHelper.TryParseLaunchArgs(args);
 
-        _singleInstanceMutex = new Mutex(true, mutexName, out var createdNew);
-        if (!createdNew)
+        _singleInstanceMutex = TryCreatePrimaryMutex(mutexName);
+        if (_singleInstanceMutex is null)
         {
             var ipcCommand = cliLaunch is not null
                 ? new IpcCommand("launch", cliLaunch.AccountTarget, cliLaunch.GameOverride?.ToString())
@@ -457,18 +467,8 @@ public partial class App : System.Windows.Application
         _accountStore?.Dispose();
         _settingsStore?.Dispose();
 
-        if (_singleInstanceMutex is not null)
-        {
-            try
-            {
-                _singleInstanceMutex.ReleaseMutex();
-            }
-            catch
-            {
-                // Not owned if exiting as duplicate instance.
-            }
-            _singleInstanceMutex.Dispose();
-        }
+        _singleInstanceMutex?.ReleaseMutex();
+        _singleInstanceMutex?.Dispose();
 
         base.OnExit(e);
     }
