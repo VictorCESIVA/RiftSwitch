@@ -1,10 +1,16 @@
+using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using RiftSwitch.Localization;
+using RiftSwitch.Security;
 using RiftSwitch.Services;
+using RiftSwitch.Services.Ranks;
 using RiftSwitch.Storage;
+using RiftSwitch.ViewModels;
 using Xunit;
 
 namespace RiftSwitch.Tests;
@@ -19,6 +25,7 @@ public sealed class AppUpdateServiceTests : IDisposable
         _tempDir = Path.Combine(Path.GetTempPath(), "RiftSwitchUpdateTests_" + Guid.NewGuid().ToString("N"));
         _paths = new AppPaths(_tempDir);
         _paths.EnsureDirectoriesExist();
+        Directory.CreateDirectory(_paths.UpdatesDirectory);
     }
 
     [Fact]
@@ -122,7 +129,6 @@ public sealed class AppUpdateServiceTests : IDisposable
         Directory.CreateDirectory(targetDir);
 
         var sourceExe = Path.Combine(_paths.UpdatesDirectory, "RiftSwitch-v1.3.0.exe");
-        Directory.CreateDirectory(_paths.UpdatesDirectory);
         File.WriteAllText(sourceExe, "new-binary-v1.3.0");
 
         var targetExe = Path.Combine(targetDir, "RiftSwitch-win-x64.exe");
@@ -132,6 +138,202 @@ public sealed class AppUpdateServiceTests : IDisposable
         Assert.Equal("new-binary-v1.3.0", File.ReadAllText(targetExe));
         Assert.False(File.Exists(targetExe + ".new"));
         Assert.False(File.Exists(targetExe + ".old"));
+    }
+
+    [Fact]
+    public void SwapExecutableFiles_LeavesUnrelatedNeighborsAloneOnSuccessAndFailure()
+    {
+        var source = StageUpdate().StagedExePath;
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        File.WriteAllText(target + ".new", "unrelated");
+        File.WriteAllText(target + ".old", "saved copy");
+
+        using (File.OpenRead(target))
+        {
+            Assert.False(AppUpdateService.SwapExecutableFiles(source, target, maxAttempts: 2, retryDelayMs: 0));
+            Assert.Equal("installed", File.ReadAllText(target));
+            Assert.Equal("saved copy", File.ReadAllText(target + ".old"));
+            Assert.Equal("unrelated", File.ReadAllText(target + ".new"));
+            Assert.Equal(3, Directory.GetFiles(_tempDir).Length);
+        }
+
+        Assert.True(AppUpdateService.SwapExecutableFiles(source, target));
+        Assert.Equal("updated", File.ReadAllText(target));
+        Assert.Equal("updated", File.ReadAllText(source));
+        Assert.Equal("saved copy", File.ReadAllText(target + ".old"));
+        Assert.Equal("unrelated", File.ReadAllText(target + ".new"));
+        Assert.Equal(3, Directory.GetFiles(_tempDir).Length);
+    }
+
+    [Fact]
+    public async Task LockedStagedPayload_IsUnavailableWithoutDiscardingThePendingUpdate()
+    {
+        var staged = StageUpdate();
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        var starts = 0;
+        using var updater = new AppUpdateService(_paths, target, _ => { starts++; return true; });
+        using (File.Open(staged.StagedExePath, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            Assert.Null(await updater.TryGetValidStagedUpdateAsync());
+            Assert.False(await updater.TryApplyOnStartupAsync([], true, null, false, () => false));
+        }
+
+        Assert.Equal(0, starts);
+        Assert.NotNull(await updater.TryGetValidStagedUpdateAsync());
+    }
+
+    [Fact]
+    public async Task StartupCleanup_PreservesUnrelatedFilesInTheUpdateDirectory()
+    {
+        var staged = StageUpdate("0.1.0");
+        File.WriteAllText(staged.StagedExePath + ".old", "unrelated");
+        using var updater = new AppUpdateService(_paths);
+        Assert.False(await updater.TryApplyOnStartupAsync(["--cleanup-update", staged.StagedExePath + ".old"],
+            false, null, false, () => false));
+
+        Assert.False(File.Exists(staged.StagedExePath));
+        Assert.False(File.Exists(_paths.StagedUpdateMetadataPath));
+        Assert.Equal("unrelated", File.ReadAllText(staged.StagedExePath + ".old"));
+    }
+
+    [Fact]
+    public async Task ValidDigestOutsideTheUpdateDirectory_DoesNotPermitLaunchOrCleanup()
+    {
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        var staged = StageUpdate();
+        var other = Path.Combine(_tempDir, Path.GetFileName(staged.StagedExePath));
+        File.Copy(staged.StagedExePath, other);
+        staged.StagedExePath = other;
+        var starts = 0;
+        using var updater = new AppUpdateService(_paths, target, _ => { starts++; return true; });
+
+        Assert.False(await updater.LaunchStagedUpdateHelperAsync(staged, true, false, null));
+        Assert.False(await updater.TryApplyOnStartupAsync(["--cleanup-update", other], false, null, false, () => false));
+        Assert.Equal(0, starts);
+        Assert.Equal("updated", File.ReadAllText(other));
+    }
+
+    [Fact]
+    public async Task Restart_RechecksTheFileEvenAfterItWasVerifiedForTheBanner()
+    {
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        var calls = 0;
+        using var updater = new AppUpdateService(_paths, target, _ => { calls++; return true; });
+        StageUpdate();
+        var staged = Assert.IsType<StagedUpdateMetadata>(await updater.TryGetValidStagedUpdateAsync());
+        File.WriteAllText(staged.StagedExePath, "changed");
+
+        Assert.False(await updater.LaunchStagedUpdateHelperAsync(staged, true, false, null));
+        Assert.Equal(0, calls);
+        Assert.Equal("installed", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public async Task Restart_HoldsTheVerifiedFileOpenThroughLaunchAndPreservesArguments()
+    {
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        var staged = StageUpdate();
+        var customRoot = Path.Combine(_tempDir, "custom root");
+        ProcessStartInfo? captured = null;
+        Exception? writeError = null;
+        Exception? deleteError = null;
+        using var updater = new AppUpdateService(_paths, target, info =>
+        {
+            captured = info;
+            writeError = Record.Exception(() => File.WriteAllText(info.FileName, "changed"));
+            deleteError = Record.Exception(() => File.Delete(info.FileName));
+            return true;
+        });
+
+        Assert.True(await updater.LaunchStagedUpdateHelperAsync(staged, true, true, customRoot));
+        Assert.IsType<IOException>(writeError);
+        Assert.IsType<IOException>(deleteError);
+        Assert.NotNull(captured);
+        Assert.Equal(staged.StagedExePath, captured.FileName);
+        Assert.False(captured.UseShellExecute);
+        Assert.True(AppUpdateService.TryParseApplyUpdateArgs(captured.ArgumentList, out var request));
+        Assert.Equal(new ApplyUpdateRequest(Environment.ProcessId, target, true, true, customRoot), request);
+        File.Delete(staged.StagedExePath);
+    }
+
+    [Fact]
+    public async Task Startup_LeavesTheUpdatePendingForADirectLaunchAndAppliesOnAnOrdinaryStart()
+    {
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        File.WriteAllText(target + ".old", "unrelated");
+        File.WriteAllText(target + ".new", "unrelated");
+        var staged = StageUpdate();
+        var starts = 0;
+        using var updater = new AppUpdateService(_paths, target, _ => { starts++; return true; });
+        string[] args = ["--launch=Player", "--game", "valorant"];
+
+        Assert.False(await updater.TryApplyOnStartupAsync(args, true, CliLaunchHelper.TryParseLaunchArgs(args), true, () => false));
+        Assert.False(await updater.TryApplyOnStartupAsync([], true, null, false, () => true));
+        Assert.False(await updater.TryApplyOnStartupAsync([], false, null, false, () => false));
+        Assert.Equal(0, starts);
+        Assert.True(File.Exists(staged.StagedExePath));
+        Assert.True(await updater.TryApplyOnStartupAsync([], true, null, false, () => false));
+        Assert.Equal(1, starts);
+        Assert.Equal("unrelated", File.ReadAllText(target + ".old"));
+        Assert.Equal("unrelated", File.ReadAllText(target + ".new"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestartCommand_OnlyShutsDownAfterSuccessfulHandoff(bool canStart)
+    {
+        var staged = StageUpdate();
+        var target = Path.Combine(_tempDir, "My RiftSwitch.exe");
+        File.WriteAllText(target, "installed");
+        using var updater = new AppUpdateService(_paths, target,
+            _ => canStart ? true : throw new System.ComponentModel.Win32Exception("Unable to start"));
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var handler = new StubHttpMessageHandler("");
+        using var opGg = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(handler, () => false);
+        var protector = new DpapiSecretProtector();
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+            new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(),
+            NullTrayIconService.Instance, updater, paths: _paths);
+        var shutdowns = 0;
+        vm.RestartForUpdateRequested += (_, _) => shutdowns++;
+        vm.ApplyUpdateResult(new UpdateCheckResult(UpdateStatus.StagedAndReady, staged.Version, staged.ReleaseUrl, staged));
+
+        await vm.ApplyUpdateNowCommand.ExecuteAsync(null);
+
+        Assert.Equal(canStart ? 1 : 0, shutdowns);
+        if (!canStart)
+        {
+            Assert.False(vm.IsUpdateStagedReady);
+            Assert.Null(vm.StagedUpdate);
+            Assert.Equal(staged.ReleaseUrl, vm.PendingUpdateReleaseUrl);
+            Assert.True(vm.HasUpdateBanner);
+        }
+    }
+
+    private StagedUpdateMetadata StageUpdate(string version = "99.0.0")
+    {
+        var bytes = Encoding.UTF8.GetBytes("updated");
+        var staged = new StagedUpdateMetadata
+        {
+            Version = version, TagName = "v" + version,
+            StagedExePath = Path.Combine(_paths.UpdatesDirectory, $"RiftSwitch-v{version}.exe"),
+            ExpectedSha256 = Convert.ToHexString(SHA256.HashData(bytes)),
+            ReleaseUrl = $"https://github.com/VictorCESIVA/RiftSwitch/releases/tag/v{version}"
+        };
+        File.WriteAllBytes(staged.StagedExePath, bytes);
+        File.WriteAllText(_paths.StagedUpdateMetadataPath, JsonSerializer.Serialize(staged, JsonSerializerOptions.Web));
+        return staged;
     }
 
     [Fact]

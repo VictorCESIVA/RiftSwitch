@@ -1186,11 +1186,21 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ApplyUpdateNow()
+    private async Task ApplyUpdateNowAsync()
     {
-        if (IsUpdateStagedReady && StagedUpdate is not null)
+        if (IsUpdateStagedReady && StagedUpdate is { } staged)
         {
-            RestartForUpdateRequested?.Invoke(this, StagedUpdate);
+            var dataDirectory = _paths is { IsCustomDataDirectory: true } ? _paths.RootDirectory : null;
+            if (_updateService is not null &&
+                await _updateService.LaunchStagedUpdateHelperAsync(
+                    staged, relaunch: true, minimized: false, customDataDir: dataDirectory))
+            {
+                RestartForUpdateRequested?.Invoke(this, staged);
+            }
+            else
+            {
+                ApplyUpdateResult(new UpdateCheckResult(UpdateStatus.DownloadAvailableReadOnly, staged.Version, staged.ReleaseUrl));
+            }
             return;
         }
 
