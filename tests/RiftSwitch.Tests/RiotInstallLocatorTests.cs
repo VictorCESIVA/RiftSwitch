@@ -44,6 +44,7 @@ public sealed class RiotInstallLocatorTests
         var directory = Directory.CreateTempSubdirectory("RiftSwitchRiotInstallTests_");
         var manifestPath = Path.Combine(directory.FullName, "RiotClientInstalls.json");
         var launcherPath = Path.Combine(directory.FullName, "RiotClientServices.exe");
+        var league = directory.CreateSubdirectory("League of Legends");
 
         try
         {
@@ -54,16 +55,20 @@ public sealed class RiotInstallLocatorTests
                 rc_default = Path.Combine(directory.FullName, "MissingDefault.exe"),
                 associated_client = new Dictionary<string, string>
                 {
+                    [league.FullName] = Path.Combine(directory.FullName, "MissingLeagueLauncher.exe"),
                     [Path.Combine(directory.FullName, "VALORANT", "live")] = launcherPath
                 }
             }));
 
-            Assert.Equal(launcherPath, RiotInstallLocator.Detect(manifestPath).RiotClientServicesPath);
+            var detected = RiotInstallLocator.Detect(manifestPath);
+            Assert.Equal(launcherPath, detected.RiotClientServicesPath);
+            Assert.Equal(league.FullName, detected.LeagueInstallDirectory);
         }
         finally
         {
             File.Delete(manifestPath);
             File.Delete(launcherPath);
+            league.Delete();
             directory.Delete();
         }
     }

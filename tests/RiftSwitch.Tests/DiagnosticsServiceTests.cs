@@ -48,8 +48,8 @@ public sealed class DiagnosticsServiceTests : IDisposable
         var protector = new DpapiSecretProtector();
         var settings = new AppSettings
         {
-            RiotClientPath = @"C:\Users\SecretWinUser\RiotClientServices.exe",
-            LeagueInstallPath = @"C:\Riot Games\League of Legends",
+            RiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe"),
+            LeagueInstallPath = Path.Combine(_tempDir, "League of Legends"),
             ProtectedRiotApiKeyBase64 = protector.Protect("RGAPI-super-secret-token")
         };
         var accounts = new List<AccountRecord>
@@ -64,8 +64,8 @@ public sealed class DiagnosticsServiceTests : IDisposable
             }
         };
 
-        using var lcu = new LcuClientService();
-        var automation = new RiotClientAutomationService(_paths);
+        using var lcu = OfflineClients.League();
+        var automation = OfflineClients.Riot(_paths);
         var leagueSync = new LeagueSettingsSyncService(_paths);
 
         var (summary, report) = await DiagnosticsService.CollectAsync(
@@ -79,6 +79,10 @@ public sealed class DiagnosticsServiceTests : IDisposable
             hotkeyService: null);
 
         Assert.Equal(1, summary.AccountCount);
+        Assert.False(summary.RiotClientRunning);
+        Assert.False(summary.LcuRunning);
+        Assert.False(summary.ValorantRunning);
+        Assert.Equal("NotRunning", summary.RiotSessionState);
         Assert.DoesNotContain("SecretWinUser", report);
         Assert.DoesNotContain("SecretLoginUser", report);
         Assert.DoesNotContain("SecretPlayer", report);
