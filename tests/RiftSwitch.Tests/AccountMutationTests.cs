@@ -250,7 +250,7 @@ public sealed class AccountMutationTests : IDisposable
         var original = new AccountRecord { Username = "old", RiotId = "Original#EUW", Note = "old note" };
         var replacement = new AccountRecord { Username = "new", RiotId = "Imported#EUW", Note = "new note" };
         await _store.UpsertAsync(original);
-        _vm.Settings = new AppSettings { StreamerModeEnabled = !enable };
+        _vm.Settings = new AppSettings { StreamerModeEnabled = !enable, StartWithWindows = true };
         await _vm.ReloadAccountsAsync();
         var hiddenId = enable ? replacement.Id : original.Id;
         var unmasked = false;
@@ -261,6 +261,7 @@ public sealed class AccountMutationTests : IDisposable
         var result = await _vm.ImportEncryptedBackupAsync(bundle, BackupImportMode.Replace, restoreSettings: true);
 
         Assert.True(result.SettingsRestored);
+        Assert.True((await _settings.LoadAsync()).StartWithWindows);
         Assert.False(unmasked);
         Assert.Equal(enable, Assert.Single(_vm.AllAccounts).IsStreamerMode);
     }

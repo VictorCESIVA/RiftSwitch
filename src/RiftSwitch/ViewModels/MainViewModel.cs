@@ -382,17 +382,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public async Task ApplySettingsAsync(AppSettings updated)
+    private async Task SavePreferencesAsync(AppSettings updated)
     {
         var previousSyncMain = Settings.SyncLeagueMainSettings;
         updated.SortMode = NormalizeSortMode(updated.SortMode);
         await _settingsStore.SaveAsync(updated);
         Settings = updated;
         IsStreamerModeEnabled = updated.StreamerModeEnabled;
-        if (_manageWindowsStartupRegistry)
-        {
-            SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
-        }
 
         if (previousSyncMain && !updated.SyncLeagueMainSettings)
         {
@@ -410,6 +406,16 @@ public sealed partial class MainViewModel : ObservableObject
         _localization.ApplyLanguage(Settings.Language);
         RebuildSortOptions(Settings.SortMode);
         NotifyAccountsUpdated();
+    }
+
+    public async Task ApplySettingsAsync(AppSettings updated)
+    {
+        await SavePreferencesAsync(updated);
+        // Only an explicit Settings save can change this machine's startup registration.
+        if (_manageWindowsStartupRegistry)
+        {
+            SettingsStore.SetStartWithWindows(updated.StartWithWindows);
+        }
     }
 
     public void NotifyIconCacheCleared()
@@ -994,7 +1000,7 @@ public sealed partial class MainViewModel : ObservableObject
         {
             try
             {
-                await ApplySettingsAsync(nextSettings);
+                await SavePreferencesAsync(nextSettings);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
