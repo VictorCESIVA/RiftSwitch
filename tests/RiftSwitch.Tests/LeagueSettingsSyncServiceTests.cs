@@ -229,6 +229,22 @@ public sealed class LeagueSettingsSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public void Apply_WhenUnableToSaveTheLastChanges_PreservesTheWritableLiveFile()
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        File.WriteAllText(_configFile, """{"profile":1}""");
+        Assert.True(sync.CaptureFromLeague(_leagueDir, _mainId));
+        File.WriteAllText(_paths.LeagueOriginalBackupPath, "{}");
+        Directory.CreateDirectory(_paths.LeaguePreviousBackupPath);
+        File.WriteAllText(_configFile, """{"profile":2}""");
+
+        Assert.False(sync.ApplyMainProfileReadOnly(_leagueDir, _mainId));
+        Assert.Equal("""{"profile":2}""", File.ReadAllText(_configFile));
+        Assert.False(sync.IsLeagueConfigReadOnly(_leagueDir));
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp", SearchOption.AllDirectories));
+    }
+
+    [Fact]
     public void CaptureAndApply_PreserveBomAndFormattingAndKeepFirstBackupWritable()
     {
         var sync = new LeagueSettingsSyncService(_paths);

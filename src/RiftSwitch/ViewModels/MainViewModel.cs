@@ -593,10 +593,8 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        if (targetGame == RiotGame.LeagueOfLegends)
-        {
-            PrepareLeagueSettings(account);
-        }
+        // Switching either game can change the League session.
+        _observedLeagueAccount = null;
 
         IsSwitching = true;
         _switchCts?.Dispose();
@@ -605,6 +603,11 @@ public sealed partial class MainViewModel : ObservableObject
         {
             UpdateAccountStatus(null);
             NotifyAccountsUpdated();
+        }
+
+        if (targetGame == RiotGame.LeagueOfLegends && _switchCts is { } currentSwitch)
+        {
+            await PrepareLeagueSettingsAsync(account, currentSwitch.Token);
         }
 
         var gameName = GetSingleGameDisplayName(targetGame);
@@ -1222,9 +1225,11 @@ public sealed partial class MainViewModel : ObservableObject
 
         var session = _switchCts;
         var leaguePath = Settings.LeagueInstallPath;
+        bool IsCurrentInstallation() =>
+            string.Equals(leaguePath, Settings.LeagueInstallPath, StringComparison.OrdinalIgnoreCase);
+
         var poll = await _lcuClient.PollAsync(leaguePath);
-        if (session != _switchCts ||
-            !string.Equals(leaguePath, Settings.LeagueInstallPath, StringComparison.OrdinalIgnoreCase)) return;
+        if (session != _switchCts || !IsCurrentInstallation()) return;
 
         IsLeagueClientLive = poll.IsClientRunning;
         var lcu = poll.Summoner;
@@ -1237,6 +1242,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
                 if (session != _switchCts || !_allAccounts.Contains(target)) return;
+                if (!IsCurrentInstallation()) return;
 
                 target.Record.RankSnapshot = snapshot;
                 target.RefreshBindings();
@@ -1253,7 +1259,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var riotSession = await _automation.ProbeActiveSessionAsync();
-        if (session != _switchCts) return;
+        if (session != _switchCts || !IsCurrentInstallation()) return;
 
         if ((!poll.IsClientRunning || riotSession.IsValorantRunning) &&
             riotSession.IsSignedIn &&
@@ -1343,19 +1349,23 @@ public sealed partial class MainViewModel : ObservableObject
             _leagueSettingsSync.EnsureWritable(Settings.LeagueInstallPath);
     }
 
-    private void PrepareLeagueSettings(AccountItemViewModel target)
+    private async Task PrepareLeagueSettingsAsync(AccountItemViewModel target, CancellationToken token)
     {
         if (_leagueSettingsSync is null || !Settings.SyncLeagueMainSettings ||
             _allAccounts.FirstOrDefault(a => a.Record.IsLeagueMain) is not { } main) return;
 
-        // A recent launch or a live Riot session can belong to VALORANT. Only LCU identifies
-        // the League player, and an unresolved running client may still have unsaved edits.
-        var observed = _observedLeagueAccount;
-        _observedLeagueAccount = null;
-        if (_lcuClient.IsLeagueClientProcessRunning() && (observed is null || !_allAccounts.Contains(observed)))
+        // A shortcut may be the first action after startup. Ask the local client
+        // for its current identity without waiting for ranks or icon downloads.
+        var path = Settings.LeagueInstallPath;
+        var poll = await _lcuClient.PollAsync(path, token, includeRanks: false);
+        if (token.IsCancellationRequested || !Settings.SyncLeagueMainSettings ||
+            !string.Equals(path, Settings.LeagueInstallPath, StringComparison.OrdinalIgnoreCase) ||
+            !main.Record.IsLeagueMain || !_allAccounts.Contains(main) || !_allAccounts.Contains(target))
             return;
 
-        _leagueSettingsSync.PrepareForLeagueLaunch(target.Id, main.Id, Settings.LeagueInstallPath, observed == main);
+        var observed = FindLeagueAccount(poll.Summoner?.RiotId);
+        if (poll.IsClientRunning && observed is null) return;
+        _leagueSettingsSync.PrepareForLeagueLaunch(target.Id, main.Id, path, observed == main);
     }
 
     internal static bool HasLcuSnapshotChanged(RankSnapshot? existing, LcuSummonerSyncResult lcu)

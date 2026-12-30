@@ -125,12 +125,19 @@ public sealed class LeagueSettingsSyncService
         {
             var profile = ReadSettings(_paths.GetLeagueProfilePath(mainId));
             var live = File.Exists(livePath) ? ReadSettings(livePath) : null;
+            var unchanged = live is not null && live.AsSpan().SequenceEqual(profile);
             if (live is not null && !File.Exists(_paths.LeagueOriginalBackupPath))
             {
                 WriteAtomically(_paths.LeagueOriginalBackupPath, live, replace: false);
             }
+            else if (live is not null && !unchanged && (File.GetAttributes(livePath) & FileAttributes.ReadOnly) == 0)
+            {
+                // League can exit after the final edit but before the next poll. Keep
+                // those bytes without attributing them to the last player we saw.
+                WriteAtomically(_paths.LeaguePreviousBackupPath, live, File.Exists(_paths.LeaguePreviousBackupPath));
+            }
 
-            if (live is not null && live.AsSpan().SequenceEqual(profile))
+            if (unchanged)
             {
                 File.SetAttributes(livePath, File.GetAttributes(livePath) | FileAttributes.ReadOnly);
                 return true;

@@ -31,15 +31,20 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
     [InlineData("valorant")]
     [InlineData("no-main")]
     [InlineData("disabled")]
+    [InlineData("cold-main")]
+    [InlineData("exited-main")]
+    [InlineData("cancelled-identity")]
     public async Task LeagueLaunch_DoesNotGuessWhoOwnsTheLiveConfig(string state)
     {
         var protector = new DpapiSecretProtector();
         using var store = new AccountStore(_paths);
         using var settings = new SettingsStore(_paths);
-        using var op = new OpGgRankProvider();
-        using var api = new RiotApiRankProvider();
-        using var icons = new IconCacheService(_paths);
-        using var lcu = new LcuClientService(null, () => state == "last-used");
+        var running = state is "last-used" or "cold-main" or "exited-main" or "cancelled-identity";
+        using var handler = new LeaguePollHandler();
+        using var op = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(handler, () => running);
         var backend = new FakeSessionBackend
         {
             RiotRunning = true,
@@ -59,7 +64,7 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
             }
         };
         File.WriteAllText(vm.Settings.RiotClientPath, "test double");
-        var main = new AccountRecord { Username = "dual", IsLeagueMain = state != "no-main" };
+        var main = new AccountRecord { Username = "dual", RiotId = "B#EUW", IsLeagueMain = state != "no-main" };
         main.SetEnabledGames(true, true, RiotGame.Valorant);
         if (state == "last-used") main.LastUsedUtc = DateTimeOffset.UtcNow;
         var alt = new AccountRecord { Username = "alt", ProtectedPasswordBase64 = protector.Protect("fixture") };
@@ -71,13 +76,43 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         var live = sync.GetLeaguePersistedSettingsPath(_tempDir);
         File.WriteAllText(live, """{"account":"main"}""");
         Assert.True(sync.CaptureFromLeague(_tempDir, main.Id));
+        if (state is "cold-main" or "exited-main" or "cancelled-identity")
+            File.WriteAllText(Path.Combine(_tempDir, "lockfile"), "LeagueClient:fake:12345:fixture:https");
+        if (state == "exited-main")
+        {
+            File.WriteAllText(_paths.LeagueOriginalBackupPath, """{"first":true}""");
+            await vm.SyncFromLcuSilentAsync();
+        }
         File.WriteAllText(live, """{"account":"other"}""");
+        if (state == "exited-main")
+        {
+            // The Main changed a binding and closed the client between two polls.
+            running = false;
+            await vm.SyncFromLcuSilentAsync();
+        }
+        if (state == "cancelled-identity")
+            handler.BeforeReply = () => { vm.CancelSwitchCommand.Execute(null); return Task.CompletedTask; };
         if (state == "disabled") File.SetAttributes(live, FileAttributes.ReadOnly);
         try
         {
             await vm.SwitchAccountByIdAsync(alt.Id);
+            Assert.False(vm.IsSwitching);
+            if (state == "cold-main")
+            {
+                Assert.Equal(["/lol-summoner/v1/current-summoner"], handler.Requests);
+                Assert.Equal("""{"account":"other"}""", File.ReadAllText(_paths.GetLeagueProfilePath(main.Id)));
+                Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+                return;
+            }
             Assert.Equal("""{"account":"main"}""", File.ReadAllText(_paths.GetLeagueProfilePath(main.Id)));
-            if (state is "no-main" or "last-used")
+            if (state == "exited-main")
+            {
+                Assert.Equal("""{"first":true}""", File.ReadAllText(_paths.LeagueOriginalBackupPath));
+                Assert.Equal("""{"account":"other"}""", File.ReadAllText(_paths.LeaguePreviousBackupPath));
+                Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+            }
+            if (state == "cancelled-identity") Assert.Single(handler.Requests);
+            if (state is "no-main" or "last-used" or "cancelled-identity")
             {
                 Assert.Equal("""{"account":"other"}""", File.ReadAllText(live));
                 Assert.False(sync.IsLeagueConfigReadOnly(_tempDir));
@@ -133,6 +168,7 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
     [Theory]
     [InlineData("promote")]
     [InlineData("change-during-poll")]
+    [InlineData("change-during-icon")]
     [InlineData("change-before-promotion")]
     public async Task AutomaticCapture_RequiresTheSameInstallationAndAnUnambiguousProfile(string action)
     {
@@ -166,14 +202,17 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         await vm.ReloadAccountsAsync();
         Task ChangePath() => vm.ApplySettingsAsync(new AppSettings { LeagueInstallPath = next, SyncLeagueMainSettings = true });
         if (action == "change-during-poll") handler.BeforeReply = ChangePath;
+        if (action == "change-during-icon") handler.BeforeIconReply = ChangePath;
         try
         {
             if (action == "promote") Assert.True(sync.ApplyMainProfileReadOnly(next, a.Id));
             await vm.SyncFromLcuSilentAsync();
-            if (action == "change-during-poll")
+            if (action is "change-during-poll" or "change-during-icon")
             {
                 Assert.Equal(next, vm.Settings.LeagueInstallPath);
                 Assert.False(vm.AllAccounts[1].IsLiveConnected);
+                Assert.Null(vm.AllAccounts[1].Record.RankSnapshot);
+                Assert.Null(vm.AllAccounts[1].Record.LastUsedUtc);
             }
             else
             {
@@ -194,15 +233,20 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
     private sealed class LeaguePollHandler : HttpMessageHandler
     {
         public Func<Task>? BeforeReply { get; set; }
+        public Func<Task>? BeforeIconReply { get; set; }
+        public List<string> Requests { get; } = [];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
+            Requests.Add(request.RequestUri!.AbsolutePath);
+            if (request.RequestUri.AbsolutePath == "/api/versions.json" && BeforeIconReply is not null)
+                await BeforeIconReply();
             if (request.RequestUri?.AbsolutePath != "/lol-summoner/v1/current-summoner")
                 return new HttpResponseMessage(HttpStatusCode.NotFound);
             if (BeforeReply is not null) await BeforeReply();
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
-                Content = new StringContent("""{"gameName":"B","tagLine":"EUW"}""")
+                Content = new StringContent("""{"gameName":"B","tagLine":"EUW","profileIconId":123}""")
             };
         }
     }

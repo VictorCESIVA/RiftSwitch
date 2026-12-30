@@ -29,6 +29,7 @@ public sealed class AppPaths
         CrashLogPath = Path.Combine(LocalRootDirectory, "crash.log");
         LeagueMainProfileDirectory = Path.Combine(RootDirectory, "lol-main-profile");
         LeagueOriginalBackupPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.original.bak");
+        LeaguePreviousBackupPath = Path.Combine(LeagueMainProfileDirectory, "PersistedSettings.previous.bak");
     }
 
     public bool IsCustomDataDirectory { get; }
@@ -47,6 +48,7 @@ public sealed class AppPaths
     public string GetLeagueProfilePath(Guid accountId) =>
         Path.Combine(LeagueMainProfileDirectory, $"PersistedSettings.{accountId:N}.json");
     public string LeagueOriginalBackupPath { get; }
+    public string LeaguePreviousBackupPath { get; }
 
     public static AppPaths FromArgs(IReadOnlyList<string>? args) =>
         new(ParseDataDirectoryArg(args));
