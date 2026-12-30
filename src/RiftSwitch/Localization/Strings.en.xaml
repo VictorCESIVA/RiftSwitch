@@ -283,7 +283,11 @@
 
     <sys:String x:Key="StatusShortcutCreated">Desktop shortcut created: {0}</sys:String>
     <sys:String x:Key="StatusShortcutFailed">Could not create desktop shortcut: {0}</sys:String>
-    <sys:String x:Key="StatusCliAccountNotFound">No saved account matched "{0}".</sys:String>
+    <sys:String x:Key="StatusCliMissingTarget">Use --launch once with an account ID or a unique alias.</sys:String>
+    <sys:String x:Key="StatusCliAccountNotFound">Account not found. Check the alias or create a new shortcut.</sys:String>
+    <sys:String x:Key="StatusCliAccountAmbiguous">Several accounts match. Use a unique alias or create a shortcut from the account menu.</sys:String>
+    <sys:String x:Key="StatusCliInvalidGame">Use --game lol or --game valorant once, or omit --game to use the default.</sys:String>
+    <sys:String x:Key="StatusCliGameDisabled">This game is disabled for that account. Enable it or choose another game.</sys:String>
 
     <sys:String x:Key="SettingsSectionBackupDiagnostics">BACKUP &amp; DIAGNOSTICS</sys:String>
     <sys:String x:Key="SettingsDiagnosticsLabel">Anonymized environment check</sys:String>

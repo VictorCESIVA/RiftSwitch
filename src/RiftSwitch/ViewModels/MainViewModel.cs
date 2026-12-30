@@ -675,49 +675,47 @@ public sealed partial class MainViewModel : ObservableObject
         SetStatus(kind, _localization.GetString(key, GetSingleGameDisplayName(launchedGame), account.Alias));
     }
 
-    public Task SwitchAccountByIdAsync(Guid accountId, RiotGame? gameOverride = null)
+    public Task SwitchAccountByIdAsync(Guid accountId, RiotGame? gameOverride = null) =>
+        IsSwitching ? Task.CompletedTask : SwitchAccountByIdentifierAsync(accountId.ToString("D"), gameOverride);
+
+    public Task<bool> SwitchAccountByIdentifierAsync(string target, RiotGame? gameOverride = null) =>
+        SwitchAccountByRequestAsync(new CliLaunchRequest(target, gameOverride));
+
+    internal async Task<bool> SwitchAccountByRequestAsync(CliLaunchRequest request)
     {
-        var item = _allAccounts.FirstOrDefault(a => a.Id == accountId);
-        if (item is null || IsSwitching)
-        {
-            return Task.CompletedTask;
-        }
+        if (request.InvalidGame) return RejectLaunch("StatusCliInvalidGame");
+        if (string.IsNullOrWhiteSpace(request.AccountTarget)) return RejectLaunch("StatusCliMissingTarget");
 
-        var targetGame = gameOverride is { } g && item.Record.HasGame(g)
-            ? g
-            : item.DefaultGame;
-        return ConnectGameAsync(item, targetGame);
-    }
+        var trimmed = request.AccountTarget.Trim();
+        var byId = Guid.TryParse(trimmed, out var guid);
+        bool Matches(string? value) => string.Equals(value?.Trim(), trimmed, StringComparison.OrdinalIgnoreCase);
 
-    public async Task<bool> SwitchAccountByIdentifierAsync(string target, RiotGame? gameOverride = null)
-    {
-        if (string.IsNullOrWhiteSpace(target))
-        {
-            return false;
-        }
+        // A stale shortcut must never resolve to another account with a GUID-shaped alias.
+        var matches = _allAccounts.Where(a => byId
+            ? a.Id == guid
+            : Matches(a.Alias) || Matches(a.RiotId) || Matches(a.Record.Username)).Take(2).ToArray();
+        if (matches.Length == 0) return RejectLaunch("StatusCliAccountNotFound");
+        if (matches.Length > 1) return RejectLaunch("StatusCliAccountAmbiguous");
 
-        var trimmed = target.Trim();
-        AccountItemViewModel? item = null;
-        if (Guid.TryParse(trimmed, out var guid))
-        {
-            item = _allAccounts.FirstOrDefault(a => a.Id == guid);
-        }
-
-        item ??= _allAccounts.FirstOrDefault(a => string.Equals(a.Alias, trimmed, StringComparison.OrdinalIgnoreCase))
-            ?? _allAccounts.FirstOrDefault(a => string.Equals(a.RiotId, trimmed, StringComparison.OrdinalIgnoreCase))
-            ?? _allAccounts.FirstOrDefault(a => string.Equals(a.Record.Username, trimmed, StringComparison.OrdinalIgnoreCase));
-
-        if (item is null)
-        {
-            SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusCliAccountNotFound", trimmed));
-            return false;
-        }
-
-        var targetGame = gameOverride is { } g && item.Record.HasGame(g)
-            ? g
-            : item.DefaultGame;
+        var item = matches[0];
+        if (!TryGetLaunchGame(item, request.GameOverride, out var targetGame)) return false;
         await ConnectGameAsync(item, targetGame);
         return true;
+    }
+
+    private bool TryGetLaunchGame(AccountItemViewModel item, RiotGame? gameOverride, out RiotGame game)
+    {
+        game = gameOverride ?? item.DefaultGame;
+        if (!Enum.IsDefined(game)) return RejectLaunch("StatusCliInvalidGame");
+        if (!item.Record.HasGame(game)) return RejectLaunch("StatusCliGameDisabled");
+        return true;
+    }
+
+    private bool RejectLaunch(string key)
+    {
+        // The raw target can be a private username or Riot ID, including in streamer mode.
+        SetStatus(StatusBannerKind.Warning, _localization.GetString(key));
+        return false;
     }
 
     [RelayCommand]
@@ -1010,7 +1008,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void CreateDesktopShortcut(AccountItemViewModel? account, RiotGame? gameOverride = null)
     {
-        if (account is null)
+        if (account is null || !TryGetLaunchGame(account, gameOverride, out _))
         {
             return;
         }
