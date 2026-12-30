@@ -43,20 +43,15 @@ public sealed class RankSnapshot
         return currScore - prevScore;
     }
 
-    public RankSnapshot Clone() => new()
+    // Refreshes replace entire queues. Keep the references of unobserved queues so another
+    // in-flight refresh can tell which queues the live poll actually supplied.
+    internal RankSnapshot CopyForRefresh() => (RankSnapshot)MemberwiseClone();
+
+    public RankSnapshot Clone()
     {
-        SoloQueue = SoloQueue?.Clone(),
-        FlexQueue = FlexQueue?.Clone(),
-        SoloLpDelta = SoloLpDelta,
-        ValorantRank = ValorantRank,
-        ValorantRatingDelta = ValorantRatingDelta,
-        ValorantLastUpdatedUtc = ValorantLastUpdatedUtc,
-        ValorantSource = ValorantSource,
-        SummonerLevel = SummonerLevel,
-        ProfileIconId = ProfileIconId,
-        ProfileIconUrl = ProfileIconUrl,
-        CachedIconPath = CachedIconPath,
-        LastUpdatedUtc = LastUpdatedUtc,
-        Source = Source
-    };
+        var copy = CopyForRefresh();
+        copy.SoloQueue = SoloQueue?.Clone();
+        copy.FlexQueue = FlexQueue?.Clone();
+        return copy;
+    }
 }

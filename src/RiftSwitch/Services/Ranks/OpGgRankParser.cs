@@ -111,24 +111,11 @@ public static partial class OpGgRankParser
                     "StatusValorantRankPrivate");
             }
 
-            int tierId;
-            string tierName;
-            if (root.TryGetProperty("competitiveTier", out var tierProp) && tierProp.ValueKind != JsonValueKind.Null)
-            {
-                if (tierProp.ValueKind != JsonValueKind.Number ||
-                    !tierProp.TryGetInt32(out var rawTier) ||
-                    !TryResolveValorantTier(rawTier, out tierId, out tierName))
-                {
-                    return new RankFetchResult("OP.GG returned invalid VALORANT rank data.",
-                        "StatusValorantRankInvalidResponse");
-                }
-            }
-            else if (root.TryGetProperty("gameName", out _) || root.TryGetProperty("puuid", out _))
-            {
-                tierId = 0;
-                tierName = "Unranked";
-            }
-            else
+            // Tier 0 explicitly means unranked. Profile metadata alone cannot clear a cached rank.
+            if (!root.TryGetProperty("competitiveTier", out var tierProp) ||
+                tierProp.ValueKind != JsonValueKind.Number ||
+                !tierProp.TryGetInt32(out var rawTier) ||
+                !TryResolveValorantTier(rawTier, out var tierId, out var tierName))
             {
                 return new RankFetchResult("OP.GG returned invalid VALORANT rank data.",
                     "StatusValorantRankInvalidResponse");

@@ -38,100 +38,116 @@ public sealed class RankSyncService
             return new RankFetchResult("This game does not support rank sync.");
         }
 
-        var existing = account.RankSnapshot;
-        var merged = existing?.Clone() ?? new RankSnapshot();
-        RankFetchResult? lolResult = null;
-        RankFetchResult? valResult = null;
-        var anySuccess = false;
-
-        if (hasLeague)
+        var initial = account.RankSnapshot;
+        var leagueResult = hasLeague ? await FetchLeagueOnlineAsync(account, settings, cancellationToken) : null;
+        var valorantResult = hasValorant ? await _opGgProvider.FetchValorantRankAsync(account.RiotId, cancellationToken) : null;
+        var league = leagueResult?.Snapshot;
+        var valorant = valorantResult?.Snapshot;
+        if (league is null && valorant is null)
         {
-            lolResult = await FetchLeagueOnlineAsync(account, settings, cancellationToken);
-            if (lolResult.Success)
+            return (account.Game == RiotGame.Valorant ? valorantResult ?? leagueResult : leagueResult ?? valorantResult)
+                ?? new RankFetchResult("Rank sync failed.", "StatusRankSyncFailed");
+        }
+
+        // Prefer the League icon on a shared account, falling back to the VALORANT player card.
+        var iconId = league?.ProfileIconId ?? initial?.ProfileIconId;
+        var iconUrl = league?.ProfileIconUrl ?? (iconId == initial?.ProfileIconId ? initial?.ProfileIconUrl : null);
+        var usePlayerCard = !string.IsNullOrWhiteSpace(valorant?.ProfileIconUrl) &&
+                            (!hasLeague || (iconId is null && string.IsNullOrWhiteSpace(league?.ProfileIconUrl)
+                                                          && string.IsNullOrWhiteSpace(initial?.CachedIconPath)));
+        if (usePlayerCard)
+        {
+            iconId = null;
+            iconUrl = valorant?.ProfileIconUrl;
+        }
+
+        var updateIcon = usePlayerCard || (league is not null && (iconId.HasValue || !string.IsNullOrWhiteSpace(iconUrl)));
+        var cachedPath = updateIcon
+            ? await _iconCache.EnsureCachedIconAsync(iconId, iconUrl, cancellationToken)
+            : null;
+
+        // A live poll can finish while the public pages or icons are loading. Keep its observations.
+        var current = account.RankSnapshot;
+        var merged = current?.Clone() ?? new RankSnapshot();
+        if (updateIcon && current?.ProfileIconId == initial?.ProfileIconId && current?.ProfileIconUrl == initial?.ProfileIconUrl)
+        {
+            merged.ProfileIconId = iconId;
+            merged.ProfileIconUrl = iconUrl;
+            merged.CachedIconPath = cachedPath;
+        }
+
+        if (league is not null)
+        {
+            var solo = ReferenceEquals(initial?.SoloQueue, current?.SoloQueue) ? league.SoloQueue : null;
+            var flex = ReferenceEquals(initial?.FlexQueue, current?.FlexQueue) ? league.FlexQueue : null;
+            ApplyLeagueQueues(merged, solo, flex, league.Source, league.LastUpdatedUtc);
+            if (current?.SummonerLevel == initial?.SummonerLevel)
             {
-                anySuccess = true;
-                var fetched = lolResult.Snapshot;
-                var lpDelta = QueueRank.ComputeLpDelta(existing?.SoloQueue, fetched.SoloQueue);
-                if (fetched.SoloQueue is { IsRanked: false })
-                {
-                    merged.SoloLpDelta = null;
-                }
-                else if (lpDelta is int d && d != 0)
-                {
-                    merged.SoloLpDelta = d;
-                }
-
-                merged.SoloQueue = fetched.SoloQueue;
-                merged.FlexQueue = fetched.FlexQueue;
-                merged.SummonerLevel = fetched.SummonerLevel ?? merged.SummonerLevel;
-                merged.ProfileIconId = fetched.ProfileIconId ?? merged.ProfileIconId;
-                merged.ProfileIconUrl = fetched.ProfileIconUrl ?? merged.ProfileIconUrl;
-                merged.LastUpdatedUtc = fetched.LastUpdatedUtc ?? DateTimeOffset.UtcNow;
-                merged.Source = fetched.Source;
-
-                if (merged.ProfileIconId.HasValue || !string.IsNullOrWhiteSpace(merged.ProfileIconUrl))
-                {
-                    merged.CachedIconPath = await _iconCache.EnsureCachedIconAsync(
-                        merged.ProfileIconId,
-                        merged.ProfileIconUrl,
-                        cancellationToken);
-                }
+                merged.SummonerLevel = league.SummonerLevel ?? merged.SummonerLevel;
             }
         }
 
-        if (hasValorant)
+        if (valorant is not null)
         {
-            valResult = await _opGgProvider.FetchValorantRankAsync(account.RiotId, cancellationToken);
-            if (valResult.Success)
+            var delta = RankSnapshot.ComputeValorantDelta(merged.ValorantRank, valorant.ValorantRank);
+            // A zero change keeps the last delta. Missing RR clears a delta we can no longer verify.
+            if (delta != 0)
             {
-                anySuccess = true;
-                var fetched = valResult.Snapshot;
-                var valDelta = RankSnapshot.ComputeValorantDelta(existing?.ValorantRank, fetched.ValorantRank);
-                if (fetched.ValorantRank is { TierId: 0 })
-                {
-                    merged.ValorantRatingDelta = null;
-                }
-                else if (valDelta is int vd && vd != 0)
-                {
-                    merged.ValorantRatingDelta = vd;
-                }
+                merged.ValorantRatingDelta = delta;
+            }
 
-                merged.ValorantRank = fetched.ValorantRank;
-                merged.ValorantLastUpdatedUtc = fetched.LastUpdatedUtc ?? DateTimeOffset.UtcNow;
-                merged.ValorantSource = fetched.Source;
+            merged.ValorantRank = valorant.ValorantRank;
+            merged.ValorantLastUpdatedUtc = valorant.LastUpdatedUtc ?? DateTimeOffset.UtcNow;
+            merged.ValorantSource = valorant.Source;
+            if (!hasLeague)
+            {
+                // Older VALORANT-only snapshots use these shared fields.
+                merged.LastUpdatedUtc = merged.ValorantLastUpdatedUtc;
+                merged.Source = merged.ValorantSource;
+            }
 
-                if (!hasLeague || lolResult is not { Success: true })
-                {
-                    merged.LastUpdatedUtc = merged.ValorantLastUpdatedUtc;
-                    merged.Source = fetched.Source;
-                }
-
-                if (!hasLeague || merged.SummonerLevel is null or <= 0)
-                {
-                    merged.SummonerLevel = fetched.SummonerLevel ?? merged.SummonerLevel;
-                }
-
-                if (!hasLeague || (merged.ProfileIconId is null && string.IsNullOrWhiteSpace(merged.CachedIconPath)))
-                {
-                    if (!string.IsNullOrWhiteSpace(fetched.ProfileIconUrl))
-                    {
-                        merged.ProfileIconUrl = fetched.ProfileIconUrl;
-                        merged.CachedIconPath = await _iconCache.EnsureCachedIconAsync(
-                            null,
-                            merged.ProfileIconUrl,
-                            cancellationToken);
-                    }
-                }
+            if (!hasLeague || merged.SummonerLevel is null or <= 0)
+            {
+                merged.SummonerLevel = valorant.SummonerLevel ?? merged.SummonerLevel;
             }
         }
 
-        if (anySuccess)
+        if (leagueResult is { Success: false })
         {
-            return new RankFetchResult(merged);
+            return new RankFetchResult(merged, RiotGame.LeagueOfLegends, leagueResult);
         }
 
-        return (account.Game == RiotGame.Valorant ? valResult ?? lolResult : lolResult ?? valResult)
-            ?? new RankFetchResult("Rank sync failed.", "StatusRankSyncFailed");
+        return valorantResult is { Success: false }
+            ? new RankFetchResult(merged, RiotGame.Valorant, valorantResult)
+            : new RankFetchResult(merged);
+    }
+
+    private static void ApplyLeagueQueues(
+        RankSnapshot snapshot, QueueRank? solo, QueueRank? flex, RankSource source, DateTimeOffset? updatedUtc)
+    {
+        if (solo is null && flex is null)
+        {
+            return;
+        }
+
+        // A missing queue is unknown. An explicit unranked queue replaces the cached rank.
+        if (solo is not null)
+        {
+            var delta = QueueRank.ComputeLpDelta(snapshot.SoloQueue, solo);
+            if (delta != 0)
+            {
+                snapshot.SoloLpDelta = delta;
+            }
+            snapshot.SoloQueue = solo;
+        }
+
+        snapshot.FlexQueue = flex ?? snapshot.FlexQueue;
+        // The shared League timestamp describes Solo when it exists, otherwise Flex.
+        if (solo is not null || snapshot.SoloQueue is null)
+        {
+            snapshot.Source = source;
+            snapshot.LastUpdatedUtc = updatedUtc ?? DateTimeOffset.UtcNow;
+        }
     }
 
     private async Task<RankFetchResult> FetchLeagueOnlineAsync(
@@ -153,53 +169,44 @@ public sealed class RankSyncService
         return await _opGgProvider.FetchRankAsync(account.Region, account.RiotId, cancellationToken);
     }
 
-    public async Task<RankSnapshot> BuildSnapshotFromLcuAsync(
+    public Task<RankSnapshot> BuildSnapshotFromLcuAsync(
         LcuSummonerSyncResult lcu,
         RankSnapshot? existing,
         CancellationToken cancellationToken = default)
     {
-        var previousIconId = existing?.ProfileIconId;
-        var snapshot = existing?.Clone() ?? new RankSnapshot();
-        if (lcu.SoloQueue is not null)
+        var copy = existing?.Clone();
+        return BuildLiveSnapshotAsync(lcu, () => copy, cancellationToken);
+    }
+
+    internal async Task<RankSnapshot> BuildLiveSnapshotAsync(
+        LcuSummonerSyncResult lcu,
+        Func<RankSnapshot?> readCurrent,
+        CancellationToken cancellationToken = default)
+    {
+        var observedAt = DateTimeOffset.UtcNow;
+        var before = readCurrent();
+        var iconId = lcu.ProfileIconId ?? before?.ProfileIconId;
+        string? iconUrl = null;
+        string? cachedPath = null;
+        if (iconId.HasValue && (before?.ProfileIconId != iconId || !File.Exists(before?.CachedIconPath)))
         {
-            var lpDelta = QueueRank.ComputeLpDelta(existing?.SoloQueue, lcu.SoloQueue);
-            if (!lcu.SoloQueue.IsRanked)
-            {
-                snapshot.SoloLpDelta = null;
-            }
-            else if (lpDelta is int d && d != 0)
-            {
-                snapshot.SoloLpDelta = d;
-            }
-
-            snapshot.SoloQueue = lcu.SoloQueue;
-        }
-
-        snapshot.FlexQueue = lcu.FlexQueue ?? snapshot.FlexQueue;
-        snapshot.SummonerLevel = lcu.SummonerLevel ?? snapshot.SummonerLevel;
-        snapshot.ProfileIconId = lcu.ProfileIconId ?? snapshot.ProfileIconId;
-        if (lcu.SoloQueue is not null || lcu.FlexQueue is not null)
-        {
-            snapshot.LastUpdatedUtc = DateTimeOffset.UtcNow;
-            snapshot.Source = RankSource.Lcu;
-        }
-
-        var needsIconFetch = snapshot.ProfileIconId.HasValue &&
-                             (previousIconId != snapshot.ProfileIconId ||
-                              string.IsNullOrWhiteSpace(snapshot.CachedIconPath) ||
-                              !File.Exists(snapshot.CachedIconPath));
-
-        if (needsIconFetch && snapshot.ProfileIconId.HasValue)
-        {
-            var iconUrl = await _riotApiProvider.BuildProfileIconUrlAsync(snapshot.ProfileIconId.Value, cancellationToken);
+            iconUrl = await _riotApiProvider.BuildProfileIconUrlAsync(iconId.Value, cancellationToken);
             if (!string.IsNullOrWhiteSpace(iconUrl))
             {
-                snapshot.ProfileIconUrl = iconUrl;
-                snapshot.CachedIconPath = await _iconCache.EnsureCachedIconAsync(
-                    snapshot.ProfileIconId,
-                    iconUrl,
-                    cancellationToken);
+                cachedPath = await _iconCache.EnsureCachedIconAsync(iconId, iconUrl, cancellationToken);
             }
+        }
+
+        // Apply only what the client observed, after any concurrent online refresh.
+        var snapshot = readCurrent()?.CopyForRefresh() ?? new RankSnapshot();
+        ApplyLeagueQueues(snapshot, lcu.SoloQueue, lcu.FlexQueue, RankSource.Lcu, observedAt);
+        snapshot.SummonerLevel = lcu.SummonerLevel ?? snapshot.SummonerLevel;
+        var iconChanged = lcu.ProfileIconId.HasValue && lcu.ProfileIconId != snapshot.ProfileIconId;
+        if (iconChanged || (iconUrl is not null && iconId == snapshot.ProfileIconId))
+        {
+            snapshot.ProfileIconId = iconId;
+            snapshot.ProfileIconUrl = iconUrl;
+            snapshot.CachedIconPath = cachedPath;
         }
 
         return snapshot;

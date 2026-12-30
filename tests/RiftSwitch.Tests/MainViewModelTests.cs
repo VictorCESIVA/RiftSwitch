@@ -384,6 +384,150 @@ public sealed class MainViewModelTests : IDisposable
         Assert.DoesNotContain(vm.AllAccounts, a => a.IsLiveConnected);
     }
 
+    [Theory]
+    [InlineData(RiotGame.LeagueOfLegends)]
+    [InlineData(RiotGame.Valorant)]
+    public async Task RefreshAll_PartialFailureWarnsAndPersistsOnlyTheSuccessfulGame(RiotGame failedGame)
+    {
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var handler = new DualGameHandler(failedGame);
+        using var opGg = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(handler, () => false);
+        var protector = new DpapiSecretProtector();
+        var localization = new LocalizationService();
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+            new RankSyncService(opGg, api, icons, protector), lcu, localization, NullTrayIconService.Instance);
+        var previous = DateTimeOffset.UtcNow.AddDays(-3);
+        var account = new AccountRecord
+        {
+            Alias = "Dual", RiotId = "Test#EUW",
+            RankSnapshot = new RankSnapshot
+            {
+                SoloQueue = new QueueRank { Tier = "GOLD" }, LastUpdatedUtc = previous, Source = RankSource.Lcu,
+                ValorantRank = new ValorantRank(21, "Ascendant 1", 10), ValorantRatingDelta = 5,
+                ValorantLastUpdatedUtc = previous, ValorantSource = RankSource.HenrikDev
+            }
+        };
+        account.SetEnabledGames(true, true, failedGame);
+        await store.SaveAllAsync([account]);
+        await vm.ReloadAccountsAsync();
+
+        await vm.RefreshAllCommand.ExecuteAsync(null);
+
+        var cached = Assert.Single(await store.LoadAsync()).RankSnapshot!;
+        if (failedGame == RiotGame.LeagueOfLegends)
+        {
+            Assert.Equal("GOLD", cached.SoloQueue?.Tier);
+            Assert.Equal(previous, cached.LastUpdatedUtc);
+            Assert.Equal(RankSource.Lcu, cached.Source);
+            Assert.Equal(18, cached.ValorantRank?.TierId);
+            Assert.True(cached.ValorantLastUpdatedUtc > previous);
+            Assert.Equal(RankSource.OpGg, cached.ValorantSource);
+            Assert.Null(cached.ValorantRatingDelta);
+        }
+        else
+        {
+            Assert.Equal("PLATINUM", cached.SoloQueue?.Tier);
+            Assert.True(cached.LastUpdatedUtc > previous);
+            Assert.Equal(RankSource.OpGg, cached.Source);
+            Assert.Equal(21, cached.ValorantRank?.TierId);
+            Assert.Equal(previous, cached.ValorantLastUpdatedUtc);
+            Assert.Equal(RankSource.HenrikDev, cached.ValorantSource);
+            Assert.Equal(5, cached.ValorantRatingDelta);
+        }
+
+        var row = Assert.Single(vm.AllAccounts);
+        Assert.Equal(failedGame == RiotGame.LeagueOfLegends ? RankSource.Lcu : RankSource.HenrikDev, row.RankSource);
+        Assert.Equal(localization.GetString("LabelUpdatedDays", 3), row.LastUpdatedText);
+        Assert.Equal(StatusBannerKind.Warning, vm.StatusKind);
+        Assert.Equal(localization.GetString("StatusRankSyncPartial", 1,
+            $"Dual · {(failedGame == RiotGame.Valorant ? "VALORANT" : "League of Legends")} · OP.GG HTTP 503"),
+            vm.StatusMessage);
+        Assert.False(row.IsRefreshing);
+        Assert.False(vm.IsRefreshingAll);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task OverlappingRefresh_PreservesLiveSoloAndOnlineFlexAndValorant(bool delayLiveIcon)
+    {
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var handler = new DualGameHandler(pausePath: delayLiveIcon ? "/api/versions.json" : "/valorant/");
+        using var opGg = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(new ConstantLcuHandler(), () => true);
+        var protector = new DpapiSecretProtector();
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths),
+            new RankSyncService(opGg, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance);
+        var account = new AccountRecord
+        {
+            Alias = "Dual", RiotId = "Hextech Prodigy#EUW",
+            RankSnapshot = new RankSnapshot { FlexQueue = new QueueRank { Tier = "BRONZE" } }
+        };
+        account.SetEnabledGames(true, true, RiotGame.LeagueOfLegends);
+        await store.SaveAllAsync([account]);
+        await vm.ReloadAccountsAsync();
+        vm.Settings.LeagueInstallPath = _tempDir;
+        await File.WriteAllTextAsync(Path.Combine(_tempDir, "lockfile"),
+            $"LeagueClient:{Environment.ProcessId}:29998:pw:https");
+
+        var pending = delayLiveIcon ? vm.SyncFromLcuSilentAsync() : vm.RefreshAllCommand.ExecuteAsync(null);
+        try
+        {
+            await handler.Paused.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            await (delayLiveIcon ? vm.RefreshAllCommand.ExecuteAsync(null) : vm.SyncFromLcuSilentAsync());
+        }
+        finally
+        {
+            handler.Resume.TrySetResult();
+            await pending;
+        }
+
+        var snapshot = Assert.Single(await store.LoadAsync()).RankSnapshot!;
+        Assert.Equal("DIAMOND", snapshot.SoloQueue?.Tier);
+        Assert.Equal(RankSource.Lcu, snapshot.Source);
+        Assert.Equal("SILVER", snapshot.FlexQueue?.Tier);
+        Assert.Equal(18, snapshot.ValorantRank?.TierId);
+        Assert.Equal(412, snapshot.SummonerLevel);
+    }
+
+    private sealed class DualGameHandler(RiotGame? failedGame = null, string? pausePath = null) : HttpMessageHandler
+    {
+        public TaskCompletionSource Paused { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Resume { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            var path = request.RequestUri!.AbsolutePath;
+            if (pausePath is not null && path.StartsWith(pausePath, StringComparison.Ordinal))
+            {
+                Paused.TrySetResult();
+                await Resume.Task.WaitAsync(token);
+            }
+
+            var game = path.StartsWith("/valorant/", StringComparison.Ordinal)
+                ? RiotGame.Valorant : RiotGame.LeagueOfLegends;
+            if (game == failedGame || path == "/api/versions.json")
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            var html = game == RiotGame.Valorant
+                ? """{"profile":{"policy":"PUBLIC","competitiveTier":18}}"""
+                : """
+                  <section><span>Ranked Solo/Duo</span><strong>Platinum 1</strong>35 LP</section>
+                  <section><span>Ranked Flex</span><strong>Silver 2</strong>22 LP</section>
+                  """;
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(html) };
+        }
+    }
+
     private sealed class ValorantOpGgHandler : HttpMessageHandler
     {
         public int RequestCount { get; private set; }

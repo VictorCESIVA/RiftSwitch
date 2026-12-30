@@ -769,7 +769,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (!switchingAtStart && session == _switchCts)
             {
                 SetStatus(StatusBannerKind.Info, _localization.GetString("StatusSyncingRanks",
-                    updated + warnings.Count + 1, targets.Count));
+                    idx + 1, targets.Count));
             }
 
             item.IsRefreshing = true;
@@ -783,6 +783,10 @@ public sealed partial class MainViewModel : ObservableObject
                     item.Record.RankSnapshot = result.Snapshot;
                     item.RefreshBindings();
                     updated++;
+                    if (result.FailedGame is { } failedGame)
+                    {
+                        warnings.Add($"{item.Alias} · {GetSingleGameDisplayName(failedGame)} · {GetRankError(result)}");
+                    }
                 }
                 else
                 {
@@ -806,7 +810,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (switchingAtStart || session != _switchCts) return;
         if (warnings.Count > 0)
         {
-            SetStatus(StatusBannerKind.Warning, targets.Count == 1 ? warnings[0]
+            SetStatus(StatusBannerKind.Warning, targets.Count == 1 && updated == 0 ? warnings[0]
                 : _localization.GetString("StatusRankSyncPartial", warnings.Count, warnings[0]));
         }
         else if (updated > 0)
@@ -1237,7 +1241,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             if (HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu))
             {
-                var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
+                var snapshot = await _rankSync.BuildLiveSnapshotAsync(lcu, () => target.Record.RankSnapshot);
                 if (session != _switchCts || !_allAccounts.Contains(target)) return;
 
                 target.Record.RankSnapshot = snapshot;
@@ -1345,7 +1349,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     internal static bool HasLcuSnapshotChanged(RankSnapshot? existing, LcuSummonerSyncResult lcu)
     {
-        if (existing is null || (existing.Source != RankSource.Lcu && (lcu.SoloQueue is not null || lcu.FlexQueue is not null)))
+        if (existing is null || (existing.Source != RankSource.Lcu &&
+            (lcu.SoloQueue is not null || (existing.SoloQueue is null && lcu.FlexQueue is not null))))
         {
             return true;
         }

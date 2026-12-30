@@ -219,6 +219,45 @@ public sealed class RankSyncAndRiotApiTests : IDisposable
         Assert.Equal(123, merged.SummonerLevel);
     }
 
+    [Theory]
+    [InlineData("Ranked Solo/Duo", "UNRANKED", "SILVER", null)]
+    [InlineData("Ranked Flex", "GOLD", "UNRANKED", 12)]
+    public async Task PartialLeaguePage_OnlyReplacesTheObservedQueue(
+        string queue, string expectedSolo, string expectedFlex, int? expectedDelta)
+    {
+        using var handler = new StaticStatusHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($"<section><span>{queue}</span><strong>Unranked</strong></section>")
+        });
+        using var opGg = new OpGgRankProvider(handler);
+        using var riotApi = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        var sync = new RankSyncService(opGg, riotApi, icons, new DpapiSecretProtector());
+        var account = new AccountRecord
+        {
+            RiotId = "Test#EUW",
+            RankSnapshot = new RankSnapshot
+            {
+                SoloQueue = new QueueRank { Tier = "GOLD" },
+                SoloLpDelta = 12,
+                LastUpdatedUtc = DateTimeOffset.UnixEpoch, Source = RankSource.Lcu,
+                FlexQueue = new QueueRank { Tier = "SILVER" }
+            }
+        };
+
+        var result = await sync.SyncOnlineAsync(account, new AppSettings());
+
+        Assert.True(result.Success);
+        Assert.Equal(expectedSolo, result.Snapshot.SoloQueue?.Tier);
+        Assert.Equal(expectedFlex, result.Snapshot.FlexQueue?.Tier);
+        Assert.Equal(expectedDelta, result.Snapshot.SoloLpDelta);
+        if (queue == "Ranked Flex")
+        {
+            Assert.Equal(DateTimeOffset.UnixEpoch, result.Snapshot.LastUpdatedUtc);
+            Assert.Equal(RankSource.Lcu, result.Snapshot.Source);
+        }
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_tempDir))

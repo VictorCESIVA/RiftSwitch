@@ -206,11 +206,29 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
         ? $"{SoloQueue.WinRatePercent}%"
         : string.Empty;
 
-    public RankSource RankSource => HasLeague || HasValorantRank
-        ? (DefaultGame == RiotGame.Valorant && Record.RankSnapshot?.ValorantSource is { } vs && vs != RankSource.None
-            ? vs
-            : Record.RankSnapshot?.Source ?? RankSource.None)
-        : RankSource.None;
+    private (RankSource Source, DateTimeOffset? UpdatedUtc) DisplayedObservation
+    {
+        get
+        {
+            if (Record.RankSnapshot is not { } snapshot)
+            {
+                return (RankSource.None, null);
+            }
+
+            var showValorant = HasValorantRank && (DefaultGame == RiotGame.Valorant || !HasLeagueRankData);
+            if (!showValorant)
+            {
+                return HasLeague ? (snapshot.Source, snapshot.LastUpdatedUtc) : (RankSource.None, null);
+            }
+
+            var legacy = !HasLeagueRankData && snapshot.ValorantSource == RankSource.None && snapshot.ValorantLastUpdatedUtc is null;
+            return legacy
+                ? (snapshot.Source, snapshot.LastUpdatedUtc)
+                : (snapshot.ValorantSource, snapshot.ValorantLastUpdatedUtc);
+        }
+    }
+
+    public RankSource RankSource => DisplayedObservation.Source;
 
     public QueueRank? FlexQueue => LeagueRank?.FlexQueue;
     public bool HasFlexRank => FlexQueue is { IsRanked: true };
@@ -223,9 +241,7 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     {
         get
         {
-            var updated = HasLeague || HasValorantRank
-                ? (Record.RankSnapshot?.LastUpdatedUtc ?? Record.RankSnapshot?.ValorantLastUpdatedUtc)
-                : null;
+            var updated = DisplayedObservation.UpdatedUtc;
             if (!updated.HasValue)
             {
                 return localization.GetString("LabelUpdatedNever");
