@@ -299,8 +299,10 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(riotId.Length > 0, vm.RefreshAllCommand.CanExecute(null));
     }
 
-    [Fact]
-    public async Task RefreshAll_SyncsAndPersistsValorantAccountsWithRiotIdViaOpGg()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RefreshAll_SyncsAndPersistsValorantAccountsWithRiotIdViaOpGg(bool streamerMode)
     {
         var protector = new DpapiSecretProtector();
         using var accountStore = new AccountStore(_paths);
@@ -316,7 +318,8 @@ public sealed class MainViewModelTests : IDisposable
         {
             Settings = new AppSettings
             {
-                ProtectedRiotApiKeyBase64 = protector.Protect("riot-only-key")
+                ProtectedRiotApiKeyBase64 = protector.Protect("riot-only-key"),
+                StreamerModeEnabled = streamerMode
             }
         };
         var account = new AccountRecord
@@ -334,6 +337,8 @@ public sealed class MainViewModelTests : IDisposable
 
         await accountStore.SaveAllAsync([account, withoutRiotId]);
         await vm.ReloadAccountsAsync();
+        vm.SetGameFilterCommand.Execute(MainViewModel.GameFilterValorant);
+        Assert.True(vm.FilteredAccounts[0].CanRefreshRank);
         Assert.True(vm.RefreshAllCommand.CanExecute(null));
         await vm.RefreshAllCommand.ExecuteAsync(null);
 
@@ -344,8 +349,8 @@ public sealed class MainViewModelTests : IDisposable
         Assert.Equal(RankSource.OpGg, accounts[0].RankSnapshot?.Source);
         Assert.Null(accounts[1].RankSnapshot);
         Assert.Equal("Diamond 1", vm.AllAccounts[0].PrimaryRankText);
-        Assert.True(vm.AllAccounts[0].HasOpGgProfile);
-        Assert.Equal("https://op.gg/valorant/profile/Agent-TAG", vm.AllAccounts[0].OpGgUrl);
+        Assert.Equal(!streamerMode, vm.AllAccounts[0].HasOpGgProfile);
+        Assert.Equal(streamerMode ? string.Empty : "https://op.gg/valorant/profile/Agent-TAG", vm.AllAccounts[0].OpGgUrl);
         Assert.False(vm.AllAccounts[1].CanRefreshRank);
     }
 

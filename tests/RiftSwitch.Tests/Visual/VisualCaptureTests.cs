@@ -96,6 +96,30 @@ public sealed class VisualCaptureTests
     }
 
     [VisualFact]
+    public void StreamerSettings_UsesTheSameMainAccountLabelAsTheDashboard()
+    {
+        WpfVisualHarness.RunOnSta(() =>
+        {
+            var localization = new LocalizationService();
+            var main = new AccountRecord { Alias = "Login42", Username = "login42", IsLeagueMain = true, SortOrder = 2 };
+            using var icons = new IconCacheService(new AppPaths(WpfVisualHarness.ResolveOutputDirectory()));
+            foreach (var language in new[] { "en", "fr" })
+            {
+                WpfVisualHarness.ApplyCleanLanguage(localization, language);
+                var options = new AppSettings { StartWithWindows = true, StreamerModeEnabled = true };
+                var settings = new SettingsViewModel(options, localization, new DpapiSecretProtector(), icons, accounts: [main]);
+                var item = new AccountItemViewModel(main, localization) { IsStreamerMode = true };
+                Assert.Contains(item.AliasDisplay, settings.MainLeagueAccountStatusText);
+                Assert.DoesNotContain(main.Alias, settings.MainLeagueAccountStatusText);
+
+                options.StreamerModeEnabled = false;
+                var normal = new SettingsViewModel(options, localization, new DpapiSecretProtector(), icons, accounts: [main]);
+                Assert.Contains(main.Alias, normal.MainLeagueAccountStatusText);
+            }
+        });
+    }
+
+    [VisualFact]
     public void StreamerEditor_MasksExistingAndPrefilledIdentitiesInBothLanguages()
     {
         WpfVisualHarness.RunOnStaAsync(async () =>
@@ -426,6 +450,7 @@ public sealed class VisualCaptureTests
                     if (streamerMode)
                     {
                         Assert.True(vm.IsStreamerModeEnabled);
+                        Assert.True(vm.RefreshAllCommand.CanExecute(null));
                         Assert.Equal("••••#•••", vm.FilteredAccounts[0].RiotIdDisplay);
                     }
                     window.SearchBox.Text = "  valoRant ";
@@ -448,6 +473,7 @@ public sealed class VisualCaptureTests
                     quick.ViewModel.ShowToast(vm.AllAccounts[0].RiotId, autoDismissMs: 0);
                     vm.IsStreamerModeEnabled = true;
                     Assert.Same(selected, quick.ViewModel.SelectedAccount);
+                    Assert.True(quick.ViewModel.HasRankRefreshAccounts);
                     Assert.Empty(vm.StatusMessage);
                     Assert.Empty(quick.ViewModel.ToastMessage);
                     Assert.Equal(localization.GetString("LabelStreamerAccount", 1), quick.ViewModel.SpotlightAccount!.AliasDisplay);

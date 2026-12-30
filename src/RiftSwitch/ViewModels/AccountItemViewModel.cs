@@ -52,10 +52,7 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     public Guid Id => Record.Id;
     public string Alias => Record.Alias;
     public string AliasDisplay => GetAliasDisplay(IsStreamerMode);
-    internal string GetAliasDisplay(bool streamerMode) =>
-        streamerMode && (string.IsNullOrWhiteSpace(Alias) || StreamerMode.IsIdentityAlias(Alias, Record.Username, RiotId))
-            ? localization.GetString("LabelStreamerAccount", Record.SortOrder + 1)
-            : Alias;
+    internal string GetAliasDisplay(bool streamerMode) => StreamerMode.GetAliasDisplay(Record, streamerMode, localization);
 
     public string RiotId => Record.RiotId;
     public bool HasRiotId => !string.IsNullOrWhiteSpace(Record.RiotId);

@@ -155,7 +155,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             var profileState = HasCapturedMainProfile
                 ? _localization.GetString("SettingsSyncLeagueMainCaptured")
                 : _localization.GetString("SettingsSyncLeagueMainPending");
-            return _localization.GetString("SettingsSyncLeagueMainActive", main.Alias, profileState);
+            var alias = StreamerMode.GetAliasDisplay(main, _original.StreamerModeEnabled, _localization);
+            return _localization.GetString("SettingsSyncLeagueMainActive", alias, profileState);
         }
     }
 
