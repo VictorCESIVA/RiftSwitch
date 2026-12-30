@@ -96,6 +96,111 @@ public sealed class VisualCaptureTests
     }
 
     [VisualFact]
+    public void StreamerSettings_UsesTheSameMainAccountLabelAsTheDashboard()
+    {
+        WpfVisualHarness.RunOnSta(() =>
+        {
+            var localization = new LocalizationService();
+            var main = new AccountRecord { Alias = "Login42", Username = "login42", IsLeagueMain = true, SortOrder = 2 };
+            using var icons = new IconCacheService(new AppPaths(WpfVisualHarness.ResolveOutputDirectory()));
+            foreach (var language in new[] { "en", "fr" })
+            {
+                WpfVisualHarness.ApplyCleanLanguage(localization, language);
+                var options = new AppSettings { StartWithWindows = true, StreamerModeEnabled = true };
+                var settings = new SettingsViewModel(options, localization, new DpapiSecretProtector(), icons, accounts: [main]);
+                var item = new AccountItemViewModel(main, localization) { IsStreamerMode = true };
+                Assert.Contains(item.AliasDisplay, settings.MainLeagueAccountStatusText);
+                Assert.DoesNotContain(main.Alias, settings.MainLeagueAccountStatusText);
+
+                options.StreamerModeEnabled = false;
+                var masking = false;
+                var normal = new SettingsViewModel(options, localization, new DpapiSecretProtector(), icons,
+                    accounts: [main], isStreamerModeEnabled: () => masking);
+                Assert.Contains(main.Alias, normal.MainLeagueAccountStatusText);
+
+                // During restore the dashboard can mask incoming accounts before Settings is saved.
+                masking = true;
+                Assert.Contains(item.AliasDisplay, normal.MainLeagueAccountStatusText);
+                Assert.DoesNotContain(main.Alias, normal.MainLeagueAccountStatusText);
+            }
+        });
+    }
+
+    [VisualFact]
+    public void StreamerEditor_MasksExistingAndPrefilledIdentitiesInBothLanguages()
+    {
+        WpfVisualHarness.RunOnStaAsync(async () =>
+        {
+            foreach (var language in new[] { "en", "fr" })
+            {
+                var localization = new LocalizationService();
+                WpfVisualHarness.ApplyCleanLanguage(localization, language);
+                var record = new AccountRecord
+                {
+                    Alias = "Login42",
+                    Username = "login42",
+                    RiotId = "Game Name#TAG",
+                    Note = "private note",
+                    Tags = ["Duo"]
+                };
+                var editor = new AccountEditorViewModel(localization, new DpapiSecretProtector(), record, isStreamerMode: true);
+                var item = new AccountItemViewModel(record, localization) { IsStreamerMode = true };
+                Assert.Equal(language == "en" ? "Account 1" : "Compte 1", item.AliasDisplay);
+                var window = new AccountEditorWindow(editor);
+                var path = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), $"editor-streamer-{language}.png");
+                WpfVisualHarness.CaptureWindow(window, path, inspect: () =>
+                {
+                    Assert.False(window.RiotIdBox.IsVisible);
+                    Assert.False(window.NoteBox.IsVisible);
+                    Assert.False(window.UsernameBox.IsVisible);
+                    Assert.False(window.AliasBox.IsVisible);
+                    Assert.True(window.TagsBox.IsVisible);
+                    var saved = Assert.IsType<AccountRecord>(editor.TryBuildRecord());
+                    Assert.Equal(record.Alias, saved.Alias);
+                    Assert.Equal(record.Username, saved.Username);
+                    Assert.Equal(record.RiotId, saved.RiotId);
+                    Assert.Equal(record.Note, saved.Note);
+
+                    window.RevealRiotId.IsChecked = true;
+                    Assert.True(window.RiotIdBox.IsVisible);
+                    Assert.False(window.NoteBox.IsVisible);
+                    Assert.False(window.UsernameBox.IsVisible);
+                    Assert.False(window.AliasBox.IsVisible);
+                    window.RiotIdBox.Text = "Updated#TAG";
+                    window.RevealRiotId.IsChecked = false;
+                    Assert.False(window.RiotIdBox.IsVisible);
+                    window.RevealNote.IsChecked = true;
+                    Assert.True(window.NoteBox.IsVisible);
+                    window.NoteBox.Text = "updated note";
+                    window.RevealNote.IsChecked = false;
+                    Assert.False(window.NoteBox.IsVisible);
+                    window.RevealAlias.IsChecked = true;
+                    Assert.True(window.AliasBox.IsVisible);
+                    window.AliasBox.Text = "Duo Practice";
+                    Assert.True(window.AliasBox.IsVisible);
+                    var edited = Assert.IsType<AccountRecord>(editor.TryBuildRecord());
+                    Assert.Equal("Duo Practice", edited.Alias);
+                    Assert.Equal("Updated#TAG", edited.RiotId);
+                    Assert.Equal("updated note", edited.Note);
+                });
+
+                var prefill = new AccountEditorViewModel(localization, new DpapiSecretProtector(),
+                    probeActiveSession: _ => Task.FromResult<ActiveSessionPrefill?>(
+                        new ActiveSessionPrefill("login42", "Game Name#TAG", true, false)), isStreamerMode: true);
+                var add = new AccountEditorWindow(prefill);
+                await prefill.PrefillFromActiveSessionCommand.ExecuteAsync(null);
+                var prefillPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), $"editor-prefill-streamer-{language}.png");
+                WpfVisualHarness.CaptureWindow(add, prefillPath, inspect: () =>
+                {
+                    Assert.False(add.AliasBox.IsVisible);
+                    Assert.False(add.UsernameBox.IsVisible);
+                    Assert.False(add.RiotIdBox.IsVisible);
+                });
+            }
+        });
+    }
+
+    [VisualFact]
     public void CaptureAccountEditorFr_RendersCleanlyWithoutClipping()
     {
         var outputPath = Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), "editor-fr.png");
@@ -334,6 +439,11 @@ public sealed class VisualCaptureTests
 
                     var now = DateTimeOffset.UtcNow;
                     var accounts = BuildSampleAccounts(protector, challengerIcon, diamondIcon, emeraldIcon, now);
+                    if (streamerMode)
+                    {
+                        accounts[0].Alias = accounts[0].Username;
+                        accounts[1].Alias = accounts[1].RiotId.Split('#')[0];
+                    }
                     accounts[0].LastUsedUtc = now;
                     await accountStore.SaveAllAsync(accounts);
                 }
@@ -404,6 +514,7 @@ public sealed class VisualCaptureTests
                     if (streamerMode)
                     {
                         Assert.True(vm.IsStreamerModeEnabled);
+                        Assert.True(vm.RefreshAllCommand.CanExecute(null));
                         Assert.Equal("••••#•••", vm.FilteredAccounts[0].RiotIdDisplay);
                     }
                     window.SearchBox.Text = "  valoRant ";
@@ -415,6 +526,24 @@ public sealed class VisualCaptureTests
                     vm.ClearSearchCommand.Execute(null);
                     Assert.Equal(vm.AllAccounts.Count, vm.FilteredAccounts.Count);
                 });
+
+                if (streamerMode)
+                {
+                    var quick = new TrayQuickSwitchWindow(vm, localization, enableAutoHide: false);
+                    vm.IsStreamerModeEnabled = false;
+                    quick.ViewModel.MoveSelection(1);
+                    var selected = quick.ViewModel.SelectedAccount;
+                    vm.StatusMessage = vm.AllAccounts[0].Alias;
+                    quick.ViewModel.ShowToast(vm.AllAccounts[0].RiotId, autoDismissMs: 0);
+                    vm.IsStreamerModeEnabled = true;
+                    Assert.Same(selected, quick.ViewModel.SelectedAccount);
+                    Assert.True(quick.ViewModel.HasRankRefreshAccounts);
+                    Assert.Empty(vm.StatusMessage);
+                    Assert.Empty(quick.ViewModel.ToastMessage);
+                    Assert.Equal(localization.GetString("LabelStreamerAccount", 1), quick.ViewModel.SpotlightAccount!.AliasDisplay);
+                    Assert.Equal(localization.GetString("LabelStreamerAccount", 2), quick.ViewModel.OtherAccounts[0].AliasDisplay);
+                    WpfVisualHarness.CaptureWindow(quick, Path.Combine(WpfVisualHarness.ResolveOutputDirectory(), $"tray-streamer-{language}.png"));
+                }
             });
 
             AssertCapturedImageValid(captured, minWidth: width - 32, minHeight: height - 64);
@@ -537,7 +666,14 @@ public sealed class VisualCaptureTests
             var window = new AccountEditorWindow(editorVm);
             window.PasswordBoxControl.Password = "SuperSecret!123";
 
-            captured = WpfVisualHarness.CaptureWindow(window, outputPath);
+            captured = WpfVisualHarness.CaptureWindow(window, outputPath, inspect: () =>
+            {
+                Assert.True(window.AliasBox.IsVisible);
+                Assert.True(window.UsernameBox.IsVisible);
+                Assert.True(window.RiotIdBox.IsVisible);
+                Assert.True(window.NoteBox.IsVisible);
+                Assert.False(window.RevealRiotId.IsVisible);
+            });
         });
 
         AssertCapturedImageValid(captured, minWidth: 500, minHeight: 450);

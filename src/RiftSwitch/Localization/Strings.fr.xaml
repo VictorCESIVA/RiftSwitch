@@ -207,7 +207,9 @@
     <sys:String x:Key="StatusLeagueMainAssigned">{0} est désormais le compte Main LoL.</sys:String>
     <sys:String x:Key="StatusLeagueMainCleared">{0} n’est plus le compte Main LoL.</sys:String>
 
-    <sys:String x:Key="TooltipStreamerMode">Mode Streamer (Ctrl+Shift+H) : masquer Riot ID, notes et identifiants</sys:String>
+    <sys:String x:Key="LabelStreamerAccount">Compte {0}</sys:String>
+    <sys:String x:Key="StatusStreamerRankWarnings">Actualisation des rangs terminée avec des avertissements ({0}).</sys:String>
+    <sys:String x:Key="TooltipStreamerMode">Le mode Streamer (Ctrl+Shift+H) masque les Riot ID, les notes, les liens de profil et les identifiants</sys:String>
     <sys:String x:Key="StatusStreamerModeOn">Mode Streamer activé — Riot ID et notes masqués.</sys:String>
     <sys:String x:Key="StatusStreamerModeOff">Mode Streamer désactivé.</sys:String>
     <sys:String x:Key="StatusRiotIdCopiedMasked">Riot ID copié dans le presse-papiers (masqué).</sys:String>

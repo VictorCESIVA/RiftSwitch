@@ -26,6 +26,12 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(
+        nameof(AliasDisplay),
+        nameof(Initials),
+        nameof(HasOpGgProfile),
+        nameof(LeagueOpGgUrl),
+        nameof(ValorantOpGgUrl),
+        nameof(OpGgUrl),
         nameof(RiotIdDisplay),
         nameof(RiotIdTooltip),
         nameof(NoteDisplay),
@@ -45,6 +51,9 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
 
     public Guid Id => Record.Id;
     public string Alias => Record.Alias;
+    public string AliasDisplay => GetAliasDisplay(IsStreamerMode);
+    internal string GetAliasDisplay(bool streamerMode) => StreamerMode.GetAliasDisplay(Record, streamerMode, localization);
+
     public string RiotId => Record.RiotId;
     public bool HasRiotId => !string.IsNullOrWhiteSpace(Record.RiotId);
     public string RiotIdDisplay => IsStreamerMode && HasRiotId
@@ -89,9 +98,9 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     public IReadOnlyList<string> Tags => Record.Tags;
     public bool HasTags => Record.Tags.Count > 0;
 
-    public bool HasOpGgProfile => CanRefreshRank;
-    public string LeagueOpGgUrl => HasLeague ? LoLRegionMetadata.GetOpGgUrl(Record.Region, Record.RiotId) : string.Empty;
-    public string ValorantOpGgUrl => HasValorant ? ValorantOpGg.GetProfileUrl(Record.RiotId) : string.Empty;
+    public bool HasOpGgProfile => !IsStreamerMode && CanRefreshRank;
+    public string LeagueOpGgUrl => !IsStreamerMode && HasLeague ? LoLRegionMetadata.GetOpGgUrl(Record.Region, Record.RiotId) : string.Empty;
+    public string ValorantOpGgUrl => !IsStreamerMode && HasValorant ? ValorantOpGg.GetProfileUrl(Record.RiotId) : string.Empty;
     public string OpGgUrl => DefaultGame == RiotGame.Valorant && HasValorant
         ? ValorantOpGgUrl
         : (HasLeague ? LeagueOpGgUrl : ValorantOpGgUrl);
@@ -120,7 +129,7 @@ public sealed partial class AccountItemViewModel(AccountRecord record, Localizat
     {
         get
         {
-            var src = string.IsNullOrWhiteSpace(Record.Alias) ? Record.Username : Record.Alias;
+            var src = !IsStreamerMode && string.IsNullOrWhiteSpace(Alias) ? Record.Username : AliasDisplay;
             if (string.IsNullOrWhiteSpace(src))
             {
                 return "?";

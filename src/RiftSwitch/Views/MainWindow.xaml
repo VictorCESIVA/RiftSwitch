@@ -768,13 +768,13 @@
                                                 </Path>
                                             </Button>
 
-                                            <TextBlock Text="{Binding Alias}"
+                                            <TextBlock Text="{Binding AliasDisplay}"
                                                        FontSize="14"
                                                        FontWeight="SemiBold"
                                                        Foreground="{StaticResource TextPrimaryBrush}"
                                                        TextTrimming="CharacterEllipsis"
                                                        MaxWidth="215"
-                                                       ToolTip="{Binding Alias}"
+                                                       ToolTip="{Binding AliasDisplay}"
                                                        VerticalAlignment="Center"
                                                        Margin="0,0,7,0" />
 

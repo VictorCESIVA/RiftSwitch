@@ -293,6 +293,7 @@ public sealed partial class TrayQuickSwitchViewModel : ObservableObject, IDispos
     {
         if (e.PropertyName == nameof(MainViewModel.IsStreamerModeEnabled))
         {
+            if (IsStreamerModeEnabled) ToastMessage = string.Empty;
             OnPropertyChanged(nameof(IsStreamerModeEnabled));
         }
     }

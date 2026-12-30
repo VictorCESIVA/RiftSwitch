@@ -342,12 +342,12 @@
                                       VerticalAlignment="Center"
                                       Fill="#F4C874"
                                       Visibility="{Binding SpotlightAccount.IsFavorite, Converter={StaticResource BoolToVis}}" />
-                                <TextBlock Text="{Binding SpotlightAccount.Alias}"
+                                <TextBlock Text="{Binding SpotlightAccount.AliasDisplay}"
                                            FontSize="13.5"
                                            FontWeight="Bold"
                                            Foreground="{StaticResource TextPrimaryBrush}"
                                            TextTrimming="CharacterEllipsis"
-                                           ToolTip="{Binding SpotlightAccount.Alias}"
+                                           ToolTip="{Binding SpotlightAccount.AliasDisplay}"
                                            VerticalAlignment="Center" />
                             </DockPanel>
 
@@ -511,12 +511,12 @@
                                                       VerticalAlignment="Center"
                                                       Fill="#F4C874"
                                                       Visibility="{Binding IsFavorite, Converter={StaticResource BoolToVis}}" />
-                                                <TextBlock Text="{Binding Alias}"
+                                                <TextBlock Text="{Binding AliasDisplay}"
                                                            FontSize="12.5"
                                                            FontWeight="SemiBold"
                                                            Foreground="{StaticResource TextPrimaryBrush}"
                                                            TextTrimming="CharacterEllipsis"
-                                                           ToolTip="{Binding Alias}"
+                                                           ToolTip="{Binding AliasDisplay}"
                                                            VerticalAlignment="Center" />
                                             </DockPanel>
 

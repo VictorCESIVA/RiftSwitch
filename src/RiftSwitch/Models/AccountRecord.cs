@@ -10,6 +10,8 @@ public sealed class AccountRecord
 
     public Guid Id { get; set; } = Guid.NewGuid();
     public string Alias { get; set; } = string.Empty;
+    // Keep an unchanged alias private after its source login or Riot ID changes.
+    public bool AliasWasIdentity { get; set; }
     public string Username { get; set; } = string.Empty;
     public string ProtectedPasswordBase64 { get; set; } = string.Empty;
     public string RiotId { get; set; } = string.Empty;
@@ -148,6 +150,7 @@ public sealed class AccountRecord
     {
         Id = Id,
         Alias = Alias,
+        AliasWasIdentity = AliasWasIdentity,
         Username = Username,
         ProtectedPasswordBase64 = ProtectedPasswordBase64,
         RiotId = RiotId,

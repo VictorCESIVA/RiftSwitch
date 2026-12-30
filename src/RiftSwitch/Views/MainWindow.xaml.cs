@@ -327,12 +327,12 @@ public partial class MainWindow : Window
         if (dup.UsernameMatches.Count > 0)
         {
             var fieldName = _localization.GetString("FieldUsername").TrimEnd('*', ' ');
-            details.Add($"{fieldName} ({dup.UsernameMatches[0].Alias})");
+            details.Add($"{fieldName} ({dup.UsernameMatches[0].AliasDisplay})");
         }
 
         if (dup.RiotIdMatches.Count > 0)
         {
-            details.Add($"Riot ID ({dup.RiotIdMatches[0].Alias})");
+            details.Add($"Riot ID ({dup.RiotIdMatches[0].AliasDisplay})");
         }
 
         return ConfirmDialogWindow.Show(
@@ -839,7 +839,8 @@ public partial class MainWindow : Window
             _paths,
             records,
             _automation,
-            _lcuClient);
+            _lcuClient,
+            isStreamerModeEnabled: () => _viewModel.IsStreamerModeEnabled);
 
         SettingsWindow? dlg = null;
         // An accounts-only import can replace the selected Main while Settings stays open.
