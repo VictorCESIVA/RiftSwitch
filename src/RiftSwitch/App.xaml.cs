@@ -164,6 +164,7 @@ public partial class App : System.Windows.Application
             leagueSettingsSync: _leagueSettingsSync,
             hotkeyService: _hotkeyService,
             paths: paths);
+        await _mainViewModel.InitializeAsync(initialSettings);
 
         _mainWindow = new MainWindow(
             _mainViewModel,
@@ -241,7 +242,6 @@ public partial class App : System.Windows.Application
         };
 
         SessionEnding += OnWindowsSessionEnding;
-        await _mainViewModel.InitializeAsync();
         _ = _hotkeyService.TryRegister(_mainViewModel.Settings.QuickSwitchHotkey, out _);
 
         // Publish activation only once account lookup and the window are ready.
@@ -288,6 +288,10 @@ public partial class App : System.Windows.Application
         {
             _ = RunStartupUpdateCheckAsync();
         }
+
+        // A slow client or icon download must not delay the first paint or shortcut delivery.
+        await Dispatcher.Yield(DispatcherPriority.Background);
+        if (!Dispatcher.HasShutdownStarted) await PollClientAsync();
     }
 
     private async void HandleIpcCommand(IpcCommand cmd)
@@ -313,6 +317,11 @@ public partial class App : System.Windows.Application
     }
 
     private async void OnLcuTimerTickAsync(object? sender, EventArgs e)
+    {
+        await PollClientAsync();
+    }
+
+    private async Task PollClientAsync()
     {
         if (Interlocked.Exchange(ref _lcuTickInFlight, 1) != 0)
         {
