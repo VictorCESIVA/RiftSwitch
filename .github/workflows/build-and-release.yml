@@ -31,11 +31,12 @@ jobs:
       - name: Build (Release)
         run: dotnet build RiftSwitch.sln -c Release --no-restore
 
-      - name: Run unit tests
+      - name: Run unit and offscreen WPF tests
+        env:
+          RIFTSWITCH_RUN_VISUAL: '1'
         run: dotnet test RiftSwitch.sln -c Release --no-build --verbosity normal
 
       - name: Publish single-file executable
-        if: startsWith(github.ref, 'refs/tags/v')
         run: |
           dotnet publish src/RiftSwitch/RiftSwitch.csproj `
             -c Release `
@@ -45,13 +46,33 @@ jobs:
             -p:IncludeNativeLibrariesForSelfExtract=true `
             -o publish
 
-      - name: Rename artifact and compute SHA256
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Verify portable update and compute SHA256
+        timeout-minutes: 2
         shell: pwsh
         run: |
-          Move-Item -Path publish/RiftSwitch.exe -Destination publish/RiftSwitch-win-x64.exe
-          $hash = (Get-FileHash publish/RiftSwitch-win-x64.exe -Algorithm SHA256).Hash
-          "$hash  RiftSwitch-win-x64.exe" | Out-File -Encoding ascii publish/RiftSwitch-win-x64.exe.sha256
+          $artifact = Move-Item -Path publish/RiftSwitch.exe -Destination publish/RiftSwitch-win-x64.exe -PassThru
+          $version = $artifact.VersionInfo.ProductVersion.Split('+')[0]
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw "Release tag $env:GITHUB_REF_NAME does not match executable version $version."
+          }
+
+          # Run the executable alone, without any other files from dotnet publish.
+          $hash = (Get-FileHash -LiteralPath $artifact.FullName -Algorithm SHA256).Hash
+          $temp = Join-Path $env:RUNNER_TEMP "RiftSwitch $([guid]::NewGuid())"
+          New-Item -ItemType Directory -Path $temp | Out-Null
+          $helper = Join-Path $temp 'Update.exe'
+          $target = Join-Path $temp $artifact.Name
+          Copy-Item -LiteralPath $artifact.FullName -Destination $helper
+          Set-Content -LiteralPath $target -Value 'previous version'
+
+          $previous = Start-Process $env:ComSpec -ArgumentList '/d /c exit 0' -WindowStyle Hidden -Wait -PassThru
+          $arguments = "--apply-update --target-pid $($previous.Id) --target-exe `"$target`" --data-dir `"$temp\data`""
+          $update = Start-Process $helper -ArgumentList $arguments -WorkingDirectory $temp -WindowStyle Hidden -Wait -PassThru
+          if ($update.ExitCode -ne 0) { throw "Update helper exited with code $($update.ExitCode)." }
+          if ((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $hash) {
+            throw 'The updated executable differs from the release artifact.'
+          }
+          "$hash  $($artifact.Name)" | Out-File -Encoding ascii "$($artifact.FullName).sha256"
 
       - name: Generate release notes
         if: startsWith(github.ref, 'refs/tags/v')

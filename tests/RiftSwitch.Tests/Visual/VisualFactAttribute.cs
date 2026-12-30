@@ -4,8 +4,8 @@ namespace RiftSwitch.Tests.Visual;
 
 /// <summary>
 /// Marks an opt-in WPF visual rendering test.
-/// Normal <c>dotnet test</c> skips these so CI remains fast and headless-safe;
-/// set <c>RIFTSWITCH_SCREENSHOT_DIR</c> (or <c>RIFTSWITCH_RUN_VISUAL=1</c>) to execute them.
+/// Local runs opt in with <c>RIFTSWITCH_SCREENSHOT_DIR</c> or <c>RIFTSWITCH_RUN_VISUAL=1</c>.
+/// Windows CI enables them and keeps the rendered images on the runner.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method)]
 public sealed class VisualFactAttribute : FactAttribute
