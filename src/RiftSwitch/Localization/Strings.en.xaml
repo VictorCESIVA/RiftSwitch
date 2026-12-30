@@ -221,11 +221,11 @@
 
     <sys:String x:Key="BtnBulkImport">Bulk Import</sys:String>
     <sys:String x:Key="BulkImportTitle">Bulk Account Import</sys:String>
-    <sys:String x:Key="BulkImportSubtitle">Paste lines or load a .txt/.csv file. All passwords are encrypted immediately via Windows DPAPI.</sys:String>
+    <sys:String x:Key="BulkImportSubtitle">Passwords are visible in the input box. Windows encrypts them when you import the accounts.</sys:String>
     <sys:String x:Key="BulkImportInputLabel">Accounts list (username:password[:alias[:Name#TAG]])</sys:String>
     <sys:String x:Key="BulkImportInputHint">account1:password123&#x0a;account2:password456:My Smurf:Smurf#EUW</sys:String>
     <sys:String x:Key="BulkImportLoadFile">Load .txt / .csv...</sys:String>
-    <sys:String x:Key="BulkImportStrictMode">Strict username:password only (allow ':' inside passwords)</sys:String>
+    <sys:String x:Key="BulkImportStrictMode">Use everything after the first colon as the password (no alias or Riot ID)</sys:String>
     <sys:String x:Key="BulkImportDuplicatePolicy">When username already exists:</sys:String>
     <sys:String x:Key="BulkImportSkip">Skip duplicates</sys:String>
     <sys:String x:Key="BulkImportUpdatePassword">Update existing password</sys:String>

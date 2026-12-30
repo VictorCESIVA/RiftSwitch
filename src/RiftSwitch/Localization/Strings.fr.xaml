@@ -221,11 +221,11 @@
 
     <sys:String x:Key="BtnBulkImport">Import par lot</sys:String>
     <sys:String x:Key="BulkImportTitle">Import de comptes par lot</sys:String>
-    <sys:String x:Key="BulkImportSubtitle">Collez vos lignes ou chargez un fichier .txt/.csv. Tous les mots de passe sont chiffrés aussitôt via DPAPI.</sys:String>
+    <sys:String x:Key="BulkImportSubtitle">Les mots de passe sont visibles dans la zone de saisie. Windows les chiffre lors de l’import.</sys:String>
     <sys:String x:Key="BulkImportInputLabel">Liste des comptes (username:motdepasse[:alias[:Pseudo#TAG]])</sys:String>
     <sys:String x:Key="BulkImportInputHint">compte1:motdepasse123&#x0a;compte2:motdepasse456:Mon Smurf:Smurf#EUW</sys:String>
     <sys:String x:Key="BulkImportLoadFile">Charger .txt / .csv...</sys:String>
-    <sys:String x:Key="BulkImportStrictMode">Mode strict username:motdepasse uniquement (autorise ':' dans les mots de passe)</sys:String>
+    <sys:String x:Key="BulkImportStrictMode">Garder tout ce qui suit le premier « : » dans le mot de passe (sans alias ni Riot ID)</sys:String>
     <sys:String x:Key="BulkImportDuplicatePolicy">Si l’identifiant existe déjà :</sys:String>
     <sys:String x:Key="BulkImportSkip">Ignorer les doublons</sys:String>
     <sys:String x:Key="BulkImportUpdatePassword">Mettre à jour le mot de passe</sys:String>

@@ -22,7 +22,7 @@ RiftSwitch reuses a matching Riot session. When changing accounts, it signs out 
 - **Favorites, filters, tags & drag-and-drop** — Pin favorite accounts on top across every sort mode, filter by game (**All · LoL · VALORANT**) or clickable tags, reorder via drag-and-drop (`Alt+↑`/`Alt+↓` on keyboard), and create Windows desktop `.lnk` shortcuts (`--launch <id> [--game lol|valorant]`) from the `⋯` menu.
 - **Streamer Mode (`Ctrl+Shift+H`)** — Hides Riot IDs (`••••#•••`), notes, and login usernames in the editor across the dashboard and Quick-Switch while keeping aliases and ranks visible.
 - **Main LoL settings sync** — Optionally designate a League account as **Main LoL**: RiftSwitch keeps `PersistedSettings.json` writable on your Main to capture your keybinds automatically, and locks it read-only on other League accounts (with `.bak` backup) so Riot cloud sync won’t overwrite them.
-- **Bulk import (`user:pass`) & duplicate alerts** — Paste lists or load `.txt`/`.csv` files (`username:password[:alias[:Name#TAG]]`) with live duplicate handling, batch tags, and immediate Windows DPAPI encryption; manual adds warn on matching usernames or Riot IDs.
+- **Bulk import (`user:pass`) & duplicate alerts** — Paste lists or load `.txt`/`.csv` files (`username:password[:alias[:Name#TAG]]`). The first colon, semicolon or tab sets the separator for each row. If a password contains the separator, use `username:password` and check **Use everything after the first colon**. The input box shows the original text. Windows DPAPI protects passwords on import.
 
 ## Data, backups, diagnostics & updates
 

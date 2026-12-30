@@ -6,6 +6,61 @@ namespace RiftSwitch.Tests;
 
 public sealed class BulkImportParserTests
 {
+    [Theory]
+    [InlineData("user:opaque;tail", "opaque;tail", "user", "")]
+    [InlineData("user:opaque\ttail:Main:Main#EUW", "opaque\ttail", "Main", "Main#EUW")]
+    [InlineData("user;opaque:tail\tmore;Main;Main#EUW", "opaque:tail\tmore", "Main", "Main#EUW")]
+    [InlineData("user\topaque;tail:more\tMain#EUW", "opaque;tail:more", "Main", "Main#EUW")]
+    [InlineData("user: opaque;tail :Main;Two", " opaque;tail ", "Main;Two", "")]
+    public void Parse_FirstDelimiterDefinesColumnsForTheEntireRow(
+        string line, string password, string alias, string riotId)
+    {
+        var row = Assert.Single(BulkImportParser.Parse(line, []));
+
+        Assert.Equal(BulkImportRowStatus.New, row.Status);
+        Assert.Equal("user", row.Username);
+        Assert.Equal("user:••••", row.RawPreview);
+        Assert.Equal(password, row.Password);
+        Assert.Equal(alias, row.Alias);
+        Assert.Equal(riotId, row.RiotId);
+        Assert.DoesNotContain("opaque", row.ToString());
+    }
+
+    [Theory]
+    [InlineData("opaque", false)]
+    [InlineData(":opaque", false)]
+    [InlineData("\topaque", false)]
+    [InlineData("user:pw:opaque:bad-tag", false)]
+    [InlineData("user:pw:opaque:extra:field", false)]
+    [InlineData("user;opaque:rest", true)]
+    [InlineData("user\topaque:rest", true)]
+    public void Parse_InvalidRowsDoNotEchoAnyFields(string line, bool strict)
+    {
+        var row = Assert.Single(BulkImportParser.Parse(line, [], strict));
+
+        Assert.Equal(BulkImportRowStatus.Invalid, row.Status);
+        Assert.Equal(1, row.LineNumber);
+        Assert.Equal("••••", row.RawPreview);
+        Assert.Empty(row.Username);
+        Assert.Empty(row.Password);
+        Assert.Empty(row.Alias);
+        Assert.Empty(row.RiotId);
+        Assert.DoesNotContain("opaque", row.ToString());
+    }
+
+    [Fact]
+    public void Parse_StrictModeKeepsAllPasswordCharactersAndDetectsExistingLogin()
+    {
+        var existing = new AccountRecord { Username = "user", Alias = "Main" };
+        var row = Assert.Single(BulkImportParser.Parse(
+            " USER : opaque;:tail\t \r\n", [existing], strictUserPassColon: true));
+
+        Assert.Equal(BulkImportRowStatus.DuplicateUsername, row.Status);
+        Assert.Equal(existing.Id, row.ExistingAccountId);
+        Assert.Equal(" opaque;:tail\t ", row.Password);
+        Assert.DoesNotContain("opaque", row.ToString());
+    }
+
     [Fact]
     public void Parse_SupportsBasicExtendedSeparatorsCommentsAndMasksSecrets()
     {

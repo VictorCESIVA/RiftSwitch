@@ -25,7 +25,11 @@ public sealed record BulkImportParsedRow(
     string RiotId,
     Guid? ExistingAccountId,
     string? ExistingAlias,
-    string? ErrorResourceKey);
+    string? ErrorResourceKey)
+{
+    // The generated record formatter would include Password.
+    public override string ToString() => $"Line {LineNumber} ({Status})";
+}
 
 /// <summary>
 /// Parses pasted or file-loaded username:password batches without exposing plaintext secrets in previews.
@@ -46,9 +50,9 @@ public static class BulkImportParser
         var existingByUsername = new Dictionary<string, AccountRecord>(StringComparer.OrdinalIgnoreCase);
         foreach (var account in existingAccounts)
         {
-            if (!string.IsNullOrWhiteSpace(account.Username) && !existingByUsername.ContainsKey(account.Username.Trim()))
+            if (!string.IsNullOrWhiteSpace(account.Username))
             {
-                existingByUsername[account.Username.Trim()] = account;
+                existingByUsername.TryAdd(account.Username.Trim(), account);
             }
         }
 
@@ -67,96 +71,27 @@ public static class BulkImportParser
             var lineNumber = i + 1;
             if (!TrySplitLine(rawLine, strictUserPassColon, out var username, out var password, out var alias, out var riotId))
             {
-                var safeHint = BuildMaskedPreview(trimmed);
-                results.Add(new BulkImportParsedRow(
-                    lineNumber,
-                    safeHint,
-                    BulkImportRowStatus.Invalid,
-                    string.Empty,
-                    string.Empty,
-                    string.Empty,
-                    string.Empty,
-                    null,
-                    null,
-                    "ErrBulkLineInvalid"));
+                results.Add(InvalidRow(lineNumber, "ErrBulkLineInvalid"));
                 continue;
             }
 
-            var preview = $"{username}:••••";
-            if (string.IsNullOrWhiteSpace(username) || string.IsNullOrWhiteSpace(password))
+            if (riotId.Length != 0 && !LoLRegionMetadata.TrySplitRiotId(riotId, out _, out _))
             {
-                results.Add(new BulkImportParsedRow(
-                    lineNumber,
-                    preview,
-                    BulkImportRowStatus.Invalid,
-                    alias,
-                    username,
-                    string.Empty,
-                    riotId,
-                    null,
-                    null,
-                    "ErrBulkLineInvalid"));
+                results.Add(InvalidRow(lineNumber, "ErrBulkInvalidRiotId"));
                 continue;
             }
 
-            if (!string.IsNullOrEmpty(riotId) && !LoLRegionMetadata.TrySplitRiotId(riotId, out _, out _))
-            {
-                results.Add(new BulkImportParsedRow(
-                    lineNumber,
-                    preview,
-                    BulkImportRowStatus.Invalid,
-                    alias,
-                    username,
-                    string.Empty,
-                    riotId,
-                    null,
-                    null,
-                    "ErrBulkInvalidRiotId"));
-                continue;
-            }
-
-            if (existingByUsername.TryGetValue(username, out var existing))
-            {
-                results.Add(new BulkImportParsedRow(
-                    lineNumber,
-                    preview,
-                    BulkImportRowStatus.DuplicateUsername,
-                    alias,
-                    username,
-                    password,
-                    riotId,
-                    existing.Id,
-                    existing.Alias,
-                    null));
-                continue;
-            }
-
-            if (!seenInBatch.Add(username))
-            {
-                results.Add(new BulkImportParsedRow(
-                    lineNumber,
-                    preview,
-                    BulkImportRowStatus.DuplicateUsername,
-                    alias,
-                    username,
-                    password,
-                    riotId,
-                    null,
-                    username,
-                    null));
-                continue;
-            }
-
+            var duplicate = existingByUsername.TryGetValue(username, out var existing) || !seenInBatch.Add(username);
             results.Add(new BulkImportParsedRow(
                 lineNumber,
-                preview,
-                BulkImportRowStatus.New,
+                $"{username}:••••",
+                duplicate ? BulkImportRowStatus.DuplicateUsername : BulkImportRowStatus.New,
                 alias,
                 username,
                 password,
                 riotId,
-                null,
-                null,
+                existing?.Id,
+                duplicate ? existing?.Alias ?? username : null,
                 null));
         }
 
@@ -176,36 +111,17 @@ public static class BulkImportParser
         alias = string.Empty;
         riotId = string.Empty;
 
-        var line = rawLine.TrimEnd('\r');
-        if (strictUserPassColon)
+        // Only the separator immediately after the login defines columns.
+        // Another delimiter may be part of the password or alias.
+        var first = rawLine.IndexOfAny([':', ';', '\t']);
+        if (first <= 0 || (strictUserPassColon && rawLine[first] != ':'))
         {
-            var pair = line.Split(':', 2);
-            if (pair.Length != 2)
-            {
-                return false;
-            }
-
-            username = pair[0].Trim();
-            password = pair[1];
-            alias = username;
-            return !string.IsNullOrWhiteSpace(username) && !string.IsNullOrWhiteSpace(password);
+            return false;
         }
 
-        string[] parts;
-        if (line.Contains('\t'))
-        {
-            parts = line.Split('\t');
-        }
-        else if (line.Contains(';'))
-        {
-            parts = line.Split(';');
-        }
-        else
-        {
-            parts = line.Split(':');
-        }
-
-        if (parts.Length < 2 || parts.Length > 4)
+        // A fifth field is enough to reject an overlong row.
+        var parts = rawLine.Split(rawLine[first], strictUserPassColon ? 2 : 5);
+        if (parts.Length > 4)
         {
             return false;
         }
@@ -258,14 +174,7 @@ public static class BulkImportParser
         return true;
     }
 
-    private static string BuildMaskedPreview(string trimmedLine)
-    {
-        var sep = trimmedLine.IndexOfAny([':', ';', '\t']);
-        if (sep <= 0)
-        {
-            return trimmedLine.Length > 24 ? trimmedLine[..24] + "…" : trimmedLine;
-        }
-
-        return $"{trimmedLine[..sep].Trim()}:••••";
-    }
+    // Even the first field may be a secret on a malformed line.
+    private static BulkImportParsedRow InvalidRow(int lineNumber, string errorKey) =>
+        new(lineNumber, "••••", BulkImportRowStatus.Invalid, "", "", "", "", null, null, errorKey);
 }
