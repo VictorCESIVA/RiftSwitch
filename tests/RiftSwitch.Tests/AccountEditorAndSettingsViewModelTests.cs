@@ -91,7 +91,7 @@ public sealed class AccountEditorAndSettingsViewModelTests : IDisposable
     }
 
     [Fact]
-    public void SettingsViewModel_PreservesUnreadableApiKeyUntilEdited()
+    public void SettingsViewModel_PreservesUnreadableApiKeyUntilReplacedOrExplicitlyRemoved()
     {
         var protector = new DpapiSecretProtector();
         using var iconCache = new IconCacheService(_paths);
@@ -119,7 +119,14 @@ public sealed class AccountEditorAndSettingsViewModelTests : IDisposable
         var replaced = vm.BuildUpdatedSettings();
         Assert.True(protector.TryUnprotect(replaced.ProtectedRiotApiKeyBase64, out var key, out _));
         Assert.Equal("replacement", key);
-        vm.RiotApiKey = string.Empty;
+        foreach (var reverted in new[] { string.Empty, "  " })
+        {
+            vm.RiotApiKey = reverted;
+            Assert.True(vm.HasUnreadableRiotApiKey);
+            Assert.Equal(original.ProtectedRiotApiKeyBase64, vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
+        }
+
+        vm.RemoveUnreadableRiotApiKey = true;
         Assert.Empty(vm.BuildUpdatedSettings().ProtectedRiotApiKeyBase64);
     }
 

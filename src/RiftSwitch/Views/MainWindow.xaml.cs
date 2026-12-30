@@ -747,7 +747,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task OpenImportBackupAsync(Window owner, SettingsViewModel? settingsVm = null)
+    private async Task OpenImportBackupAsync(SettingsWindow owner, SettingsViewModel settingsVm)
     {
         var openDlg = new OpenFileDialog
         {
@@ -764,16 +764,20 @@ public partial class MainWindow : Window
             return;
         }
 
+        settingsVm.FeedbackMessage = string.Empty;
         try
         {
-            var json = await File.ReadAllTextAsync(openDlg.FileName);
-            var bundle = EncryptedBackupService.ImportFromJson(json, passwordDlg.MasterPassword, _protector);
-            var summary = await _viewModel.ImportEncryptedBackupAsync(
-                bundle,
-                passwordDlg.ImportMode,
-                passwordDlg.IncludeOrRestoreSettings);
+            var summary = await owner.RunBackupImportAsync(async () =>
+            {
+                var json = await File.ReadAllTextAsync(openDlg.FileName);
+                var bundle = EncryptedBackupService.ImportFromJson(json, passwordDlg.MasterPassword, _protector);
+                return await _viewModel.ImportEncryptedBackupAsync(
+                    bundle,
+                    passwordDlg.ImportMode,
+                    passwordDlg.IncludeOrRestoreSettings);
+            });
 
-            if (settingsVm is not null)
+            if (!summary.SettingsRestored)
             {
                 settingsVm.FeedbackMessage = _localization.GetString(
                     "StatusBackupImported",
@@ -799,9 +803,9 @@ public partial class MainWindow : Window
                 MessageBoxButton.OK,
                 MessageBoxImage.Warning);
         }
-        catch (Exception ex)
+        catch (Exception)
         {
-            MessageBox.Show(owner, ex.Message, Title, MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show(owner, _localization.GetString("ErrBackupImportFailed"), Title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

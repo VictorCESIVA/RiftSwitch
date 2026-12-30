@@ -261,6 +261,7 @@
     <sys:String x:Key="ErrBackupPasswordUnavailable">Export interrompu. Windows ne peut pas lire le mot de passe de « {0} ». Saisissez-le à nouveau ou exportez depuis le profil Windows d’origine.</sys:String>
     <sys:String x:Key="ErrBackupApiKeyUnavailable">Export interrompu. Windows ne peut pas lire la clé API Riot enregistrée. Enregistrez une nouvelle clé dans les paramètres ou exportez sans les préférences.</sys:String>
     <sys:String x:Key="ErrBackupExportFailed">Impossible d’enregistrer la sauvegarde. Vérifiez que le fichier est fermé et que vous pouvez écrire dans ce dossier, puis réessayez.</sys:String>
+    <sys:String x:Key="ErrBackupImportFailed">RiftSwitch n’a pas pu terminer la restauration. Vérifiez l’accès aux fichiers et la liste de vos comptes avant de réessayer.</sys:String>
     <sys:String x:Key="StatusBackupExported">Sauvegarde chiffrée exportée vers {0}.</sys:String>
     <sys:String x:Key="StatusBackupImported">Sauvegarde restaurée : {0} importé(s), {1} mis à jour.</sys:String>
     <sys:String x:Key="BtnExportAction">Exporter</sys:String>

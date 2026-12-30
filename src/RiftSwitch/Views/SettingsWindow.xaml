@@ -573,7 +573,8 @@
                         MinWidth="96"
                         Style="{StaticResource SecondaryButtonStyle}"
                         Margin="0,0,10,0" />
-                <Button Content="{DynamicResource BtnSave}"
+                <Button x:Name="SaveButton"
+                        Content="{DynamicResource BtnSave}"
                         Click="Save_Click"
                         IsDefault="True"
                         MinWidth="96"

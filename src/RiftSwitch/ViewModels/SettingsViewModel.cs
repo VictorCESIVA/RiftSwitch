@@ -25,6 +25,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly RiotClientAutomationService? _automation;
     private readonly LcuClientService? _lcuClient;
     private readonly AppSettings _original;
+    private readonly bool _savedApiKeyUnreadable;
     private bool _riotApiKeyEdited;
 
     [ObservableProperty]
@@ -128,6 +129,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             _riotApiKey = apiKey;
         }
+        _savedApiKeyUnreadable = !string.IsNullOrEmpty(currentSettings.ProtectedRiotApiKeyBase64)
+            && string.IsNullOrEmpty(_riotApiKey);
 
         RefreshHotkeyStatus();
     }
@@ -145,8 +148,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         $"{_localization.GetString("SettingsVersionPrefix")} {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.5.0"}";
 
     public bool HasHotkeyStatus => !string.IsNullOrWhiteSpace(HotkeyStatusMessage);
-    public bool HasUnreadableRiotApiKey => !_riotApiKeyEdited &&
-        string.IsNullOrEmpty(RiotApiKey) && !string.IsNullOrEmpty(_original.ProtectedRiotApiKeyBase64);
+    public bool HasUnreadableRiotApiKey => _savedApiKeyUnreadable && string.IsNullOrWhiteSpace(RiotApiKey);
     public AccountRecord? MainLeagueAccount => _accounts.FirstOrDefault(a => a.HasGame(RiotGame.LeagueOfLegends) && a.IsLeagueMain);
     public bool HasMainLeagueAccount => MainLeagueAccount is not null;
 
@@ -371,7 +373,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         updated.LeagueInstallPath = LeagueInstallPath.Trim();
         updated.QuickSwitchHotkey = QuickSwitchHotkey.Trim();
         updated.SyncLeagueMainSettings = SyncLeagueMainSettings;
-        if (_riotApiKeyEdited || RemoveUnreadableRiotApiKey)
+        var updateKey = HasUnreadableRiotApiKey ? RemoveUnreadableRiotApiKey : _riotApiKeyEdited;
+        if (updateKey)
         {
             updated.ProtectedRiotApiKeyBase64 = string.IsNullOrWhiteSpace(RiotApiKey)
                 ? string.Empty

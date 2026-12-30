@@ -7,6 +7,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using RiftSwitch.Converters;
 using RiftSwitch.Models;
+using RiftSwitch.Security;
 using RiftSwitch.Services;
 using RiftSwitch.ViewModels;
 using WpfBrush = System.Windows.Media.Brush;
@@ -241,8 +242,35 @@ public partial class SettingsWindow : Window
         }
     }
 
+    internal async Task<BackupImportResult> RunBackupImportAsync(Func<Task<BackupImportResult>> import)
+    {
+        static void PreventClose(object? sender, CancelEventArgs e) => e.Cancel = true;
+
+        IsEnabled = false;
+        Closing += PreventClose;
+        BackupImportResult result;
+        try
+        {
+            result = await import();
+        }
+        finally
+        {
+            Closing -= PreventClose;
+            IsEnabled = true;
+        }
+
+        // The imported preferences are already saved. Discard the editor's pre-import snapshot.
+        if (result.SettingsRestored)
+        {
+            Close();
+        }
+        return result;
+    }
+
     private void Save_Click(object sender, RoutedEventArgs e)
     {
+        if (!IsEnabled) return;
+
         ResultSettings = _viewModel.BuildUpdatedSettings();
         DialogResult = true;
         Close();
