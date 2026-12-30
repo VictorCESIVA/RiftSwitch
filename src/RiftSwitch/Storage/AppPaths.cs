@@ -1,4 +1,6 @@
 using System.IO;
+using System.Security.Cryptography;
+using System.Text;
 
 namespace RiftSwitch.Storage;
 
@@ -10,10 +12,19 @@ public sealed class AppPaths
 {
     public AppPaths(string? rootDirectory = null)
     {
+        var defaultRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RiftSwitch");
         IsCustomDataDirectory = !string.IsNullOrWhiteSpace(rootDirectory);
         RootDirectory = IsCustomDataDirectory
             ? Path.GetFullPath(rootDirectory!.Trim())
-            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "RiftSwitch");
+            : defaultRoot;
+
+        // Ownership follows the accounts directory, even when --data-dir explicitly names the default.
+        var instanceRoot = Path.TrimEndingDirectorySeparator(RootDirectory);
+        if (!string.Equals(instanceRoot, defaultRoot, StringComparison.OrdinalIgnoreCase))
+        {
+            var bytes = Encoding.UTF8.GetBytes(instanceRoot.ToUpperInvariant());
+            InstanceNameSuffix = "_" + Convert.ToHexString(SHA256.HashData(bytes))[..16];
+        }
 
         LocalRootDirectory = IsCustomDataDirectory
             ? RootDirectory
@@ -33,6 +44,7 @@ public sealed class AppPaths
     }
 
     public bool IsCustomDataDirectory { get; }
+    internal string InstanceNameSuffix { get; } = string.Empty;
     public string RootDirectory { get; }
     public string LocalRootDirectory { get; }
     public string AccountsFilePath { get; }
