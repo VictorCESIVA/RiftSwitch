@@ -139,6 +139,25 @@ public sealed class LeagueSettingsSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public void AutomaticCapture_DoesNotAdoptAnotherMainsLock_ButManualCaptureCan()
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        var next = Guid.NewGuid();
+        File.WriteAllText(_configFile, """{"owner":"A"}""");
+        Assert.True(sync.CaptureFromLeague(_leagueDir, _mainId));
+        Assert.True(sync.ApplyMainProfileReadOnly(_leagueDir, _mainId));
+
+        sync.PrepareForLeagueLaunch(Guid.NewGuid(), next, _leagueDir, previousAccountWasMain: true);
+        sync.PrepareForLeagueLaunch(next, next, _leagueDir, previousAccountWasMain: false);
+        Assert.False(sync.HasCapturedMainProfile(next));
+        Assert.True(sync.IsLeagueConfigReadOnly(_leagueDir));
+
+        Assert.True(sync.CaptureFromLeague(_leagueDir, next));
+        sync.PrepareForLeagueLaunch(next, next, _leagueDir, previousAccountWasMain: false);
+        Assert.False(sync.IsLeagueConfigReadOnly(_leagueDir));
+    }
+
+    [Fact]
     public void Capture_RespectsReadOnlyOnTheSavedProfile()
     {
         var sync = new LeagueSettingsSyncService(_paths);

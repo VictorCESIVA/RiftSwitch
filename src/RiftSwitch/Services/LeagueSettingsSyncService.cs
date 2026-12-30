@@ -74,7 +74,7 @@ public sealed class LeagueSettingsSyncService
         }
     }
 
-    public bool CaptureFromLeague(string? leagueInstallPath, Guid mainId)
+    public bool CaptureFromLeague(string? leagueInstallPath, Guid mainId, bool automatic = false)
     {
         if (string.IsNullOrWhiteSpace(leagueInstallPath))
         {
@@ -97,6 +97,10 @@ public sealed class LeagueSettingsSyncService
             {
                 return true;
             }
+
+            // A locked file may still contain another Main's settings. Only an explicit
+            // capture may adopt it when this account has no identical saved copy.
+            if (automatic && (File.GetAttributes(livePath) & FileAttributes.ReadOnly) != 0) return false;
 
             WriteAtomically(storedPath, liveBytes, replace);
             return true;
@@ -202,13 +206,16 @@ public sealed class LeagueSettingsSyncService
         string? leagueInstallPath,
         bool previousAccountWasMain)
     {
-        // Never overwrite newer live settings with a stale profile after a failed capture.
-        var profileReady = !previousAccountWasMain || CaptureFromLeague(leagueInstallPath, mainId);
-        if (targetId == mainId)
+        // Check a returning Main's lock before unlocking it for the next automatic poll.
+        var returningToMain = targetId == mainId;
+        if ((previousAccountWasMain || (returningToMain && IsLeagueConfigReadOnly(leagueInstallPath))) &&
+            !CaptureFromLeague(leagueInstallPath, mainId, automatic: true)) return;
+
+        if (returningToMain)
         {
             _ = EnsureWritable(leagueInstallPath);
         }
-        else if (profileReady)
+        else
         {
             _ = ApplyMainProfileReadOnly(leagueInstallPath, mainId);
         }

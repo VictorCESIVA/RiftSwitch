@@ -130,6 +130,83 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData("promote")]
+    [InlineData("change-during-poll")]
+    [InlineData("change-before-promotion")]
+    public async Task AutomaticCapture_RequiresTheSameInstallationAndAnUnambiguousProfile(string action)
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        var next = action == "promote" ? _tempDir : Path.Combine(_tempDir, "other");
+        Directory.CreateDirectory(Path.Combine(next, "Config"));
+        File.WriteAllText(Path.Combine(_tempDir, "lockfile"), "LeagueClient:fake:12345:fixture:https");
+        var live = sync.GetLeaguePersistedSettingsPath(next);
+        var a = new AccountRecord { RiotId = "A#EUW", IsLeagueMain = action != "change-during-poll" };
+        var b = new AccountRecord { RiotId = "B#EUW", IsLeagueMain = !a.IsLeagueMain };
+        File.WriteAllText(live, """{"owner":"B"}""");
+        Assert.True(sync.CaptureFromLeague(next, b.Id));
+        File.WriteAllText(live, """{"owner":"A"}""");
+        Assert.True(sync.CaptureFromLeague(next, a.Id));
+
+        var protector = new DpapiSecretProtector();
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var handler = new LeaguePollHandler();
+        using var op = new OpGgRankProvider(handler);
+        using var api = new RiotApiRankProvider(handler);
+        using var icons = new IconCacheService(_paths, handler);
+        using var lcu = new LcuClientService(handler, () => true);
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths, new FakeSessionBackend()),
+            new RankSyncService(op, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance,
+            leagueSettingsSync: sync)
+        {
+            Settings = new AppSettings { LeagueInstallPath = _tempDir, SyncLeagueMainSettings = action != "change-before-promotion" }
+        };
+        await store.SaveAllAsync([a, b]);
+        await vm.ReloadAccountsAsync();
+        Task ChangePath() => vm.ApplySettingsAsync(new AppSettings { LeagueInstallPath = next, SyncLeagueMainSettings = true });
+        if (action == "change-during-poll") handler.BeforeReply = ChangePath;
+        try
+        {
+            if (action == "promote") Assert.True(sync.ApplyMainProfileReadOnly(next, a.Id));
+            await vm.SyncFromLcuSilentAsync();
+            if (action == "change-during-poll")
+            {
+                Assert.Equal(next, vm.Settings.LeagueInstallPath);
+                Assert.False(vm.AllAccounts[1].IsLiveConnected);
+            }
+            else
+            {
+                Assert.True(vm.AllAccounts[1].IsLiveConnected);
+                if (action == "change-before-promotion") await ChangePath();
+                await vm.SetLeagueMainCommand.ExecuteAsync(vm.AllAccounts[1]);
+                if (action == "promote") await vm.SyncFromLcuSilentAsync();
+            }
+            Assert.Equal("""{"owner":"B"}""", File.ReadAllText(_paths.GetLeagueProfilePath(b.Id)));
+            Assert.Equal(action == "promote", sync.IsLeagueConfigReadOnly(next));
+        }
+        finally
+        {
+            File.SetAttributes(live, FileAttributes.Normal);
+        }
+    }
+
+    private sealed class LeaguePollHandler : HttpMessageHandler
+    {
+        public Func<Task>? BeforeReply { get; set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.RequestUri?.AbsolutePath != "/lol-summoner/v1/current-summoner")
+                return new HttpResponseMessage(HttpStatusCode.NotFound);
+            if (BeforeReply is not null) await BeforeReply();
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("""{"gameName":"B","tagLine":"EUW"}""")
+            };
+        }
+    }
+
     [Fact]
     public async Task V14AccountsJson_DeserializesCleanlyWithBackwardCompatibleDefaults()
     {

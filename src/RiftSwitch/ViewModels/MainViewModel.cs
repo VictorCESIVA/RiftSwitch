@@ -413,11 +413,11 @@ public sealed partial class MainViewModel : ObservableObject
             SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
         }
 
-        if (previousSyncMain && (!updated.SyncLeagueMainSettings ||
-            !string.Equals(previousLeaguePath, updated.LeagueInstallPath, StringComparison.OrdinalIgnoreCase)))
+        if (!updated.SyncLeagueMainSettings ||
+            !string.Equals(previousLeaguePath, updated.LeagueInstallPath, StringComparison.OrdinalIgnoreCase))
         {
             _observedLeagueAccount = null;
-            _leagueSettingsSync?.EnsureWritable(previousLeaguePath);
+            if (previousSyncMain) _leagueSettingsSync?.EnsureWritable(previousLeaguePath);
         }
 
         if (_hotkeyService is not null && !_hotkeyService.TryRegister(updated.QuickSwitchHotkey, out _))
@@ -1221,8 +1221,10 @@ public sealed partial class MainViewModel : ObservableObject
         if (IsSwitching) return;
 
         var session = _switchCts;
-        var poll = await _lcuClient.PollAsync(Settings.LeagueInstallPath);
-        if (session != _switchCts) return;
+        var leaguePath = Settings.LeagueInstallPath;
+        var poll = await _lcuClient.PollAsync(leaguePath);
+        if (session != _switchCts ||
+            !string.Equals(leaguePath, Settings.LeagueInstallPath, StringComparison.OrdinalIgnoreCase)) return;
 
         IsLeagueClientLive = poll.IsClientRunning;
         var lcu = poll.Summoner;
@@ -1337,8 +1339,8 @@ public sealed partial class MainViewModel : ObservableObject
         if (!Settings.SyncLeagueMainSettings || !account.Record.IsLeagueMain || account != _observedLeagueAccount)
             return;
 
-        _leagueSettingsSync?.EnsureWritable(Settings.LeagueInstallPath);
-        _leagueSettingsSync?.CaptureFromLeague(Settings.LeagueInstallPath, account.Id);
+        if (_leagueSettingsSync?.CaptureFromLeague(Settings.LeagueInstallPath, account.Id, automatic: true) == true)
+            _leagueSettingsSync.EnsureWritable(Settings.LeagueInstallPath);
     }
 
     private void PrepareLeagueSettings(AccountItemViewModel target)
