@@ -20,6 +20,8 @@ public sealed class SettingsStore : IDisposable
     private const string RunValueName = "RiftSwitch";
 
     private readonly AppPaths _paths;
+
+    // The UI waits synchronously for its final save. Gate holders must be able to finish without it.
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public SettingsStore(AppPaths paths)
@@ -29,25 +31,30 @@ public sealed class SettingsStore : IDisposable
 
     public async Task<AppSettings> LoadAsync(CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!File.Exists(_paths.SettingsFilePath))
-            {
-                return new AppSettings();
-            }
-
-            await using var stream = new FileStream(
+            var stream = new FileStream(
                 _paths.SettingsFilePath,
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read);
 
-            return await JsonSerializer.DeserializeAsync<AppSettings>(stream, JsonOptions, cancellationToken)
-                ?? new AppSettings();
+            await using (stream.ConfigureAwait(false))
+            {
+                return await JsonSerializer.DeserializeAsync<AppSettings>(stream, JsonOptions, cancellationToken)
+                    .ConfigureAwait(false) ?? throw new JsonException("Settings JSON deserialized to null.");
+            }
         }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
+            return new AppSettings();
+        }
+        catch (JsonException)
+        {
+            // Keep the original before startup can save detected paths over it.
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(_paths.SettingsFilePath, $"{_paths.SettingsFilePath}.corrupt-{Guid.NewGuid():N}");
             return new AppSettings();
         }
         finally
@@ -58,18 +65,11 @@ public sealed class SettingsStore : IDisposable
 
     public async Task SaveAsync(AppSettings settings, CancellationToken cancellationToken = default)
     {
-        await _gate.WaitAsync(cancellationToken);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             _paths.EnsureDirectoriesExist();
-            var tempPath = _paths.SettingsFilePath + ".tmp";
-            await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
-                await stream.FlushAsync(cancellationToken);
-            }
-
-            File.Move(tempPath, _paths.SettingsFilePath, overwrite: true);
+            await JsonFile.SaveAsync(_paths.SettingsFilePath, settings, JsonOptions, cancellationToken).ConfigureAwait(false);
         }
         finally
         {

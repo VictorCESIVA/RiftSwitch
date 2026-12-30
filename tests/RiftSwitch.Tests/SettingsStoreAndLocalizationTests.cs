@@ -21,6 +21,59 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
         _store = new SettingsStore(_paths);
     }
 
+    private sealed class PausedDispatcher : SynchronizationContext
+    {
+        private readonly TaskCompletionSource _resume = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource Posted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public override void Post(SendOrPostCallback callback, object? state)
+        {
+            _ = _resume.Task.ContinueWith(_ => callback(state), TaskScheduler.Default);
+            Posted.TrySetResult();
+        }
+
+        public void Resume() => _resume.TrySetResult();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ShutdownSave_CompletesWhileDispatcherIsPaused(bool pendingRead)
+    {
+        // Exceed the serializer's buffer to exercise asynchronous I/O.
+        var previous = new AppSettings { ProtectedRiotApiKeyBase64 = new string('x', 64 * 1024) };
+        await _store.SaveAsync(previous);
+        var dispatcher = new PausedDispatcher();
+        var original = SynchronizationContext.Current;
+        Task pending;
+        try
+        {
+            SynchronizationContext.SetSynchronizationContext(dispatcher);
+            pending = pendingRead ? _store.LoadAsync() : _store.SaveAsync(previous);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(original);
+        }
+
+        // The window waits synchronously for this save during shutdown, so it cannot pump callbacks.
+        var shutdown = Task.Run(() => _store.SaveAsync(new AppSettings { WindowWidth = 1234 }));
+        var completed = Task.WhenAll(pending, shutdown);
+        var timeout = TimeSpan.FromSeconds(5);
+        try
+        {
+            Assert.Same(completed, await Task.WhenAny(completed, dispatcher.Posted.Task).WaitAsync(timeout));
+        }
+        finally
+        {
+            dispatcher.Resume();
+            await completed.WaitAsync(timeout);
+        }
+
+        Assert.Equal(1234, (await _store.LoadAsync()).WindowWidth);
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
     [Fact]
     public async Task SaveAndLoadAsync_RoundTripsSortModeWindowSizeAndPreferences()
     {
@@ -97,6 +150,40 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
     }
 
     [Fact]
+    public async Task PreCancelledOperations_LeaveExistingSettingsReadable()
+    {
+        await _store.SaveAsync(new AppSettings { Language = "fr" });
+        var cancelled = new CancellationToken(canceled: true);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _store.LoadAsync(cancelled));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => _store.SaveAsync(new AppSettings(), cancelled));
+
+        Assert.Equal("fr", (await _store.LoadAsync().WaitAsync(TimeSpan.FromSeconds(5))).Language);
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task SaveAsync_FailedSerializationLeavesExistingSettingsIntactAndNoTempFile()
+    {
+        await _store.SaveAsync(new AppSettings { ProtectedRiotApiKeyBase64 = "kept" });
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.SaveAsync(new AppSettings { WindowWidth = double.NaN }));
+
+        Assert.Equal("kept", (await _store.LoadAsync()).ProtectedRiotApiKeyBase64);
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task LoadAsync_LockedSettingsAreNotTreatedAsFirstRun()
+    {
+        await _store.SaveAsync(new AppSettings { ProtectedRiotApiKeyBase64 = "kept" });
+        await using (File.Open(_paths.SettingsFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => _store.LoadAsync());
+        }
+
+        Assert.Equal("kept", (await _store.LoadAsync()).ProtectedRiotApiKeyBase64);
+    }
+
+    [Fact]
     public async Task LoadAsync_CorruptJsonFallsBackToDefaults()
     {
         _paths.EnsureDirectoriesExist();
@@ -107,6 +194,9 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
         Assert.Equal(840, loaded.WindowWidth);
         Assert.Equal(680, loaded.WindowHeight);
         Assert.Equal("auto", loaded.Language);
+        await _store.SaveAsync(loaded);
+        var archive = Assert.Single(Directory.GetFiles(_tempDir, "settings.json.corrupt-*"));
+        Assert.Equal("{ broken json", await File.ReadAllTextAsync(archive));
     }
 
     [Fact]

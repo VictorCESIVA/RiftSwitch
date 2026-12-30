@@ -83,6 +83,128 @@ public sealed class AccountStoreTests : IDisposable
         Assert.Equal(LoLRegion.NA, account.Region);
     }
 
+    [Theory]
+    [InlineData("""{"source":"NewProvider"}""")]
+    [InlineData("""{"lastUpdatedUtc":"bad-date"}""")]
+    [InlineData("""{"soloQueue":{"division":null}}""")]
+    [InlineData("""{"valorantRank":{"tierId":15}}""")]
+    [InlineData("""{"valorantRank":{"tierName":"Gold"}}""")]
+    [InlineData("[1,2,3]")]
+    public async Task LoadAsync_IncompatibleRankOnlyDiscardsThatAccountsCache(string invalidCache)
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        var json = $$"""
+            [
+              {"alias":"A","rankSnapshot":{{invalidCache}},"protectedPasswordBase64":"first","note":"kept"},
+              {"alias":"B","protectedPasswordBase64":"second","rankSnapshot":{"source":"HenrikDev"} }
+            ]
+            """;
+        await File.WriteAllTextAsync(paths.AccountsFilePath, json);
+        await File.WriteAllTextAsync(paths.AccountsBackupFilePath, """[{"alias":"Stale"}]""");
+
+        var accounts = await _store.LoadAsync();
+
+        Assert.Equal(AccountLoadStatus.Ok, _store.LastLoadStatus);
+        Assert.Null(_store.LastCorruptArchivePath);
+        Assert.Equal(["first", "second"], accounts.Select(a => a.ProtectedPasswordBase64));
+        Assert.Null(accounts[0].RankSnapshot);
+        Assert.Equal("kept", accounts[0].Note);
+        Assert.Equal(RankSource.HenrikDev, accounts[1].RankSnapshot?.Source);
+        Assert.Equal(json, await File.ReadAllTextAsync(paths.AccountsFilePath));
+        await _store.SaveAllAsync(accounts);
+        Assert.Equal(2, (await _store.LoadAsync()).Count);
+    }
+
+    [Fact]
+    public async Task LoadAsync_ValorantRatingRemainsOptional()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath,
+            """[{"alias":"A","rankSnapshot":{"valorantRank":{"tierId":18,"tierName":"Diamond 1"}}}]""");
+        var accounts = await _store.LoadAsync();
+        await _store.SaveAllAsync(accounts);
+        Assert.Equal(new ValorantRank(18, "Diamond 1"), Assert.Single(await _store.LoadAsync()).RankSnapshot?.ValorantRank);
+    }
+
+    [Fact]
+    public async Task SaveAllAsync_LockedPrimaryKeepsLastCommitAndCleansUpTemporaryFile()
+    {
+        var paths = new AppPaths(_tempDir);
+        await _store.SaveAllAsync([new AccountRecord { Alias = "Before" }]);
+        var before = await File.ReadAllBytesAsync(paths.AccountsFilePath);
+        await using (File.Open(paths.AccountsFilePath, FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            var failure = await Record.ExceptionAsync(() => _store.SaveAllAsync([new AccountRecord { Alias = "After" }]));
+            Assert.True(failure is IOException or UnauthorizedAccessException);
+        }
+
+        Assert.Equal(before, await File.ReadAllBytesAsync(paths.AccountsFilePath));
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task LoadAsync_TruncatedRankObjectStillTriggersFileRecovery()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath, """[{"alias":"A","rankSnapshot":{"source":""");
+        await File.WriteAllTextAsync(paths.AccountsBackupFilePath, """[{"alias":"Saved"}]""");
+
+        Assert.Equal("Saved", Assert.Single(await _store.LoadAsync()).Alias);
+        Assert.Equal(AccountLoadStatus.RecoveredFromBackup, _store.LastLoadStatus);
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task LoadAsync_LockedBackupLeavesBrokenPrimaryAvailableForRetry()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath, "{broken");
+        await File.WriteAllTextAsync(paths.AccountsBackupFilePath, """[{"alias":"My Account"}]""");
+        await using (File.Open(paths.AccountsBackupFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => _store.LoadAsync());
+            Assert.Equal("{broken", await File.ReadAllTextAsync(paths.AccountsFilePath));
+            Assert.Null(_store.LastCorruptArchivePath);
+        }
+
+        var recovered = Assert.Single(await _store.LoadAsync());
+        Assert.Equal("My Account", recovered.Alias);
+        Assert.Equal("{broken", await File.ReadAllTextAsync(_store.LastCorruptArchivePath!));
+        Assert.Equal(await File.ReadAllTextAsync(paths.AccountsBackupFilePath),
+            await File.ReadAllTextAsync(paths.AccountsFilePath));
+    }
+
+    [Fact]
+    public async Task LoadAsync_WhenLastCommittedListWasEmptyDoesNotReviveAnOlderGeneration()
+    {
+        var paths = new AppPaths(_tempDir);
+        var deleted = new AccountRecord { Alias = "Deleted" };
+        await _store.UpsertAsync(deleted);
+        await _store.DeleteAsync(deleted.Id);
+        await _store.UpsertAsync(new AccountRecord { Alias = "Later" });
+        await File.WriteAllTextAsync(paths.AccountsFilePath, "{broken");
+
+        Assert.Empty(await _store.LoadAsync());
+        Assert.Equal(AccountLoadStatus.RecoveredFromBackup, _store.LastLoadStatus);
+    }
+
+    [Fact]
+    public async Task LoadAsync_CannotArchive_DoesNotReportASuccessfulReset()
+    {
+        var paths = new AppPaths(_tempDir);
+        paths.EnsureDirectoriesExist();
+        await File.WriteAllTextAsync(paths.AccountsFilePath, "{broken");
+        await using var locked = File.Open(paths.AccountsFilePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+
+        await Assert.ThrowsAnyAsync<IOException>(() => _store.LoadAsync());
+        Assert.Null(_store.LastCorruptArchivePath);
+        Assert.Equal("{broken", await File.ReadAllTextAsync(paths.AccountsFilePath));
+    }
+
     [Fact]
     public async Task LoadAsync_CorruptAccountsJson_RecoversFromBackupAndArchivesCorruptFile()
     {
