@@ -46,6 +46,10 @@ public sealed class EncryptedBackupServiceTests
             EncryptedBackupService.ExportToFile(path, [account], null, password, protector);
             var previous = File.ReadAllText(path);
 
+            Assert.Throws<InvalidBackupFormatException>(() =>
+                EncryptedBackupService.ExportToFile(path, [account, account.Clone()], null, password, protector));
+            Assert.Equal(previous, File.ReadAllText(path));
+
             var badSettings = new AppSettings { ProtectedRiotApiKeyBase64 = "invalid!" };
             Assert.Throws<UnreadableBackupSecretException>(() =>
                 EncryptedBackupService.ExportToFile(path, [account], badSettings, password, protector));
@@ -177,6 +181,139 @@ public sealed class EncryptedBackupServiceTests
     }
 
     [Fact]
+    public void Merge_RoundTripsProfilesWithASharedLoginAndKeepsBothOnReimport()
+    {
+        var protector = new DpapiSecretProtector();
+        var league = new AccountRecord
+        {
+            Alias = "League", Username = "Shared", ProtectedPasswordBase64 = protector.Protect("league-password"),
+            Game = RiotGame.LeagueOfLegends, IsLeagueMain = true
+        };
+        var valorant = new AccountRecord
+        {
+            Alias = "Valorant", Username = "SHARED", ProtectedPasswordBase64 = protector.Protect("valorant-password"),
+            Game = RiotGame.Valorant, IsFavorite = true
+        };
+        const string password = "backup-password";
+        var json = EncryptedBackupService.ExportToJson([league, valorant], null, password, protector);
+
+        List<AccountRecord> saved = [];
+        for (var pass = 0; pass < 2; pass++)
+        {
+            var bundle = EncryptedBackupService.ImportFromJson(json, password, protector);
+            var (profiles, summary) = EncryptedBackupService.ApplyImport(saved, bundle.Accounts, BackupImportMode.Merge);
+            Assert.Equal(pass == 0 ? 2 : 0, summary.ImportedCount);
+            Assert.Equal(pass == 0 ? 0 : 2, summary.UpdatedCount);
+            Assert.Equal([league.Id, valorant.Id], profiles.Select(a => a.Id));
+            Assert.True(profiles[0].IsLeagueMain);
+            Assert.True(profiles[1].IsFavorite);
+            Assert.Equal(RiotGame.Valorant, profiles[1].Game);
+            Assert.True(protector.TryUnprotect(profiles[0].ProtectedPasswordBase64, out var first, out _));
+            Assert.True(protector.TryUnprotect(profiles[1].ProtectedPasswordBase64, out var second, out _));
+            Assert.Equal("league-password", first);
+            Assert.Equal("valorant-password", second);
+            saved = profiles;
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Merge_AnAmbiguousLoginOnEitherSideCannotReplaceAnotherProfile(bool multipleLocal)
+    {
+        var first = new AccountRecord { Username = "shared", Alias = "Local" };
+        var second = new AccountRecord { Username = "SHARED", Alias = "Other" };
+        var third = new AccountRecord { Username = "shared", Alias = "Incoming" };
+        AccountRecord[] local = multipleLocal ? [first, second] : [first];
+        AccountRecord[] incoming = multipleLocal ? [third] : [second, third];
+
+        var (profiles, summary) = EncryptedBackupService.ApplyImport(local, incoming, BackupImportMode.Merge);
+        Assert.Equal([first.Id, second.Id, third.Id], profiles.Select(a => a.Id));
+        Assert.Equal(["Local", "Other", "Incoming"], profiles.Select(a => a.Alias));
+        Assert.Equal(incoming.Length, summary.ImportedCount);
+        Assert.Equal(0, summary.UpdatedCount);
+        var (again, repeated) = EncryptedBackupService.ApplyImport(profiles, incoming, BackupImportMode.Merge);
+        Assert.Equal(0, repeated.ImportedCount);
+        Assert.Equal(profiles.Select(a => a.Id), again.Select(a => a.Id));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Merge_ReservesAnExactIdEvenIfItsOldLoginAppearsFirst(bool exactFirst)
+    {
+        var local = new AccountRecord { Username = "old" };
+        var exact = new AccountRecord { Id = local.Id, Username = "renamed" };
+        var other = new AccountRecord { Username = "OLD" };
+        AccountRecord[] incoming = exactFirst ? [exact, other] : [other, exact];
+
+        var (profiles, summary) = EncryptedBackupService.ApplyImport([local], incoming, BackupImportMode.Merge);
+        Assert.Equal([local.Id, other.Id], profiles.Select(a => a.Id));
+        Assert.Equal(["renamed", "OLD"], profiles.Select(a => a.Username));
+        Assert.Equal(1, summary.ImportedCount);
+        Assert.Equal(1, summary.UpdatedCount);
+    }
+
+    [Theory]
+    [InlineData(BackupImportMode.Merge)]
+    [InlineData(BackupImportMode.Replace)]
+    public void ApplyImport_DuplicateArchiveIdsRejectTheEntireRestore(BackupImportMode mode)
+    {
+        var saved = new AccountRecord { Username = "local" };
+        var first = new AccountRecord { Username = "one" };
+        var second = new AccountRecord { Id = first.Id, Username = "two" };
+
+        Assert.Throws<InvalidBackupFormatException>(() =>
+            EncryptedBackupService.ApplyImport([saved], [first, second], mode));
+        Assert.Equal("local", saved.Username);
+    }
+
+    [Fact]
+    public void Merge_RejectsAmbiguousLocalIdsButReplaceCanRecoverThem()
+    {
+        var first = new AccountRecord { Username = "one" };
+        var second = new AccountRecord { Id = first.Id, Username = "two" };
+        var incoming = new AccountRecord { Id = first.Id, Username = "replacement" };
+
+        Assert.Throws<InvalidOperationException>(() =>
+            EncryptedBackupService.ApplyImport([first, second], [incoming], BackupImportMode.Merge));
+        var (profiles, _) = EncryptedBackupService.ApplyImport([first, second], [incoming], BackupImportMode.Replace);
+        Assert.Equal("replacement", Assert.Single(profiles).Username);
+    }
+
+    [Fact]
+    public void ImportFromJson_RejectsMissingAccountListBeforeReplaceCouldEraseProfiles()
+    {
+        // A synthetic v1 archive containing just {}. An explicit empty list is still valid.
+        const string archive = """
+            {
+                "format":"riftswitch-backup","version":1,"kdf":"PBKDF2-SHA256","iterations":600000,
+                "salt":"lYaEgqoobOliymhtuYbwFg==","nonce":"C2EuYP5/RufuRPth",
+                "tag":"lQw7j1lFjYVrrh1U+nJpPg==","ciphertext":"3pI="
+            }
+            """;
+        var protector = new DpapiSecretProtector();
+        Assert.Throws<InvalidBackupFormatException>(() =>
+            EncryptedBackupService.ImportFromJson(archive, "synthetic-archive", protector));
+        var empty = EncryptedBackupService.ExportToJson([], null, "synthetic-archive", protector);
+        Assert.Empty(EncryptedBackupService.ImportFromJson(empty, "synthetic-archive", protector).Accounts);
+    }
+
+    [Fact]
+    public void EmptyIdsAreInvalidForV1Archives()
+    {
+        var protector = new DpapiSecretProtector();
+        var account = new AccountRecord { Id = Guid.Empty, Username = "shared" };
+
+        Assert.Throws<InvalidBackupFormatException>(() =>
+            EncryptedBackupService.ExportToJson([account], null, "backup-password", protector));
+        Assert.Throws<InvalidBackupFormatException>(() =>
+            EncryptedBackupService.ApplyImport([], [account], BackupImportMode.Merge));
+        Assert.Throws<InvalidBackupFormatException>(() =>
+            EncryptedBackupService.ApplyImport([], [account], BackupImportMode.Replace));
+    }
+
+    [Fact]
     public void ApplyImport_MergeAndReplace_HandleMatchesAndSingleLeagueMain()
     {
         var protector = new DpapiSecretProtector();
@@ -224,6 +361,11 @@ public sealed class EncryptedBackupServiceTests
         Assert.Equal(1, merged.Count(a => a.IsLeagueMain));
         Assert.Equal("Updated Other", merged[1].Alias);
         Assert.Equal(existingOther.Id, merged[1].Id);
+
+        var (again, repeated) = EncryptedBackupService.ApplyImport(
+            merged, [importedUpdate, importedNew], BackupImportMode.Merge);
+        Assert.Equal(0, repeated.ImportedCount);
+        Assert.Equal(merged.Select(a => a.Id), again.Select(a => a.Id));
 
         var (replaced, replaceSummary) = EncryptedBackupService.ApplyImport(
             [existingMain, existingOther],

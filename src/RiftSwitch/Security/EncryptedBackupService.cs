@@ -83,7 +83,7 @@ public static class EncryptedBackupService
     private sealed class BackupPayload
     {
         public DateTimeOffset ExportedUtc { get; set; } = DateTimeOffset.UtcNow;
-        public List<BackupAccountPayload> Accounts { get; set; } = [];
+        public required List<BackupAccountPayload> Accounts { get; set; }
         public BackupSettingsPayload? Settings { get; set; }
     }
 
@@ -154,6 +154,19 @@ public static class EncryptedBackupService
         return secret;
     }
 
+    private static HashSet<Guid> ValidateArchiveIds(IEnumerable<Guid> ids)
+    {
+        var seen = new HashSet<Guid>();
+        foreach (var id in ids)
+        {
+            if (id == Guid.Empty || !seen.Add(id))
+            {
+                throw new InvalidBackupFormatException("Backup account IDs must be present and unique.");
+            }
+        }
+        return seen;
+    }
+
     public static string ExportToJson(
         IReadOnlyList<AccountRecord> accounts,
         AppSettings? settingsToInclude,
@@ -165,6 +178,7 @@ public static class EncryptedBackupService
             throw new ArgumentException($"Master password must be at least {MinimumPasswordLength} characters.", nameof(masterPassword));
         }
 
+        ValidateArchiveIds(accounts.Select(a => a.Id));
         var payload = new BackupPayload
         {
             ExportedUtc = DateTimeOffset.UtcNow,
@@ -330,17 +344,18 @@ public static class EncryptedBackupService
                 throw new InvalidBackupFormatException("Decrypted backup payload is malformed.", ex);
             }
 
-            if (payload is null)
+            if (payload?.Accounts is null)
             {
                 throw new InvalidBackupFormatException("Decrypted backup payload is empty.");
             }
 
+            ValidateArchiveIds(payload.Accounts.Select(a => a?.Id ?? Guid.Empty));
             var accounts = new List<AccountRecord>(payload.Accounts.Count);
             foreach (var item in payload.Accounts)
             {
                 var record = new AccountRecord
                 {
-                    Id = item.Id == Guid.Empty ? Guid.NewGuid() : item.Id,
+                    Id = item.Id,
                     Alias = item.Alias?.Trim() ?? string.Empty,
                     Username = item.Username?.Trim() ?? string.Empty,
                     ProtectedPasswordBase64 = string.IsNullOrEmpty(item.Password)
@@ -388,6 +403,7 @@ public static class EncryptedBackupService
         BackupImportMode mode,
         bool settingsRestored = false)
     {
+        var importedIds = ValidateArchiveIds(imported.Select(a => a.Id));
         List<AccountRecord> result;
         int importedCount = 0;
         int updatedCount = 0;
@@ -400,42 +416,52 @@ public static class EncryptedBackupService
         }
         else
         {
+            // Match against the original lists only. Reserve exact IDs even if a renamed
+            // profile appears later in the archive than another profile using its old login.
+            var localById = new Dictionary<Guid, int>(existing.Count);
+            for (var i = 0; i < existing.Count; i++)
+            {
+                if (existing[i].Id == Guid.Empty || !localById.TryAdd(existing[i].Id, i))
+                {
+                    throw new InvalidOperationException("Saved account IDs must be present and unique.");
+                }
+            }
+
+            static string Login(AccountRecord account) => account.Username?.Trim() ?? string.Empty;
+            var localByLogin = existing.ToLookup(Login, StringComparer.OrdinalIgnoreCase);
+            var importedByLogin = imported.ToLookup(Login, StringComparer.OrdinalIgnoreCase);
             result = existing.Select(a => a.Clone()).ToList();
             foreach (var candidate in imported)
             {
-                if (string.IsNullOrWhiteSpace(candidate.Username))
+                var login = Login(candidate);
+                if (login.Length == 0)
                 {
                     skippedCount++;
                     continue;
                 }
 
-                var matchIdx = result.FindIndex(a => a.Id == candidate.Id);
-                if (matchIdx < 0)
+                if (!localById.TryGetValue(candidate.Id, out var matchIdx))
                 {
-                    matchIdx = result.FindIndex(a =>
-                        string.Equals(a.Username, candidate.Username, StringComparison.OrdinalIgnoreCase));
+                    var matches = localByLogin[login];
+                    var unique = matches.Count() == 1 ? matches.Single() : null;
+                    if (unique is null || importedByLogin[login].Count() != 1 || importedIds.Contains(unique.Id))
+                    {
+                        result.Add(candidate.Clone());
+                        importedCount++;
+                        continue;
+                    }
+                    matchIdx = localById[unique.Id];
                 }
 
-                if (matchIdx >= 0)
+                var current = existing[matchIdx];
+                var updated = candidate.Clone();
+                updated.Id = current.Id;
+                if (string.IsNullOrEmpty(updated.ProtectedPasswordBase64))
                 {
-                    var current = result[matchIdx];
-                    var updated = candidate.Clone();
-                    updated.Id = current.Id;
-                    updated.SortOrder = current.SortOrder;
-                    if (string.IsNullOrEmpty(updated.ProtectedPasswordBase64))
-                    {
-                        updated.ProtectedPasswordBase64 = current.ProtectedPasswordBase64;
-                    }
-                    result[matchIdx] = updated;
-                    updatedCount++;
+                    updated.ProtectedPasswordBase64 = current.ProtectedPasswordBase64;
                 }
-                else
-                {
-                    var copy = candidate.Clone();
-                    copy.SortOrder = result.Count;
-                    result.Add(copy);
-                    importedCount++;
-                }
+                result[matchIdx] = updated;
+                updatedCount++;
             }
         }
 
