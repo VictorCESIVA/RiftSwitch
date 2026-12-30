@@ -129,23 +129,23 @@ public partial class App : System.Windows.Application
         _hotkeyService = new GlobalHotkeyService();
 
         _updateService = new AppUpdateService(paths);
-        _updateService.CleanupAfterUpdate(args);
-
         var initialSettings = await _settingsStore.LoadAsync();
-        if (initialSettings.AutoUpdateEnabled &&
-            !paths.IsCustomDataDirectory &&
-            AppUpdateService.IsRunningAsPortableSingleFileExe(Environment.ProcessPath) &&
-            !automation.IsGameMatchRunning())
+        var applyingUpdate = false;
+        try
         {
-            var staged = await _updateService.TryGetValidStagedUpdateAsync();
-            var exeDir = Path.GetDirectoryName(Environment.ProcessPath);
-            if (staged is not null &&
-                AppUpdateService.CanWriteToDirectory(exeDir) &&
-                _updateService.LaunchStagedUpdateHelper(staged, relaunch: true, minimized: startMinimized, customDataDir: null))
-            {
-                Shutdown();
-                return;
-            }
+            applyingUpdate = await _updateService.TryApplyOnStartupAsync(
+                args, initialSettings.AutoUpdateEnabled && !paths.IsCustomDataDirectory,
+                cliLaunch, startMinimized, automation.IsGameMatchRunning);
+        }
+        catch (Exception ex)
+        {
+            LogCrashSafe(paths, "Skipping pending update", ex);
+        }
+
+        if (applyingUpdate)
+        {
+            Shutdown();
+            return;
         }
 
         _opGgProvider = new OpGgRankProvider();
@@ -186,18 +186,7 @@ public partial class App : System.Windows.Application
             _lcuClient);
         MainWindow = _mainWindow;
 
-        _mainViewModel.RestartForUpdateRequested += (_, staged) => Dispatcher.Invoke(() =>
-        {
-            if (_updateService is not null &&
-                _updateService.LaunchStagedUpdateHelper(
-                    staged,
-                    relaunch: true,
-                    minimized: false,
-                    customDataDir: paths.IsCustomDataDirectory ? paths.RootDirectory : null))
-            {
-                ShutdownApplication();
-            }
-        });
+        _mainViewModel.RestartForUpdateRequested += (_, _) => Dispatcher.Invoke(ShutdownApplication);
 
         _trayService.OpenRequested += (_, _) => Dispatcher.Invoke(() =>
         {
