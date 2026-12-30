@@ -265,6 +265,7 @@
     <sys:String x:Key="ErrBackupImportFailed">RiftSwitch couldn’t finish the restore. Check file access and review your accounts before trying again.</sys:String>
     <sys:String x:Key="StatusBackupExported">Encrypted backup exported to {0}.</sys:String>
     <sys:String x:Key="StatusBackupImported">Backup restored: {0} imported, {1} updated.</sys:String>
+    <sys:String x:Key="StatusBackupSettingsFailed">Accounts restored. Preferences could not be saved. Check access to settings.json.</sys:String>
     <sys:String x:Key="BtnExportAction">Export</sys:String>
     <sys:String x:Key="BtnImportAction">Import</sys:String>
 

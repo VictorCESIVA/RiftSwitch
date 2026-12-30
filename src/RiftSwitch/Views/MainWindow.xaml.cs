@@ -626,17 +626,20 @@ public partial class MainWindow : Window
     {
         if (sender is WpfButton { Tag: AccountItemViewModel item })
         {
-            await OpenEditorAsync(item.Record);
+            await OpenEditorAsync(item.Id);
         }
     }
 
-    private async Task OpenEditorAsync(AccountRecord? existing = null)
+    private async Task OpenEditorAsync(Guid? accountId = null)
     {
         if (_isModalOpen) return;
 
         _isModalOpen = true;
         try
         {
+            var existing = accountId is { } id ? await _viewModel.GetAccountForEditingAsync(id) : null;
+            if (accountId.HasValue && existing is null) return;
+
             Func<CancellationToken, Task<ActiveSessionPrefill?>>? sessionProbe = _automation is not null
                 ? _viewModel.ProbeActiveSessionForEditorAsync
                 : null;
@@ -782,10 +785,7 @@ public partial class MainWindow : Window
 
             if (!summary.SettingsRestored)
             {
-                settingsVm.FeedbackMessage = _localization.GetString(
-                    "StatusBackupImported",
-                    summary.ImportedCount,
-                    summary.UpdatedCount);
+                settingsVm.FeedbackMessage = _viewModel.StatusMessage;
             }
         }
         catch (InvalidBackupPasswordException)

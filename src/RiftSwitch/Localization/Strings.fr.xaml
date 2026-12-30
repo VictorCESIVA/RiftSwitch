@@ -265,6 +265,7 @@
     <sys:String x:Key="ErrBackupImportFailed">RiftSwitch n’a pas pu terminer la restauration. Vérifiez l’accès aux fichiers et la liste de vos comptes avant de réessayer.</sys:String>
     <sys:String x:Key="StatusBackupExported">Sauvegarde chiffrée exportée vers {0}.</sys:String>
     <sys:String x:Key="StatusBackupImported">Sauvegarde restaurée : {0} importé(s), {1} mis à jour.</sys:String>
+    <sys:String x:Key="StatusBackupSettingsFailed">Comptes restaurés. Impossible d’enregistrer les préférences. Vérifiez l’accès à settings.json.</sys:String>
     <sys:String x:Key="BtnExportAction">Exporter</sys:String>
     <sys:String x:Key="BtnImportAction">Importer</sys:String>
 

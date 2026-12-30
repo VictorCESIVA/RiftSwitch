@@ -363,34 +363,17 @@ public sealed partial class MainViewModel : ObservableObject
         return new DuplicateAccountCheck(usernameMatches, riotIdMatches);
     }
 
+    internal async Task<AccountRecord?> GetAccountForEditingAsync(Guid id)
+    {
+        // The editor snapshots both flags. Finish earlier commands before it takes its copy.
+        if (ToggleFavoriteCommand.ExecutionTask is { IsCompleted: false } favorite) await favorite;
+        if (SetLeagueMainCommand.ExecutionTask is { IsCompleted: false } main) await main;
+        return _allAccounts.FirstOrDefault(a => a.Id == id)?.Record;
+    }
+
     public async Task SaveAccountAsync(AccountRecord record)
     {
-        if (record.IsLeagueMain)
-        {
-            var currentRecords = (await _accountStore.LoadAsync()).Select(r => r.Clone()).ToList();
-            var idx = currentRecords.FindIndex(r => r.Id == record.Id);
-            foreach (var r in currentRecords)
-            {
-                r.IsLeagueMain = false;
-            }
-
-            if (idx >= 0)
-            {
-                currentRecords[idx] = record.Clone();
-            }
-            else
-            {
-                var copy = record.Clone();
-                copy.SortOrder = currentRecords.Count > 0 ? currentRecords.Max(a => a.SortOrder) + 1 : 0;
-                currentRecords.Add(copy);
-            }
-
-            await _accountStore.SaveAllAsync(currentRecords);
-        }
-        else
-        {
-            await _accountStore.UpsertAsync(record);
-        }
+        await _accountStore.UpsertAsync(record);
 
         await ReloadAccountsAsync();
 
@@ -401,17 +384,13 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    public async Task ApplySettingsAsync(AppSettings updated)
+    private async Task SavePreferencesAsync(AppSettings updated)
     {
         var previousSyncMain = Settings.SyncLeagueMainSettings;
         updated.SortMode = NormalizeSortMode(updated.SortMode);
+        await _settingsStore.SaveAsync(updated);
         Settings = updated;
         IsStreamerModeEnabled = updated.StreamerModeEnabled;
-        await _settingsStore.SaveAsync(Settings);
-        if (_manageWindowsStartupRegistry)
-        {
-            SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
-        }
 
         if (previousSyncMain && !updated.SyncLeagueMainSettings)
         {
@@ -431,6 +410,16 @@ public sealed partial class MainViewModel : ObservableObject
         NotifyAccountsUpdated();
     }
 
+    public async Task ApplySettingsAsync(AppSettings updated)
+    {
+        await SavePreferencesAsync(updated);
+        // Only an explicit Settings save can change this machine's startup registration.
+        if (_manageWindowsStartupRegistry)
+        {
+            SettingsStore.SetStartWithWindows(updated.StartWithWindows);
+        }
+    }
+
     public void NotifyIconCacheCleared()
     {
         PathToImageSourceConverter.ClearMemoryCache();
@@ -444,7 +433,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         NotifyAccountsUpdated();
-        _ = PersistAccountsSafeAsync();
+        _ = ClearCachedIconPathsAsync();
     }
 
     public void RefreshRelativeTimestamps()
@@ -506,9 +495,15 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
 
-        account.Record.IsFavorite = !account.Record.IsFavorite;
+        var favorite = !account.Record.IsFavorite;
+        if (!await _accountStore.SetFavoriteAsync(account.Id, favorite) || !_allAccounts.Contains(account))
+        {
+            await ReloadAccountsAsync();
+            return;
+        }
+
+        account.Record.IsFavorite = favorite;
         account.RefreshBindings();
-        await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
         ApplyFilter();
         NotifyAccountsUpdated();
     }
@@ -522,13 +517,18 @@ public sealed partial class MainViewModel : ObservableObject
         }
 
         var settingAsMain = !account.Record.IsLeagueMain;
+        if (!await _accountStore.SetLeagueMainAsync(account.Id, settingAsMain) || !_allAccounts.Contains(account))
+        {
+            await ReloadAccountsAsync();
+            return;
+        }
+
         foreach (var item in _allAccounts)
         {
             item.Record.IsLeagueMain = settingAsMain && item == account;
             item.RefreshBindings();
         }
 
-        await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
         if (settingAsMain && Settings.SyncLeagueMainSettings && account.IsLiveConnected)
         {
             _leagueSettingsSync?.EnsureWritable(Settings.LeagueInstallPath);
@@ -757,6 +757,7 @@ public sealed partial class MainViewModel : ObservableObject
         var session = _switchCts;
         var switchingAtStart = IsSwitching;
         var updated = 0;
+        var observations = new HashSet<AccountItemViewModel>();
         var warnings = new List<string>();
         for (var idx = 0; idx < targets.Count; idx++)
         {
@@ -783,6 +784,7 @@ public sealed partial class MainViewModel : ObservableObject
                 if (result.Success)
                 {
                     item.Record.RankSnapshot = result.Snapshot;
+                    observations.Add(item);
                     item.RefreshBindings();
                     updated++;
                 }
@@ -799,8 +801,8 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (updated > 0)
         {
-            if (targets.Count == 1) await _accountStore.UpsertAsync(targets[0].Record);
-            else await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
+            var current = _allAccounts.Where(observations.Contains).ToDictionary(a => a.Id, a => a.Record);
+            if (current.Count > 0) await _accountStore.SaveRanksAsync(current);
             if (!IsCustomSort) ApplyFilter();
             NotifyAccountsUpdated();
         }
@@ -838,42 +840,32 @@ public sealed partial class MainViewModel : ObservableObject
         var next = current + direction;
         if (current < 0 || next < 0 || next >= FilteredAccounts.Count) return;
 
-        var neighbor = FilteredAccounts[next];
-        if (account.IsFavorite != neighbor.IsFavorite)
-        {
-            return;
-        }
-
-        var i = _allAccounts.IndexOf(account);
-        var j = _allAccounts.IndexOf(neighbor);
-        (_allAccounts[i], _allAccounts[j]) = (_allAccounts[j], _allAccounts[i]);
-        await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
-        ApplyFilter();
-        NotifyAccountsUpdated();
+        await SaveOrderAsync(account, FilteredAccounts[next], swap: true);
     }
 
-    public async Task ReorderAccountAsync(AccountItemViewModel? source, AccountItemViewModel? target)
+    public Task ReorderAccountAsync(AccountItemViewModel? source, AccountItemViewModel? target) =>
+        SaveOrderAsync(source, target, swap: false);
+
+    private async Task SaveOrderAsync(AccountItemViewModel? source, AccountItemViewModel? target, bool swap)
     {
-        if (source is null || target is null || ReferenceEquals(source, target) || !IsCustomSort)
+        if (!IsCustomSort || source is null || target is null || source == target ||
+            source.IsFavorite != target.IsFavorite || !_allAccounts.Contains(source) || !_allAccounts.Contains(target))
+            return;
+
+        // Apply the move to the latest order. Two quick drops may both start before the first write finishes.
+        var order = await _accountStore.ReorderAsync(source.Id, target.Id, swap);
+        var byId = _allAccounts.ToDictionary(a => a.Id);
+        if (order is null || order.Length != byId.Count || !order.All(byId.ContainsKey))
         {
+            await ReloadAccountsAsync();
             return;
         }
 
-        if (source.IsFavorite != target.IsFavorite)
+        for (var i = 0; i < order.Length; i++)
         {
-            return;
+            _allAccounts[i] = byId[order[i]];
+            _allAccounts[i].Record.SortOrder = i;
         }
-
-        var sourceIndex = _allAccounts.IndexOf(source);
-        var targetIndex = _allAccounts.IndexOf(target);
-        if (sourceIndex < 0 || targetIndex < 0)
-        {
-            return;
-        }
-
-        _allAccounts.RemoveAt(sourceIndex);
-        _allAccounts.Insert(targetIndex, source);
-        await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
         ApplyFilter();
         NotifyAccountsUpdated();
     }
@@ -888,74 +880,72 @@ public sealed partial class MainViewModel : ObservableObject
         BulkDuplicatePolicy duplicatePolicy,
         string? sourceFilePath = null)
     {
-        var existing = (await _accountStore.LoadAsync()).Select(a => a.Clone()).ToList();
-        var byUsername = new Dictionary<string, AccountRecord>(StringComparer.OrdinalIgnoreCase);
-        foreach (var rec in existing)
-        {
-            if (!string.IsNullOrWhiteSpace(rec.Username) && !byUsername.ContainsKey(rec.Username.Trim()))
-            {
-                byUsername[rec.Username.Trim()] = rec;
-            }
-        }
-
-        var normalizedBatchTags = string.IsNullOrWhiteSpace(batchTag)
-            ? new List<string>()
+        var tags = string.IsNullOrWhiteSpace(batchTag)
+            ? []
             : AccountRecord.NormalizeTags(batchTag.Split(',', StringSplitOptions.RemoveEmptyEntries));
-
         var added = 0;
         var updated = 0;
         var skipped = 0;
 
-        foreach (var row in rows)
+        await _accountStore.UpdateAsync(existing =>
         {
-            if (row.Status == BulkImportRowStatus.Invalid)
+            var byUsername = new Dictionary<string, AccountRecord>(StringComparer.OrdinalIgnoreCase);
+            foreach (var record in existing)
             {
-                skipped++;
-                continue;
+                if (!string.IsNullOrWhiteSpace(record.Username)) byUsername.TryAdd(record.Username.Trim(), record);
             }
 
-            if (row.Status == BulkImportRowStatus.DuplicateUsername)
+            var addedInBatch = new HashSet<Guid>();
+            foreach (var row in rows)
             {
-                if (duplicatePolicy == BulkDuplicatePolicy.UpdatePassword &&
-                    byUsername.TryGetValue(row.Username, out var existingRec))
-                {
-                    existingRec.ProtectedPasswordBase64 = _protector.Protect(row.Password);
-                    if (!string.IsNullOrWhiteSpace(row.RiotId) && string.IsNullOrWhiteSpace(existingRec.RiotId))
-                    {
-                        existingRec.RiotId = row.RiotId;
-                    }
-                    if (normalizedBatchTags.Count > 0)
-                    {
-                        existingRec.Tags = AccountRecord.NormalizeTags(existingRec.Tags.Concat(normalizedBatchTags));
-                    }
-                    updated++;
-                }
-                else
+                if (row.Status == BulkImportRowStatus.Invalid)
                 {
                     skipped++;
+                    continue;
                 }
 
-                continue;
+                if (byUsername.TryGetValue(row.Username, out var saved))
+                {
+                    // Only replace the account the user saw in the preview, or one added by this batch.
+                    if (duplicatePolicy != BulkDuplicatePolicy.UpdatePassword ||
+                        row.Status != BulkImportRowStatus.DuplicateUsername ||
+                        (row.ExistingAccountId != saved.Id && !addedInBatch.Contains(saved.Id)))
+                    {
+                        skipped++;
+                        continue;
+                    }
+
+                    saved.ProtectedPasswordBase64 = _protector.Protect(row.Password);
+                    if (string.IsNullOrWhiteSpace(saved.RiotId)) saved.RiotId = row.RiotId;
+                    if (tags.Count > 0) saved.Tags = AccountRecord.NormalizeTags(saved.Tags.Concat(tags));
+                    updated++;
+                    continue;
+                }
+
+                if (row.Status != BulkImportRowStatus.New)
+                {
+                    skipped++;
+                    continue;
+                }
+
+                var record = new AccountRecord
+                {
+                    Alias = string.IsNullOrWhiteSpace(row.Alias) ? row.Username : row.Alias,
+                    Username = row.Username,
+                    ProtectedPasswordBase64 = _protector.Protect(row.Password),
+                    RiotId = row.RiotId,
+                    Region = region,
+                    Tags = [.. tags],
+                    SortOrder = existing.Count
+                };
+                record.SetEnabledGames(enableLeague, enableValorant, defaultGame);
+                existing.Add(record);
+                addedInBatch.Add(record.Id);
+                byUsername.Add(record.Username, record);
+                added++;
             }
-
-            var record = new AccountRecord
-            {
-                Alias = string.IsNullOrWhiteSpace(row.Alias) ? row.Username : row.Alias,
-                Username = row.Username,
-                ProtectedPasswordBase64 = _protector.Protect(row.Password),
-                RiotId = row.RiotId,
-                Region = region,
-                Tags = [.. normalizedBatchTags],
-                SortOrder = existing.Count
-            };
-            record.SetEnabledGames(enableLeague, enableValorant, defaultGame);
-
-            existing.Add(record);
-            byUsername[record.Username] = record;
-            added++;
-        }
-
-        await _accountStore.SaveAllAsync(existing);
+            return added + updated > 0;
+        });
         await ReloadAccountsAsync();
 
         var totalSaved = added + updated;
@@ -978,18 +968,11 @@ public sealed partial class MainViewModel : ObservableObject
         BackupImportMode mode,
         bool restoreSettings)
     {
-        var existing = await _accountStore.LoadAsync();
-        var (merged, summary) = EncryptedBackupService.ApplyImport(
-            existing,
-            bundle.Accounts,
-            mode,
-            restoreSettings && bundle.Settings is not null);
-
-        await _accountStore.SaveAllAsync(merged);
-
+        AppSettings? nextSettings = null;
         if (restoreSettings && bundle.Settings is { } restored)
         {
-            var nextSettings = Settings.Clone();
+            // Validate and protect the key before a destructive Replace can commit.
+            nextSettings = Settings.Clone();
             nextSettings.Language = string.IsNullOrWhiteSpace(restored.Language) ? nextSettings.Language : restored.Language;
             nextSettings.SortMode = NormalizeSortMode(restored.SortMode);
             nextSettings.StreamerModeEnabled = restored.StreamerModeEnabled;
@@ -999,10 +982,36 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 nextSettings.ProtectedRiotApiKeyBase64 = _protector.Protect(restored.RiotApiKey);
             }
-            await ApplySettingsAsync(nextSettings);
         }
 
+        BackupImportResult summary = new(0, 0, 0, false);
+        await _accountStore.UpdateAsync(existing =>
+        {
+            var (merged, result) = EncryptedBackupService.ApplyImport(
+                existing, bundle.Accounts, mode, nextSettings is not null);
+            summary = result;
+            existing.Clear();
+            existing.AddRange(merged);
+            return true;
+        });
+
+        // Until both files are settled, protect rows hidden by either the old or the new preferences.
+        if (nextSettings?.StreamerModeEnabled == true) IsStreamerModeEnabled = true;
         await ReloadAccountsAsync();
+        if (nextSettings is not null)
+        {
+            try
+            {
+                await SavePreferencesAsync(nextSettings);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                IsStreamerModeEnabled = Settings.StreamerModeEnabled;
+                SetStatus(StatusBannerKind.Warning, _localization.GetString("StatusBackupSettingsFailed"));
+                return summary with { SettingsRestored = false };
+            }
+        }
+
         SetStatus(
             StatusBannerKind.Success,
             _localization.GetString("StatusBackupImported", summary.ImportedCount, summary.UpdatedCount),
@@ -1237,7 +1246,8 @@ public sealed partial class MainViewModel : ObservableObject
                 _leagueSettingsSync?.CaptureFromLeague(Settings.LeagueInstallPath);
             }
 
-            if (HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu))
+            var ranksChanged = HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu);
+            if (ranksChanged)
             {
                 var snapshot = await _rankSync.BuildSnapshotFromLcuAsync(lcu, target.Record.RankSnapshot);
                 if (session != _switchCts || !_allAccounts.Contains(target)) return;
@@ -1252,7 +1262,7 @@ public sealed partial class MainViewModel : ObservableObject
 
             if (!target.IsLiveConnected) target.Record.LastUsedUtc = DateTimeOffset.UtcNow;
             UpdateAccountStatus(target);
-            await PersistUsageAsync(target);
+            await PersistUsageAsync(target, includeRanks: ranksChanged);
             return;
         }
 
@@ -1409,9 +1419,9 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private async Task PersistUsageAsync(AccountItemViewModel account)
+    private async Task PersistUsageAsync(AccountItemViewModel account, bool includeRanks = false)
     {
-        await _accountStore.UpsertAsync(account.Record);
+        await _accountStore.SaveUsageAsync(account.Record, includeRanks);
         if (!IsCustomSort) ApplyFilter();
         NotifyAccountsUpdated();
     }
@@ -1434,15 +1444,15 @@ public sealed partial class MainViewModel : ObservableObject
         }
     }
 
-    private async Task PersistAccountsSafeAsync()
+    private async Task ClearCachedIconPathsAsync()
     {
         try
         {
-            await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
+            await _accountStore.ClearIconPathsAsync();
         }
-        catch
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            // Ignore transient account persistence errors.
+            // The cache files are gone. Missing paths are ignored when rendering accounts.
         }
     }
 
@@ -1481,7 +1491,6 @@ public sealed partial class MainViewModel : ObservableObject
                 .ThenBy(a => a.Record.SortOrder),
             _ => matching
                 .OrderByDescending(a => a.IsFavorite)
-                .ThenBy(a => _allAccounts.IndexOf(a))
         };
 
         var desired = sorted.ToList();
