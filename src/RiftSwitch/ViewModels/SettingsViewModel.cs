@@ -25,6 +25,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly RiotClientAutomationService? _automation;
     private readonly LcuClientService? _lcuClient;
     private readonly AppSettings _original;
+    private bool _riotApiKeyEdited;
 
     [ObservableProperty]
     private LanguageOption _selectedLanguage;
@@ -45,7 +46,11 @@ public sealed partial class SettingsViewModel : ObservableObject
     private string _leagueInstallPath = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasUnreadableRiotApiKey))]
     private string _riotApiKey = string.Empty;
+
+    [ObservableProperty]
+    private bool _removeUnreadableRiotApiKey;
 
     [ObservableProperty]
     private string _quickSwitchHotkey = "Ctrl+Alt+R";
@@ -140,6 +145,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         $"{_localization.GetString("SettingsVersionPrefix")} {Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.5.0"}";
 
     public bool HasHotkeyStatus => !string.IsNullOrWhiteSpace(HotkeyStatusMessage);
+    public bool HasUnreadableRiotApiKey => !_riotApiKeyEdited &&
+        string.IsNullOrEmpty(RiotApiKey) && !string.IsNullOrEmpty(_original.ProtectedRiotApiKeyBase64);
     public AccountRecord? MainLeagueAccount => _accounts.FirstOrDefault(a => a.HasGame(RiotGame.LeagueOfLegends) && a.IsLeagueMain);
     public bool HasMainLeagueAccount => MainLeagueAccount is not null;
 
@@ -159,6 +166,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    partial void OnRiotApiKeyChanged(string value) => _riotApiKeyEdited = true;
     partial void OnQuickSwitchHotkeyChanged(string value) => RefreshHotkeyStatus();
     partial void OnHotkeyStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasHotkeyStatus));
     partial void OnHasCapturedMainProfileChanged(bool value) => OnPropertyChanged(nameof(MainLeagueAccountStatusText));
@@ -363,9 +371,12 @@ public sealed partial class SettingsViewModel : ObservableObject
         updated.LeagueInstallPath = LeagueInstallPath.Trim();
         updated.QuickSwitchHotkey = QuickSwitchHotkey.Trim();
         updated.SyncLeagueMainSettings = SyncLeagueMainSettings;
-        updated.ProtectedRiotApiKeyBase64 = string.IsNullOrWhiteSpace(RiotApiKey)
-            ? string.Empty
-            : _protector.Protect(RiotApiKey.Trim());
+        if (_riotApiKeyEdited || RemoveUnreadableRiotApiKey)
+        {
+            updated.ProtectedRiotApiKeyBase64 = string.IsNullOrWhiteSpace(RiotApiKey)
+                ? string.Empty
+                : _protector.Protect(RiotApiKey.Trim());
+        }
         return updated;
     }
 }

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.Json.Nodes;
 using RiftSwitch.Models;
 using RiftSwitch.Security;
@@ -7,6 +8,85 @@ namespace RiftSwitch.Tests;
 
 public sealed class EncryptedBackupServiceTests
 {
+    [Theory]
+    [InlineData(false, "malformed-protected-secret!")]
+    [InlineData(true, "malformed-protected-secret!")]
+    [InlineData(false, "AQIDBAUGBwg=")]
+    [InlineData(true, "   ")]
+    public void ExportToJson_RejectsUnreadableSavedCredentials(bool unreadableApiKey, string unreadable)
+    {
+        var protector = new DpapiSecretProtector();
+        var account = new AccountRecord
+        {
+            Alias = "Private alias",
+            Username = "private-user",
+            ProtectedPasswordBase64 = unreadableApiKey ? protector.Protect("private-password") : unreadable
+        };
+        var settings = new AppSettings { ProtectedRiotApiKeyBase64 = unreadableApiKey ? unreadable : "" };
+
+        var error = Assert.Throws<UnreadableBackupSecretException>(() =>
+            EncryptedBackupService.ExportToJson([account], settings, "private-master", protector));
+
+        Assert.Equal(unreadableApiKey ? (Guid?)null : account.Id, error.AccountId);
+        Assert.Null(error.InnerException);
+        Assert.DoesNotContain(unreadable, error.Message);
+        Assert.DoesNotContain("private", error.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void ExportToFile_PreservesExistingArchiveOnFailureAndReplacesItOnSuccess()
+    {
+        var directory = Directory.CreateTempSubdirectory("RiftSwitchBackupTests_");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "backup.riftswitch");
+            var protector = new DpapiSecretProtector();
+            var account = new AccountRecord { Username = "primary", ProtectedPasswordBase64 = protector.Protect("original") };
+            const string password = "backup-password";
+            EncryptedBackupService.ExportToFile(path, [account], null, password, protector);
+            var previous = File.ReadAllText(path);
+
+            var badSettings = new AppSettings { ProtectedRiotApiKeyBase64 = "invalid!" };
+            Assert.Throws<UnreadableBackupSecretException>(() =>
+                EncryptedBackupService.ExportToFile(path, [account], badSettings, password, protector));
+            Assert.Equal(previous, File.ReadAllText(path));
+
+            account.ProtectedPasswordBase64 = protector.Protect("replacement");
+            // Permit an in-place write but block replacement. A direct overwrite would lose the old backup.
+            using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                var failure = Record.Exception(() =>
+                    EncryptedBackupService.ExportToFile(path, [account], null, password, protector));
+                Assert.True(failure is IOException or UnauthorizedAccessException);
+            }
+            Assert.Equal(previous, File.ReadAllText(path));
+            Assert.Single(directory.GetFiles());
+
+            EncryptedBackupService.ExportToFile(path, [account], null, password, protector);
+            Assert.Single(directory.GetFiles());
+            var bundle = EncryptedBackupService.ImportFromJson(File.ReadAllText(path), password, protector);
+            Assert.Null(bundle.Settings);
+            var restored = Assert.Single(bundle.Accounts);
+            Assert.True(protector.TryUnprotect(restored.ProtectedPasswordBase64, out var saved, out _));
+            Assert.Equal("replacement", saved);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void ExportToJson_AllowsAbsentCredentials()
+    {
+        var protector = new DpapiSecretProtector();
+        var account = new AccountRecord { Username = "no-saved-password" };
+        var json = EncryptedBackupService.ExportToJson([account], new AppSettings(), "backup-password", protector);
+        var bundle = EncryptedBackupService.ImportFromJson(json, "backup-password", protector);
+        Assert.Empty(Assert.Single(bundle.Accounts).ProtectedPasswordBase64);
+        Assert.Empty(bundle.Settings!.RiotApiKey);
+    }
+
     [Fact]
     public void ExportAndImport_RoundTripsMultiGameFavoritesTagsMainAndSettings()
     {

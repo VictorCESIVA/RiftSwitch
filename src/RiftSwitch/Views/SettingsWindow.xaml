@@ -371,6 +371,14 @@
                                           Fill="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
                                 </Button>
                             </Grid>
+                            <CheckBox IsChecked="{Binding RemoveUnreadableRiotApiKey}"
+                                      Visibility="{Binding HasUnreadableRiotApiKey, Converter={StaticResource BoolToVis}}"
+                                      Style="{StaticResource DarkCheckBoxStyle}"
+                                      Margin="0,7,0,0">
+                                <TextBlock Text="{DynamicResource SettingsRemoveUnreadableRiotApiKey}"
+                                           FontSize="12"
+                                           TextWrapping="Wrap" />
+                            </CheckBox>
                             <TextBlock Text="{DynamicResource SettingsRiotApiKeyHint}"
                                        Margin="0,6,0,0"
                                        FontSize="11"

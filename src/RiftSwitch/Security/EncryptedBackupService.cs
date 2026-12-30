@@ -1,3 +1,4 @@
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -23,6 +24,13 @@ public sealed class InvalidBackupPasswordException(string message, Exception? in
 
 public sealed class InvalidBackupFormatException(string message, Exception? inner = null)
     : Exception(message, inner);
+
+public sealed class UnreadableBackupSecretException(Guid? accountId)
+    : InvalidOperationException("A saved credential could not be decrypted for export.")
+{
+    // A null ID identifies the optional Riot API key.
+    public Guid? AccountId { get; } = accountId;
+}
 
 public sealed class BackupSettingsPayload
 {
@@ -98,6 +106,54 @@ public static class EncryptedBackupService
         public RankSnapshot? RankSnapshot { get; set; }
     }
 
+    public static void ExportToFile(
+        string path,
+        IReadOnlyList<AccountRecord> accounts,
+        AppSettings? settingsToInclude,
+        string masterPassword,
+        ISecretProtector protector)
+    {
+        var json = ExportToJson(accounts, settingsToInclude, masterPassword, protector);
+        var destination = Path.GetFullPath(path);
+        var temp = Path.Combine(Path.GetDirectoryName(destination)!, Path.GetRandomFileName());
+        var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+        try
+        {
+            using (stream)
+            {
+                stream.Write(Encoding.UTF8.GetBytes(json));
+                stream.Flush(flushToDisk: true);
+            }
+
+            // Replace the previous archive only once the full ciphertext is on disk.
+            File.Move(temp, destination, overwrite: true);
+        }
+        catch
+        {
+            try { File.Delete(temp); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Preserve the original export failure.
+            }
+            throw;
+        }
+    }
+
+    private static string ReadSavedSecret(string? protectedValue, ISecretProtector protector, Guid? accountId = null)
+    {
+        if (string.IsNullOrEmpty(protectedValue))
+        {
+            return string.Empty;
+        }
+
+        if (!protector.TryUnprotect(protectedValue, out var secret, out _) || string.IsNullOrEmpty(secret))
+        {
+            throw new UnreadableBackupSecretException(accountId);
+        }
+
+        return secret;
+    }
+
     public static string ExportToJson(
         IReadOnlyList<AccountRecord> accounts,
         AppSettings? settingsToInclude,
@@ -117,13 +173,6 @@ public static class EncryptedBackupService
 
         foreach (var account in accounts)
         {
-            var plaintextPassword = string.Empty;
-            if (!string.IsNullOrWhiteSpace(account.ProtectedPasswordBase64) &&
-                protector.TryUnprotect(account.ProtectedPasswordBase64, out var decrypted, out _))
-            {
-                plaintextPassword = decrypted;
-            }
-
             var snapshot = account.RankSnapshot?.Clone();
             if (snapshot is not null)
             {
@@ -136,7 +185,7 @@ public static class EncryptedBackupService
                 Id = account.Id,
                 Alias = account.Alias,
                 Username = account.Username,
-                Password = plaintextPassword,
+                Password = ReadSavedSecret(account.ProtectedPasswordBase64, protector, account.Id),
                 RiotId = account.RiotId,
                 Game = account.Game,
                 EnabledGames = account.EnabledGames is null ? null : [.. account.EnabledGames],
@@ -153,13 +202,6 @@ public static class EncryptedBackupService
 
         if (settingsToInclude is not null)
         {
-            var apiKey = string.Empty;
-            if (!string.IsNullOrWhiteSpace(settingsToInclude.ProtectedRiotApiKeyBase64) &&
-                protector.TryUnprotect(settingsToInclude.ProtectedRiotApiKeyBase64, out var decryptedKey, out _))
-            {
-                apiKey = decryptedKey;
-            }
-
             payload.Settings = new BackupSettingsPayload
             {
                 Language = settingsToInclude.Language,
@@ -167,7 +209,7 @@ public static class EncryptedBackupService
                 StreamerModeEnabled = settingsToInclude.StreamerModeEnabled,
                 QuickSwitchHotkey = settingsToInclude.QuickSwitchHotkey,
                 SyncLeagueMainSettings = settingsToInclude.SyncLeagueMainSettings,
-                RiotApiKey = apiKey
+                RiotApiKey = ReadSavedSecret(settingsToInclude.ProtectedRiotApiKeyBase64, protector)
             };
         }
 
