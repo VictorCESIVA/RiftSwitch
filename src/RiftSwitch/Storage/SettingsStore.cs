@@ -32,11 +32,6 @@ public sealed class SettingsStore : IDisposable
         await _gate.WaitAsync(cancellationToken);
         try
         {
-            if (!File.Exists(_paths.SettingsFilePath))
-            {
-                return new AppSettings();
-            }
-
             await using var stream = new FileStream(
                 _paths.SettingsFilePath,
                 FileMode.Open,
@@ -44,10 +39,17 @@ public sealed class SettingsStore : IDisposable
                 FileShare.Read);
 
             return await JsonSerializer.DeserializeAsync<AppSettings>(stream, JsonOptions, cancellationToken)
-                ?? new AppSettings();
+                ?? throw new JsonException("Settings JSON deserialized to null.");
         }
-        catch
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
         {
+            return new AppSettings();
+        }
+        catch (JsonException)
+        {
+            // Keep the original before startup can save detected paths over it.
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(_paths.SettingsFilePath, $"{_paths.SettingsFilePath}.corrupt-{Guid.NewGuid():N}");
             return new AppSettings();
         }
         finally
@@ -62,14 +64,7 @@ public sealed class SettingsStore : IDisposable
         try
         {
             _paths.EnsureDirectoriesExist();
-            var tempPath = _paths.SettingsFilePath + ".tmp";
-            await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
-            {
-                await JsonSerializer.SerializeAsync(stream, settings, JsonOptions, cancellationToken);
-                await stream.FlushAsync(cancellationToken);
-            }
-
-            File.Move(tempPath, _paths.SettingsFilePath, overwrite: true);
+            await JsonFile.SaveAsync(_paths.SettingsFilePath, settings, JsonOptions, cancellationToken);
         }
         finally
         {

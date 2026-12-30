@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using RiftSwitch.Models;
 
 namespace RiftSwitch.Security;
@@ -53,12 +52,7 @@ public static class EncryptedBackupService
     private const int TagSize = 16;
     private const int KeySize = 32;
 
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new JsonStringEnumConverter() }
-    };
+    private static readonly JsonSerializerOptions JsonOptions = AccountJson.Options;
 
     private sealed class EncryptedEnvelope
     {

@@ -97,6 +97,28 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
     }
 
     [Fact]
+    public async Task SaveAsync_FailedSerializationLeavesExistingSettingsIntactAndNoTempFile()
+    {
+        await _store.SaveAsync(new AppSettings { ProtectedRiotApiKeyBase64 = "kept" });
+        await Assert.ThrowsAsync<ArgumentException>(() => _store.SaveAsync(new AppSettings { WindowWidth = double.NaN }));
+
+        Assert.Equal("kept", (await _store.LoadAsync()).ProtectedRiotApiKeyBase64);
+        Assert.Empty(Directory.GetFiles(_tempDir, "*.tmp"));
+    }
+
+    [Fact]
+    public async Task LoadAsync_LockedSettingsAreNotTreatedAsFirstRun()
+    {
+        await _store.SaveAsync(new AppSettings { ProtectedRiotApiKeyBase64 = "kept" });
+        await using (File.Open(_paths.SettingsFilePath, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            await Assert.ThrowsAnyAsync<IOException>(() => _store.LoadAsync());
+        }
+
+        Assert.Equal("kept", (await _store.LoadAsync()).ProtectedRiotApiKeyBase64);
+    }
+
+    [Fact]
     public async Task LoadAsync_CorruptJsonFallsBackToDefaults()
     {
         _paths.EnsureDirectoriesExist();
@@ -107,6 +129,9 @@ public sealed class SettingsStoreAndLocalizationTests : IDisposable
         Assert.Equal(840, loaded.WindowWidth);
         Assert.Equal(680, loaded.WindowHeight);
         Assert.Equal("auto", loaded.Language);
+        await _store.SaveAsync(loaded);
+        var archive = Assert.Single(Directory.GetFiles(_tempDir, "settings.json.corrupt-*"));
+        Assert.Equal("{ broken json", await File.ReadAllTextAsync(archive));
     }
 
     [Fact]
