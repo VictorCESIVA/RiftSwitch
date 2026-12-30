@@ -112,6 +112,26 @@ public sealed class LeagueSettingsSyncServiceTests : IDisposable
     }
 
     [Fact]
+    public void Capture_RespectsReadOnlyOnTheSavedProfile()
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        File.WriteAllText(_configFile, """{"version":1}""");
+        Assert.True(sync.CaptureFromLeague(_leagueDir));
+        File.SetAttributes(_paths.LeagueMainPersistedSettingsPath, FileAttributes.ReadOnly);
+        try
+        {
+            File.WriteAllText(_configFile, """{"version":2}""");
+            Assert.False(sync.CaptureFromLeague(_leagueDir));
+            Assert.Equal("""{"version":1}""", File.ReadAllText(_paths.LeagueMainPersistedSettingsPath));
+            Assert.True(File.GetAttributes(_paths.LeagueMainPersistedSettingsPath).HasFlag(FileAttributes.ReadOnly));
+        }
+        finally
+        {
+            File.SetAttributes(_paths.LeagueMainPersistedSettingsPath, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
     public void Apply_WhenLiveFileIsMissing_CreatesReadOnlySettingsWithoutBackup()
     {
         var sync = new LeagueSettingsSyncService(_paths);

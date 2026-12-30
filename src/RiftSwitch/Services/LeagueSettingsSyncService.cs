@@ -169,8 +169,9 @@ public sealed class LeagueSettingsSyncService
             }
 
             var attributes = replace ? File.GetAttributes(path) : FileAttributes.Normal;
-            var wasReadOnly = (attributes & FileAttributes.ReadOnly) != 0;
-            if (wasReadOnly)
+            // Only applying to the live League file can temporarily release our lock.
+            var unlockForReplacement = readOnly && (attributes & FileAttributes.ReadOnly) != 0;
+            if (unlockForReplacement)
             {
                 File.SetAttributes(path, attributes & ~FileAttributes.ReadOnly);
             }
@@ -180,7 +181,7 @@ public sealed class LeagueSettingsSyncService
                 // A same-directory rename also publishes the staged read-only flag.
                 File.Move(tempPath, path, overwrite: replace);
             }
-            catch when (wasReadOnly)
+            catch when (unlockForReplacement)
             {
                 File.SetAttributes(path, attributes);
                 throw;
