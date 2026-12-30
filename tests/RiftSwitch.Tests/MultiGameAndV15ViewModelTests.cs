@@ -416,6 +416,8 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
 
         // Drag-and-drop reorder works in Custom sort within same IsFavorite group, blocks crossing favorite boundary
         vm.SelectedSortOption = vm.SortOptions.First(o => o.Key == MainViewModel.SortModeCustom);
+        // The property setter starts an asynchronous save. Read through the same store before teardown.
+        Assert.Equal(MainViewModel.SortModeCustom, (await settingsStore.LoadAsync()).SortMode);
         var favItem = vm.FilteredAccounts[0];
         var alphaItem = vm.FilteredAccounts[1];
         var gammaItem = vm.FilteredAccounts[2];

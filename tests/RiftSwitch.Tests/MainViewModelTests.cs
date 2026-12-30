@@ -196,6 +196,7 @@ public sealed class MainViewModelTests : IDisposable
         // Alias sort: Alpha -> Beta -> Zeta
         vm.SelectedSortOption = vm.SortOptions.First(o => o.Key == MainViewModel.SortModeAlias);
         Assert.Equal(["Alpha Gold", "Beta Diamond", "Zeta Challenger"], vm.FilteredAccounts.Select(a => a.Alias));
+        Assert.Equal(MainViewModel.SortModeAlias, (await settingsStore.LoadAsync()).SortMode);
 
         // Search filter + ClearSearchCommand
         vm.SearchQuery = "KR";
@@ -216,6 +217,7 @@ public sealed class MainViewModelTests : IDisposable
         vm.NotifyIconCacheCleared();
         Assert.Null(alphaVm.Record.RankSnapshot!.CachedIconPath);
         Assert.False(alphaVm.HasCachedIcon);
+        Assert.Null((await accountStore.LoadAsync()).Single(a => a.Id == alphaVm.Id).RankSnapshot!.CachedIconPath);
     }
 
     [Fact]
