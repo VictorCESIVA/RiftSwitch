@@ -26,6 +26,110 @@ public sealed class MultiGameAndV15ViewModelTests : IDisposable
         _paths.EnsureDirectoriesExist();
     }
 
+    [Theory]
+    [InlineData("last-used")]
+    [InlineData("valorant")]
+    [InlineData("no-main")]
+    [InlineData("disabled")]
+    public async Task LeagueLaunch_DoesNotGuessWhoOwnsTheLiveConfig(string state)
+    {
+        var protector = new DpapiSecretProtector();
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var op = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService(null, () => state == "last-used");
+        var backend = new FakeSessionBackend
+        {
+            RiotRunning = true,
+            ValorantBootstrapping = state == "valorant",
+            Session = new RiotSessionProbe(RiotSessionState.SignedInKnown, "dual")
+        };
+        var sync = new LeagueSettingsSyncService(_paths);
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths, backend),
+            new RankSyncService(op, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance,
+            leagueSettingsSync: sync)
+        {
+            Settings = new AppSettings
+            {
+                RiotClientPath = Path.Combine(_tempDir, "RiotClientServices.exe"),
+                LeagueInstallPath = _tempDir,
+                SyncLeagueMainSettings = state != "disabled"
+            }
+        };
+        File.WriteAllText(vm.Settings.RiotClientPath, "test double");
+        var main = new AccountRecord { Username = "dual", IsLeagueMain = state != "no-main" };
+        main.SetEnabledGames(true, true, RiotGame.Valorant);
+        if (state == "last-used") main.LastUsedUtc = DateTimeOffset.UtcNow;
+        var alt = new AccountRecord { Username = "alt", ProtectedPasswordBase64 = protector.Protect("fixture") };
+        await store.SaveAllAsync([main, alt]);
+        await vm.ReloadAccountsAsync();
+        if (state == "valorant") await vm.SyncFromLcuSilentAsync();
+
+        Directory.CreateDirectory(Path.Combine(_tempDir, "Config"));
+        var live = sync.GetLeaguePersistedSettingsPath(_tempDir);
+        File.WriteAllText(live, """{"account":"main"}""");
+        Assert.True(sync.CaptureFromLeague(_tempDir, main.Id));
+        File.WriteAllText(live, """{"account":"other"}""");
+        if (state == "disabled") File.SetAttributes(live, FileAttributes.ReadOnly);
+        try
+        {
+            await vm.SwitchAccountByIdAsync(alt.Id);
+            Assert.Equal("""{"account":"main"}""", File.ReadAllText(_paths.GetLeagueProfilePath(main.Id)));
+            if (state is "no-main" or "last-used")
+            {
+                Assert.Equal("""{"account":"other"}""", File.ReadAllText(live));
+                Assert.False(sync.IsLeagueConfigReadOnly(_tempDir));
+            }
+            if (state == "disabled") Assert.True(sync.IsLeagueConfigReadOnly(_tempDir));
+        }
+        finally
+        {
+            File.SetAttributes(live, FileAttributes.Normal);
+        }
+    }
+
+    [Fact]
+    public async Task DisablingSyncAndChangingFolders_ReleasesOnlyThePreviousInstallation()
+    {
+        var sync = new LeagueSettingsSyncService(_paths);
+        var second = Path.Combine(_tempDir, "other");
+        var oldFile = sync.GetLeaguePersistedSettingsPath(_tempDir);
+        var nextFile = sync.GetLeaguePersistedSettingsPath(second);
+        var protector = new DpapiSecretProtector();
+        using var store = new AccountStore(_paths);
+        using var settings = new SettingsStore(_paths);
+        using var op = new OpGgRankProvider();
+        using var api = new RiotApiRankProvider();
+        using var icons = new IconCacheService(_paths);
+        using var lcu = new LcuClientService(null, () => false);
+        var vm = new MainViewModel(store, settings, protector, new RiotClientAutomationService(_paths, new FakeSessionBackend()),
+            new RankSyncService(op, api, icons, protector), lcu, new LocalizationService(), NullTrayIconService.Instance,
+            leagueSettingsSync: sync)
+        {
+            Settings = new AppSettings { LeagueInstallPath = _tempDir, SyncLeagueMainSettings = true }
+        };
+        foreach (var path in new[] { oldFile, nextFile })
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "{}");
+            File.SetAttributes(path, FileAttributes.ReadOnly);
+        }
+
+        try
+        {
+            await vm.ApplySettingsAsync(new AppSettings { LeagueInstallPath = second, SyncLeagueMainSettings = false });
+            Assert.False(sync.IsLeagueConfigReadOnly(_tempDir));
+            Assert.True(sync.IsLeagueConfigReadOnly(second));
+        }
+        finally
+        {
+            File.SetAttributes(oldFile, FileAttributes.Normal);
+            File.SetAttributes(nextFile, FileAttributes.Normal);
+        }
+    }
+
     [Fact]
     public async Task V14AccountsJson_DeserializesCleanlyWithBackwardCompatibleDefaults()
     {

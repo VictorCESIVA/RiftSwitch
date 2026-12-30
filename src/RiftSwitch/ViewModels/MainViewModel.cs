@@ -58,6 +58,7 @@ public sealed partial class MainViewModel : ObservableObject
     private readonly AppPaths? _paths;
 
     private readonly List<AccountItemViewModel> _allAccounts = [];
+    private AccountItemViewModel? _observedLeagueAccount;
     private CancellationTokenSource? _switchCts;
     private CancellationTokenSource? _statusAutoClearCts;
     private bool _suppressSortPersistence;
@@ -402,6 +403,7 @@ public sealed partial class MainViewModel : ObservableObject
     public async Task ApplySettingsAsync(AppSettings updated)
     {
         var previousSyncMain = Settings.SyncLeagueMainSettings;
+        var previousLeaguePath = Settings.LeagueInstallPath;
         updated.SortMode = NormalizeSortMode(updated.SortMode);
         Settings = updated;
         IsStreamerModeEnabled = updated.StreamerModeEnabled;
@@ -411,9 +413,11 @@ public sealed partial class MainViewModel : ObservableObject
             SettingsStore.SetStartWithWindows(Settings.StartWithWindows);
         }
 
-        if (previousSyncMain && !updated.SyncLeagueMainSettings)
+        if (previousSyncMain && (!updated.SyncLeagueMainSettings ||
+            !string.Equals(previousLeaguePath, updated.LeagueInstallPath, StringComparison.OrdinalIgnoreCase)))
         {
-            _leagueSettingsSync?.EnsureWritable(updated.LeagueInstallPath);
+            _observedLeagueAccount = null;
+            _leagueSettingsSync?.EnsureWritable(previousLeaguePath);
         }
 
         if (_hotkeyService is not null && !_hotkeyService.TryRegister(updated.QuickSwitchHotkey, out _))
@@ -529,8 +533,7 @@ public sealed partial class MainViewModel : ObservableObject
         await _accountStore.SaveAllAsync(_allAccounts.Select(a => a.Record));
         if (settingAsMain && Settings.SyncLeagueMainSettings && account.IsLiveConnected)
         {
-            _leagueSettingsSync?.EnsureWritable(Settings.LeagueInstallPath);
-            _leagueSettingsSync?.CaptureFromLeague(Settings.LeagueInstallPath);
+            CaptureObservedMain(account);
         }
 
         NotifyAccountsUpdated();
@@ -592,11 +595,7 @@ public sealed partial class MainViewModel : ObservableObject
 
         if (targetGame == RiotGame.LeagueOfLegends)
         {
-            _leagueSettingsSync?.PrepareForLeagueLaunch(
-                account.Record,
-                Settings.SyncLeagueMainSettings,
-                Settings.LeagueInstallPath,
-                WasPreviousAccountLeagueMain());
+            PrepareLeagueSettings(account);
         }
 
         IsSwitching = true;
@@ -1227,13 +1226,10 @@ public sealed partial class MainViewModel : ObservableObject
 
         IsLeagueClientLive = poll.IsClientRunning;
         var lcu = poll.Summoner;
-        if (lcu is not null && FindLeagueAccount(lcu.RiotId) is { } target)
+        _observedLeagueAccount = FindLeagueAccount(lcu?.RiotId);
+        if (lcu is not null && _observedLeagueAccount is { } target)
         {
-            if (target.Record.IsLeagueMain && Settings.SyncLeagueMainSettings)
-            {
-                _leagueSettingsSync?.EnsureWritable(Settings.LeagueInstallPath);
-                _leagueSettingsSync?.CaptureFromLeague(Settings.LeagueInstallPath);
-            }
+            CaptureObservedMain(target);
 
             if (HasLcuSnapshotChanged(target.Record.RankSnapshot, lcu))
             {
@@ -1336,11 +1332,28 @@ public sealed partial class MainViewModel : ObservableObject
         return null;
     }
 
-    private bool WasPreviousAccountLeagueMain()
+    private void CaptureObservedMain(AccountItemViewModel account)
     {
-        var previous = _allAccounts.FirstOrDefault(a => a.IsLiveConnected)
-            ?? _allAccounts.Where(a => a.Record.LastUsedUtc.HasValue).MaxBy(a => a.Record.LastUsedUtc);
-        return previous?.Record.IsLeagueMain ?? false;
+        if (!Settings.SyncLeagueMainSettings || !account.Record.IsLeagueMain || account != _observedLeagueAccount)
+            return;
+
+        _leagueSettingsSync?.EnsureWritable(Settings.LeagueInstallPath);
+        _leagueSettingsSync?.CaptureFromLeague(Settings.LeagueInstallPath, account.Id);
+    }
+
+    private void PrepareLeagueSettings(AccountItemViewModel target)
+    {
+        if (_leagueSettingsSync is null || !Settings.SyncLeagueMainSettings ||
+            _allAccounts.FirstOrDefault(a => a.Record.IsLeagueMain) is not { } main) return;
+
+        // A recent launch or a live Riot session can belong to VALORANT. Only LCU identifies
+        // the League player, and an unresolved running client may still have unsaved edits.
+        var observed = _observedLeagueAccount;
+        _observedLeagueAccount = null;
+        if (_lcuClient.IsLeagueClientProcessRunning() && (observed is null || !_allAccounts.Contains(observed)))
+            return;
+
+        _leagueSettingsSync.PrepareForLeagueLaunch(target.Id, main.Id, Settings.LeagueInstallPath, observed == main);
     }
 
     internal static bool HasLcuSnapshotChanged(RankSnapshot? existing, LcuSummonerSyncResult lcu)

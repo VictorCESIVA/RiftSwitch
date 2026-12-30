@@ -80,7 +80,7 @@ public static partial class DiagnosticsService
         var leagueFound = !string.IsNullOrWhiteSpace(settings.LeagueInstallPath) && Directory.Exists(settings.LeagueInstallPath);
         var lcuRunning = lcuClient.IsLeagueClientProcessRunning();
         var session = await automation.ProbeActiveSessionAsync(cancellationToken);
-        var mainCaptured = leagueSettingsSync.HasCapturedMainProfile();
+        var mainCaptured = leagueSettingsSync.HasCapturedMainProfile(accounts.FirstOrDefault(a => a.IsLeagueMain)?.Id);
         var configReadOnly = leagueSettingsSync.IsLeagueConfigReadOnly(settings.LeagueInstallPath);
         var hotkeyRegistered = hotkeyService?.IsRegistered ?? false;
         var hotkeyText = string.IsNullOrWhiteSpace(settings.QuickSwitchHotkey) ? "(disabled)" : settings.QuickSwitchHotkey;

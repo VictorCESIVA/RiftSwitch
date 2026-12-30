@@ -116,7 +116,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _leagueInstallPath = currentSettings.LeagueInstallPath;
         _quickSwitchHotkey = currentSettings.QuickSwitchHotkey;
         _syncLeagueMainSettings = currentSettings.SyncLeagueMainSettings;
-        _hasCapturedMainProfile = _leagueSettingsSync?.HasCapturedMainProfile() ?? false;
+        _hasCapturedMainProfile = _leagueSettingsSync?.HasCapturedMainProfile(MainLeagueAccount?.Id) ?? false;
 
         if (!string.IsNullOrWhiteSpace(currentSettings.ProtectedRiotApiKeyBase64) &&
             protector.TryUnprotect(currentSettings.ProtectedRiotApiKeyBase64, out var apiKey, out _))
@@ -212,8 +212,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _ = _leagueSettingsSync.EnsureWritable(LeagueInstallPath);
-        if (_leagueSettingsSync.CaptureFromLeague(LeagueInstallPath))
+        if (MainLeagueAccount is { } main && _leagueSettingsSync.CaptureFromLeague(LeagueInstallPath, main.Id))
         {
             HasCapturedMainProfile = true;
             FeedbackMessage = _localization.GetString("StatusMainProfileCaptured");

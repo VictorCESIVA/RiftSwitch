@@ -279,7 +279,7 @@
     <sys:String x:Key="SettingsSyncLeagueMainPending">waiting for capture</sys:String>
     <sys:String x:Key="BtnCaptureMainNow">Capture now</sys:String>
     <sys:String x:Key="StatusMainProfileCaptured">Captured current League PersistedSettings.json as Main profile.</sys:String>
-    <sys:String x:Key="StatusMainProfileCaptureFailed">Could not find Config\PersistedSettings.json in the League folder.</sys:String>
+    <sys:String x:Key="StatusMainProfileCaptureFailed">Couldn’t save the profile. Check that Config\PersistedSettings.json is valid and the profile folder is writable.</sys:String>
 
     <sys:String x:Key="StatusShortcutCreated">Desktop shortcut created: {0}</sys:String>
     <sys:String x:Key="StatusShortcutFailed">Could not create desktop shortcut: {0}</sys:String>

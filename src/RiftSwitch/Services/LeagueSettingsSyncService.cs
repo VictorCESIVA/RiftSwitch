@@ -1,6 +1,5 @@
 using System.IO;
 using System.Text.Json;
-using RiftSwitch.Models;
 using RiftSwitch.Storage;
 
 namespace RiftSwitch.Services;
@@ -21,8 +20,8 @@ public sealed class LeagueSettingsSyncService
     public string GetLeaguePersistedSettingsPath(string leagueInstallPath) =>
         Path.Combine(leagueInstallPath, "Config", "PersistedSettings.json");
 
-    public bool HasCapturedMainProfile() =>
-        File.Exists(_paths.LeagueMainPersistedSettingsPath);
+    public bool HasCapturedMainProfile(Guid? mainId) =>
+        mainId is { } id && File.Exists(_paths.GetLeagueProfilePath(id));
 
     public bool IsLeagueConfigReadOnly(string? leagueInstallPath)
     {
@@ -75,7 +74,7 @@ public sealed class LeagueSettingsSyncService
         }
     }
 
-    public bool CaptureFromLeague(string? leagueInstallPath)
+    public bool CaptureFromLeague(string? leagueInstallPath, Guid mainId)
     {
         if (string.IsNullOrWhiteSpace(leagueInstallPath))
         {
@@ -92,7 +91,7 @@ public sealed class LeagueSettingsSyncService
         {
             var liveBytes = ReadSettings(livePath);
             Directory.CreateDirectory(_paths.LeagueMainProfileDirectory);
-            var storedPath = _paths.LeagueMainPersistedSettingsPath;
+            var storedPath = _paths.GetLeagueProfilePath(mainId);
             var replace = File.Exists(storedPath);
             if (replace && File.ReadAllBytes(storedPath).AsSpan().SequenceEqual(liveBytes))
             {
@@ -108,9 +107,9 @@ public sealed class LeagueSettingsSyncService
         }
     }
 
-    public bool ApplyMainProfileReadOnly(string? leagueInstallPath)
+    public bool ApplyMainProfileReadOnly(string? leagueInstallPath, Guid mainId)
     {
-        if (!HasCapturedMainProfile() ||
+        if (!HasCapturedMainProfile(mainId) ||
             string.IsNullOrWhiteSpace(leagueInstallPath) ||
             !Directory.Exists(leagueInstallPath))
         {
@@ -120,7 +119,7 @@ public sealed class LeagueSettingsSyncService
         var livePath = GetLeaguePersistedSettingsPath(leagueInstallPath);
         try
         {
-            var profile = ReadSettings(_paths.LeagueMainPersistedSettingsPath);
+            var profile = ReadSettings(_paths.GetLeagueProfilePath(mainId));
             var live = File.Exists(livePath) ? ReadSettings(livePath) : null;
             if (live is not null && !File.Exists(_paths.LeagueOriginalBackupPath))
             {
@@ -198,26 +197,20 @@ public sealed class LeagueSettingsSyncService
     }
 
     public void PrepareForLeagueLaunch(
-        AccountRecord targetAccount,
-        bool syncEnabled,
+        Guid targetId,
+        Guid mainId,
         string? leagueInstallPath,
         bool previousAccountWasMain)
     {
-        if (!syncEnabled || string.IsNullOrWhiteSpace(leagueInstallPath))
-        {
-            _ = EnsureWritable(leagueInstallPath);
-            return;
-        }
-
         // Never overwrite newer live settings with a stale profile after a failed capture.
-        var profileReady = !previousAccountWasMain || CaptureFromLeague(leagueInstallPath);
-        if (targetAccount.IsLeagueMain)
+        var profileReady = !previousAccountWasMain || CaptureFromLeague(leagueInstallPath, mainId);
+        if (targetId == mainId)
         {
             _ = EnsureWritable(leagueInstallPath);
         }
         else if (profileReady)
         {
-            _ = ApplyMainProfileReadOnly(leagueInstallPath);
+            _ = ApplyMainProfileReadOnly(leagueInstallPath, mainId);
         }
     }
 }
