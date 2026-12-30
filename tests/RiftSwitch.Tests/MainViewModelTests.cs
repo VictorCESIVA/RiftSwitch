@@ -491,6 +491,7 @@ public sealed class MainViewModelTests : IDisposable
 
         var snapshot = Assert.Single(await store.LoadAsync()).RankSnapshot!;
         Assert.Equal("DIAMOND", snapshot.SoloQueue?.Tier);
+        Assert.Null(snapshot.SoloLpDelta);
         Assert.Equal(RankSource.Lcu, snapshot.Source);
         Assert.Equal("SILVER", snapshot.FlexQueue?.Tier);
         Assert.Equal(18, snapshot.ValorantRank?.TierId);

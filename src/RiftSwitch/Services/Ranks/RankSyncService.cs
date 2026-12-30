@@ -81,7 +81,7 @@ public sealed class RankSyncService
         {
             var solo = ReferenceEquals(initial?.SoloQueue, current?.SoloQueue) ? league.SoloQueue : null;
             var flex = ReferenceEquals(initial?.FlexQueue, current?.FlexQueue) ? league.FlexQueue : null;
-            ApplyLeagueQueues(merged, solo, flex, league.Source, league.LastUpdatedUtc);
+            ApplyLeagueQueues(merged, initial, solo, flex, league.Source, league.LastUpdatedUtc);
             if (current?.SummonerLevel == initial?.SummonerLevel)
             {
                 merged.SummonerLevel = league.SummonerLevel ?? merged.SummonerLevel;
@@ -124,7 +124,8 @@ public sealed class RankSyncService
     }
 
     private static void ApplyLeagueQueues(
-        RankSnapshot snapshot, QueueRank? solo, QueueRank? flex, RankSource source, DateTimeOffset? updatedUtc)
+        RankSnapshot snapshot, RankSnapshot? previous, QueueRank? solo, QueueRank? flex,
+        RankSource source, DateTimeOffset? updatedUtc)
     {
         if (solo is null && flex is null)
         {
@@ -134,11 +135,10 @@ public sealed class RankSyncService
         // A missing queue is unknown. An explicit unranked queue replaces the cached rank.
         if (solo is not null)
         {
-            var delta = QueueRank.ComputeLpDelta(snapshot.SoloQueue, solo);
-            if (delta != 0)
-            {
-                snapshot.SoloLpDelta = delta;
-            }
+            // Compare against the rank at observation time. An intervening response
+            // during icon download must not manufacture a gain or loss.
+            var delta = QueueRank.ComputeLpDelta(previous?.SoloQueue, solo);
+            snapshot.SoloLpDelta = delta == 0 ? previous?.SoloLpDelta : delta;
             snapshot.SoloQueue = solo;
         }
 
@@ -198,7 +198,7 @@ public sealed class RankSyncService
         // Apply only what the client observed, after any concurrent online refresh.
         cancellationToken.ThrowIfCancellationRequested();
         var snapshot = readCurrent()?.Clone() ?? new RankSnapshot();
-        ApplyLeagueQueues(snapshot, lcu.SoloQueue, lcu.FlexQueue, RankSource.Lcu, observedAt);
+        ApplyLeagueQueues(snapshot, before, lcu.SoloQueue, lcu.FlexQueue, RankSource.Lcu, observedAt);
         snapshot.SummonerLevel = lcu.SummonerLevel ?? snapshot.SummonerLevel;
         var iconChanged = lcu.ProfileIconId.HasValue && lcu.ProfileIconId != snapshot.ProfileIconId;
         if (iconChanged || (iconUrl is not null && iconId == snapshot.ProfileIconId))
