@@ -676,13 +676,14 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public Task SwitchAccountByIdAsync(Guid accountId, RiotGame? gameOverride = null) =>
-        IsSwitching ? Task.CompletedTask : SwitchAccountByIdentifierAsync(accountId.ToString("D"), gameOverride);
+        SwitchAccountByIdentifierAsync(accountId.ToString("D"), gameOverride);
 
     public Task<bool> SwitchAccountByIdentifierAsync(string target, RiotGame? gameOverride = null) =>
         SwitchAccountByRequestAsync(new CliLaunchRequest(target, gameOverride));
 
     internal async Task<bool> SwitchAccountByRequestAsync(CliLaunchRequest request)
     {
+        if (IsSwitching) return false;
         if (request.InvalidGame) return RejectLaunch("StatusCliInvalidGame");
         if (string.IsNullOrWhiteSpace(request.AccountTarget)) return RejectLaunch("StatusCliMissingTarget");
 

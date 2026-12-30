@@ -857,6 +857,13 @@ public sealed class RiotClientAutomationTests : IDisposable
         var request = Assert.IsType<CliLaunchRequest>(CliLaunchHelper.TryParseLaunchArgs(
             game is null ? ["--launch", target] : ["--launch", target, "--game", game]));
         var ipc = request.ToIpcCommand();
+        vm.IsSwitching = true;
+        var status = vm.StatusMessage;
+        Assert.False(await vm.SwitchAccountByRequestAsync(request));
+        Assert.Equal(status, vm.StatusMessage);
+        Assert.Null(observed);
+        vm.IsSwitching = false;
+
         foreach (var launch in new[] { request, CliLaunchRequest.Parse(ipc.Target, ipc.Game), CliLaunchRequest.Parse(target, game) })
         {
             observed = null;
