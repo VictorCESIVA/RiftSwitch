@@ -31,6 +31,7 @@ public sealed class StagedUpdateMetadata
     public string StagedExePath { get; set; } = string.Empty;
     public string ExpectedSha256 { get; set; } = string.Empty;
     public string ReleaseUrl { get; set; } = string.Empty;
+    public bool RequiresManualRetry { get; set; }
 }
 
 public sealed record ApplyUpdateRequest(
@@ -318,6 +319,20 @@ public sealed class AppUpdateService : IDisposable
         return !File.Exists(Path.Combine(directory, "RiftSwitch.dll"));
     }
 
+    private bool CanApplyUpdate()
+    {
+        try
+        {
+            return _currentExe is not null && IsRunningAsPortableSingleFileExe(_currentExe) &&
+                   (File.GetAttributes(_currentExe) & FileAttributes.ReadOnly) == 0 &&
+                   CanWriteToDirectory(Path.GetDirectoryName(_currentExe));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public static bool CanWriteToDirectory(string? directoryPath)
     {
         if (string.IsNullOrWhiteSpace(directoryPath) || !Directory.Exists(directoryPath))
@@ -562,12 +577,6 @@ public sealed class AppUpdateService : IDisposable
     internal async Task<bool> TryApplyOnStartupAsync(
         IReadOnlyList<string> args, bool enabled, CliLaunchRequest? launch, bool minimized, Func<bool> isGameRunning)
     {
-        var cleanupArg = ParseCleanupUpdateArg(args);
-        if (cleanupArg is not null && IsStagedExecutable(cleanupArg))
-        {
-            TryDeleteFileSafe(cleanupArg);
-        }
-
         var staged = await LoadStagedMetadataAsync(CancellationToken.None);
         if (staged is null)
         {
@@ -580,8 +589,9 @@ public sealed class AppUpdateService : IDisposable
             return false;
         }
 
-        // The helper relaunches the dashboard. It cannot replay an account shortcut.
-        if (!enabled || launch is not null || !IsRunningAsPortableSingleFileExe(_currentExe) || isGameRunning())
+        // A helper relaunch must not trigger another update or discard an account shortcut.
+        if (!enabled || staged.RequiresManualRetry || launch is not null || ParseCleanupUpdateArg(args) is not null ||
+            !IsRunningAsPortableSingleFileExe(_currentExe) || isGameRunning())
         {
             return false;
         }
@@ -590,9 +600,8 @@ public sealed class AppUpdateService : IDisposable
     }
 
     private bool IsPendingUpdate(StagedUpdateMetadata staged, Version currentVersion) =>
-        TryParseReleaseVersion(staged.Version, out var stagedVersion) &&
-        IsNewerVersion(stagedVersion, currentVersion) &&
-        IsStagedExecutable(staged.StagedExePath) && File.Exists(staged.StagedExePath);
+        TryMatchStagedExecutable(staged, out var stagedVersion) &&
+        IsNewerVersion(stagedVersion, currentVersion) && File.Exists(staged.StagedExePath);
 
     public async Task<StagedUpdateMetadata?> TryGetValidStagedUpdateAsync(
         Version? currentVersion = null,
@@ -672,21 +681,18 @@ public sealed class AppUpdateService : IDisposable
             return new UpdateCheckResult(UpdateStatus.UpToDate, current.ToString(3), release.ReleaseUrl);
         }
 
-        var existingStaged = await TryGetValidStagedUpdateAsync(current, cancellationToken);
-        if (existingStaged is not null &&
-            TryParseReleaseVersion(existingStaged.Version, out var stagedVersion) &&
-            NormalizeVersion(stagedVersion) >= NormalizeVersion(release.Version))
-        {
-            return new UpdateCheckResult(UpdateStatus.StagedAndReady, existingStaged.Version, existingStaged.ReleaseUrl, existingStaged);
-        }
-
-        if (!allowDownload || !IsRunningAsPortableSingleFileExe(_currentExe) ||
-            !CanWriteToDirectory(Path.GetDirectoryName(_currentExe)))
+        if (!allowDownload || !CanApplyUpdate())
         {
             return new UpdateCheckResult(UpdateStatus.DownloadAvailableReadOnly, release.Version.ToString(3), release.ReleaseUrl);
         }
 
-        Directory.CreateDirectory(_paths.UpdatesDirectory);
+        var existingStaged = await TryGetValidStagedUpdateAsync(current, cancellationToken);
+        if (existingStaged is not null && existingStaged.TagName != release.TagName)
+        {
+            ClearStagedFilesSafe(existingStaged);
+            existingStaged = null;
+        }
+
         var partPath = Path.Combine(_paths.UpdatesDirectory, $"RiftSwitch-{release.TagName}.exe.part");
         var finalExePath = Path.Combine(_paths.UpdatesDirectory, $"RiftSwitch-{release.TagName}.exe");
 
@@ -705,6 +711,16 @@ public sealed class AppUpdateService : IDisposable
                 return new UpdateCheckResult(UpdateStatus.Failed, release.Version.ToString(3), release.ReleaseUrl, ErrorMessage: "Invalid SHA-256 checksum file.");
             }
 
+            if (existingStaged is not null)
+            {
+                if (string.Equals(existingStaged.ExpectedSha256, expectedSha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    return new UpdateCheckResult(UpdateStatus.StagedAndReady, existingStaged.Version, release.ReleaseUrl, existingStaged);
+                }
+                ClearStagedFilesSafe(existingStaged);
+            }
+
+            Directory.CreateDirectory(_paths.UpdatesDirectory);
             using (var exeResponse = await _httpClient.GetAsync(release.ExeDownloadUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
                 if (!exeResponse.IsSuccessStatusCode ||
@@ -737,11 +753,6 @@ public sealed class AppUpdateService : IDisposable
             };
 
             await SaveStagedMetadataAsync(metadata, cancellationToken);
-            if (existingStaged is not null &&
-                !string.Equals(existingStaged.StagedExePath, finalExePath, StringComparison.OrdinalIgnoreCase))
-            {
-                TryDeleteFileSafe(existingStaged.StagedExePath);
-            }
             return new UpdateCheckResult(UpdateStatus.StagedAndReady, metadata.Version, metadata.ReleaseUrl, metadata);
         }
         catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -759,20 +770,35 @@ public sealed class AppUpdateService : IDisposable
         CancellationToken cancellationToken = default)
     {
         var targetExe = _currentExe;
-        if (targetExe is null || !IsRunningAsPortableSingleFileExe(targetExe) ||
-            !IsPendingUpdate(staged, GetCurrentVersion()) || !CanWriteToDirectory(Path.GetDirectoryName(targetExe)))
+        if (targetExe is null || !CanApplyUpdate())
         {
             return false;
         }
 
+        await _checkGate.WaitAsync(cancellationToken);
         try
         {
-            // File.OpenRead denies writes and deletion until the helper starts.
-            var path = Path.GetFullPath(staged.StagedExePath);
-            await using var payload = File.OpenRead(path);
-            if (!await VerifySha256Async(payload, staged.ExpectedSha256, cancellationToken))
+            var pending = await LoadStagedMetadataAsync(cancellationToken);
+            if (pending is null || !IsPendingUpdate(pending, GetCurrentVersion()) ||
+                !string.Equals(pending.StagedExePath, staged.StagedExePath, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(pending.ExpectedSha256, staged.ExpectedSha256, StringComparison.OrdinalIgnoreCase))
             {
                 return false;
+            }
+
+            // File.OpenRead denies writes and deletion until the helper starts.
+            var path = Path.GetFullPath(pending.StagedExePath);
+            await using var payload = File.OpenRead(path);
+            if (!await VerifySha256Async(payload, pending.ExpectedSha256, cancellationToken))
+            {
+                return false;
+            }
+
+            // Once the helper starts, this process exits and cannot observe a failed swap.
+            if (!pending.RequiresManualRetry)
+            {
+                pending.RequiresManualRetry = true;
+                await SaveStagedMetadataAsync(pending, cancellationToken);
             }
 
             var psi = new ProcessStartInfo
@@ -808,6 +834,10 @@ public sealed class AppUpdateService : IDisposable
         {
             return false;
         }
+        finally
+        {
+            _checkGate.Release();
+        }
     }
 
     private async Task<StagedUpdateMetadata?> LoadStagedMetadataAsync(CancellationToken cancellationToken)
@@ -836,6 +866,7 @@ public sealed class AppUpdateService : IDisposable
         await using (var stream = new FileStream(tempPath, FileMode.Create, FileAccess.Write, FileShare.None))
         {
             await JsonSerializer.SerializeAsync(stream, metadata, JsonOptions, cancellationToken);
+            stream.Flush(flushToDisk: true);
         }
 
         File.Move(tempPath, _paths.StagedUpdateMetadataPath, overwrite: true);
@@ -844,35 +875,18 @@ public sealed class AppUpdateService : IDisposable
     private void ClearStagedFilesSafe(StagedUpdateMetadata? staged)
     {
         TryDeleteFileSafe(_paths.StagedUpdateMetadataPath);
-        if (staged is not null && IsStagedExecutable(staged.StagedExePath))
+        if (staged is not null && TryMatchStagedExecutable(staged, out _))
         {
             TryDeleteFileSafe(staged.StagedExePath);
         }
     }
 
-    private bool IsStagedExecutable(string candidatePath)
-    {
-        if (string.IsNullOrWhiteSpace(candidatePath) || !Path.IsPathFullyQualified(candidatePath))
-        {
-            return false;
-        }
-
-        try
-        {
-            const string prefix = "RiftSwitch-";
-            var fullPath = Path.GetFullPath(candidatePath);
-            var name = Path.GetFileNameWithoutExtension(fullPath);
-            return !string.Equals(fullPath, _currentExe, StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(Path.GetDirectoryName(fullPath), _paths.UpdatesDirectory, StringComparison.OrdinalIgnoreCase) &&
-                   fullPath.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) &&
-                   name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
-                   TryParseReleaseVersion(name[prefix.Length..], out _);
-        }
-        catch
-        {
-            return false;
-        }
-    }
+    private bool TryMatchStagedExecutable(StagedUpdateMetadata staged, out Version version) =>
+        TryParseReleaseVersion(staged.Version, out version) &&
+        TryParseReleaseVersion(staged.TagName, out var tagVersion) && tagVersion == version &&
+        !string.Equals(staged.StagedExePath, _currentExe, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(staged.StagedExePath, Path.Combine(_paths.UpdatesDirectory, $"RiftSwitch-{staged.TagName}.exe"),
+            StringComparison.OrdinalIgnoreCase);
 
     private static void TryDeleteFileSafe(string path)
     {

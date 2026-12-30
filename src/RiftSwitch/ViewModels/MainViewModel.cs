@@ -1167,7 +1167,15 @@ public sealed partial class MainViewModel : ObservableObject
 
     public void ApplyUpdateResult(UpdateCheckResult result)
     {
-        if (result.Status == UpdateStatus.StagedAndReady && result.StagedUpdate is not null)
+        if (result.Status == UpdateStatus.UpToDate)
+        {
+            _lastActionableUpdate = null;
+            StagedUpdate = null;
+            IsUpdateStagedReady = false;
+            PendingUpdateReleaseUrl = string.Empty;
+            UpdateBannerMessage = string.Empty;
+        }
+        else if (result.Status == UpdateStatus.StagedAndReady && result.StagedUpdate is not null)
         {
             _lastActionableUpdate = result;
             StagedUpdate = result.StagedUpdate;

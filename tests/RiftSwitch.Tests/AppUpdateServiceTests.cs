@@ -189,13 +189,16 @@ public sealed class AppUpdateServiceTests : IDisposable
     {
         var staged = StageUpdate("0.1.0");
         File.WriteAllText(staged.StagedExePath + ".old", "unrelated");
+        var other = Path.Combine(_paths.UpdatesDirectory, "RiftSwitch-v2.0.0.exe");
+        File.WriteAllText(other, "unrelated");
         using var updater = new AppUpdateService(_paths);
-        Assert.False(await updater.TryApplyOnStartupAsync(["--cleanup-update", staged.StagedExePath + ".old"],
+        Assert.False(await updater.TryApplyOnStartupAsync(["--cleanup-update", other],
             false, null, false, () => false));
 
         Assert.False(File.Exists(staged.StagedExePath));
         Assert.False(File.Exists(_paths.StagedUpdateMetadataPath));
         Assert.Equal("unrelated", File.ReadAllText(staged.StagedExePath + ".old"));
+        Assert.Equal("unrelated", File.ReadAllText(other));
     }
 
     [Fact]
@@ -319,6 +322,12 @@ public sealed class AppUpdateServiceTests : IDisposable
             Assert.Equal(staged.ReleaseUrl, vm.PendingUpdateReleaseUrl);
             Assert.True(vm.HasUpdateBanner);
         }
+
+        vm.ApplyUpdateResult(new UpdateCheckResult(UpdateStatus.UpToDate, "1.5.0"));
+        Assert.False(vm.HasUpdateBanner);
+        Assert.False(vm.IsUpdateStagedReady);
+        Assert.Null(vm.StagedUpdate);
+        Assert.Empty(vm.PendingUpdateReleaseUrl);
     }
 
     private StagedUpdateMetadata StageUpdate(string version = "99.0.0")
@@ -332,7 +341,9 @@ public sealed class AppUpdateServiceTests : IDisposable
             ReleaseUrl = $"https://github.com/VictorCESIVA/RiftSwitch/releases/tag/v{version}"
         };
         File.WriteAllBytes(staged.StagedExePath, bytes);
-        File.WriteAllText(_paths.StagedUpdateMetadataPath, JsonSerializer.Serialize(staged, JsonSerializerOptions.Web));
+        // v1.5.0 staged this shape before the launcher knew about manual retries.
+        var legacy = new { staged.Version, staged.TagName, staged.StagedExePath, staged.ExpectedSha256, staged.ReleaseUrl };
+        File.WriteAllText(_paths.StagedUpdateMetadataPath, JsonSerializer.Serialize(legacy, JsonSerializerOptions.Web));
         return staged;
     }
 
@@ -355,10 +366,111 @@ public sealed class AppUpdateServiceTests : IDisposable
         Assert.True(AppUpdateService.IsRunningAsPortableSingleFileExe(portableExe));
     }
 
-    [Fact]
-    public async Task CheckAndStageUpdateAsync_ReturnsUpToDateOrManualReadOnlyFromMockedGitHubApi()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AttemptedHandoff_DoesNotRepeatOnStartupButAllowsManualRetry(bool helperStarted)
     {
-        const string newerReleaseJson = """
+        var target = Path.Combine(_tempDir, "portable.exe");
+        File.WriteAllText(target, "installed");
+        StageUpdate();
+        using (var first = new AppUpdateService(_paths, target, _ => helperStarted))
+        {
+            Assert.Equal(helperStarted, await first.TryApplyOnStartupAsync([], true, null, false, () => false));
+        }
+
+        // A helper can start but fail to replace a locked target. Reopen the unchanged launcher.
+        var starts = 0;
+        using var http = new HttpClient(new ReleaseHandler("updated"));
+        using var next = new AppUpdateService(_paths, target, _ => { starts++; return true; }, http);
+        Assert.False(await next.TryApplyOnStartupAsync([], true, null, false, () => false));
+        var result = await next.CheckAndStageUpdateAsync();
+        Assert.Equal(UpdateStatus.StagedAndReady, result.Status);
+        Assert.False(await next.TryApplyOnStartupAsync([], true, null, false, () => false));
+        Assert.Equal(0, starts);
+        Assert.True(await next.LaunchStagedUpdateHelperAsync(result.StagedUpdate!, true, false, null));
+        Assert.Equal(1, starts);
+        Assert.Equal("installed", File.ReadAllText(target));
+    }
+
+    [Fact]
+    public async Task Startup_DoesNotStartHelperIfAttemptCannotBeRecorded()
+    {
+        var target = Path.Combine(_tempDir, "portable.exe");
+        File.WriteAllText(target, "installed");
+        StageUpdate();
+        var starts = 0;
+        using var updater = new AppUpdateService(_paths, target, _ => { starts++; return true; });
+        using (File.OpenRead(_paths.StagedUpdateMetadataPath))
+        {
+            Assert.False(await updater.TryApplyOnStartupAsync([], true, null, false, () => false));
+        }
+        Assert.Equal(0, starts);
+        Assert.True(await updater.TryApplyOnStartupAsync([], true, null, false, () => false));
+    }
+
+    [Fact]
+    public async Task CachedBanner_CannotRecreateAnInvalidatedUpdate()
+    {
+        var target = Path.Combine(_tempDir, "portable.exe");
+        File.WriteAllText(target, "installed");
+        var staged = StageUpdate();
+        File.Delete(_paths.StagedUpdateMetadataPath);
+        using var updater = new AppUpdateService(_paths, target, _ => true);
+
+        Assert.False(await updater.LaunchStagedUpdateHelperAsync(staged, true, false, null));
+        Assert.False(File.Exists(_paths.StagedUpdateMetadataPath));
+    }
+
+    [Theory]
+    [InlineData("read-only")]
+    [InlineData("development")]
+    [InlineData("check-only")]
+    public async Task CachedUpdate_RespectsCurrentInstallEligibility(string mode)
+    {
+        var target = Path.Combine(_tempDir, "portable.exe");
+        File.WriteAllText(target, "installed");
+        var staged = StageUpdate();
+        if (mode == "development") File.WriteAllText(Path.Combine(_tempDir, "RiftSwitch.dll"), "library");
+        if (mode == "read-only") File.SetAttributes(target, FileAttributes.ReadOnly);
+        try
+        {
+            using var http = new HttpClient(new ReleaseHandler("updated"));
+            using var updater = new AppUpdateService(_paths, target, _ => true, http);
+            var result = await updater.CheckAndStageUpdateAsync(allowDownload: mode != "check-only");
+            Assert.Equal(UpdateStatus.DownloadAvailableReadOnly, result.Status);
+            if (mode != "check-only")
+            {
+                Assert.False(await updater.LaunchStagedUpdateHelperAsync(staged, true, false, null));
+            }
+            Assert.True(File.Exists(staged.StagedExePath));
+        }
+        finally
+        {
+            File.SetAttributes(target, FileAttributes.Normal);
+        }
+    }
+
+    [Theory]
+    [InlineData("100.0.0")]
+    [InlineData("99.0.0")]
+    public async Task LatestRelease_ReplacesWithdrawnTagOrRepublishedPayload(string cachedVersion)
+    {
+        var target = Path.Combine(_tempDir, "portable.exe");
+        File.WriteAllText(target, "installed");
+        var cached = StageUpdate(cachedVersion);
+        using var http = new HttpClient(new ReleaseHandler("fresh"));
+        using var updater = new AppUpdateService(_paths, target, _ => true, http);
+        Assert.True(await updater.TryApplyOnStartupAsync([], true, null, false, () => false));
+        var result = await updater.CheckAndStageUpdateAsync();
+        Assert.Equal(UpdateStatus.StagedAndReady, result.Status);
+        Assert.Equal("99.0.0", result.VersionText);
+        Assert.Equal("fresh", File.ReadAllText(result.StagedUpdate!.StagedExePath));
+        Assert.False(await updater.LaunchStagedUpdateHelperAsync(cached, true, false, null));
+        Assert.True(await updater.TryApplyOnStartupAsync([], true, null, false, () => false));
+    }
+
+    private const string NewerReleaseJson = """
         {
           "tag_name": "v99.0.0",
           "html_url": "https://github.com/VictorCESIVA/RiftSwitch/releases/tag/v99.0.0",
@@ -377,7 +489,28 @@ public sealed class AppUpdateServiceTests : IDisposable
         }
         """;
 
-        using var http = new HttpClient(new StubHttpMessageHandler(newerReleaseJson));
+    private sealed class ReleaseHandler(string payload) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var body = request.RequestUri!.AbsoluteUri switch
+            {
+                AppUpdateService.LatestReleaseApiUrl => NewerReleaseJson,
+                var url when url.EndsWith(".sha256") => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(payload))),
+                _ => payload
+            };
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                RequestMessage = request,
+                Content = new StringContent(body)
+            });
+        }
+    }
+
+    [Fact]
+    public async Task CheckAndStageUpdateAsync_ReturnsUpToDateOrManualReadOnlyFromMockedGitHubApi()
+    {
+        using var http = new HttpClient(new StubHttpMessageHandler(NewerReleaseJson));
         using var updater = new AppUpdateService(_paths, http);
 
         var result = await updater.CheckAndStageUpdateAsync();
